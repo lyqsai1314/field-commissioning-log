@@ -87,6 +87,7 @@ FieldCommissioningLog/
 - [开发计划](docs/开发计划.md)
 - [验收清单](docs/验收清单.md)
 - [开发约定](docs/开发约定.md)
+- [UI 设计规范](docs/UI设计规范.md)
 
 ## 开发原则
 
