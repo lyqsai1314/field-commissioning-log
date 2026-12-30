@@ -58,7 +58,8 @@ FieldCommissioningLog/
    ├─ fieldlog.db
    ├─ Attachments/
    ├─ Reports/
-   └─ Backups/
+   ├─ Backups/
+   └─ Logs/
 ```
 
 默认数据目录优先放在程序旁边；若目录不可写，提示用户选择可写位置。升级或替换 EXE 不得覆盖数据目录。
