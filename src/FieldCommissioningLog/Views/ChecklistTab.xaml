@@ -62,61 +62,114 @@
                 </Grid>
             </Border>
 
-            <!-- 居中详情弹框（点击遮罩或 Esc 关闭） -->
-            <Grid x:Name="DetailOverlay" Style="{StaticResource DetailOverlay}" ClipToBounds="True" MouseLeftButtonDown="DetailOverlay_Click" Background="#33172B4D">
-                <Border x:Name="DetailPanel" Style="{StaticResource DetailCard}" MaxHeight="{Binding ActualHeight, ElementName=DetailOverlay, Converter={StaticResource DetailCardMaxHeight}}" Width="560" Padding="26,22,8,22"
-                        MouseLeftButtonDown="DetailCard_Click">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-                        <Grid Grid.Row="0" Margin="0,0,0,4">
-                            <TextBlock Text="检查项详情" Style="{StaticResource TextSecondary}" VerticalAlignment="Center" />
-                            <Button x:Name="CloseDetailBtn" Style="{StaticResource BtnGhost}" HorizontalAlignment="Right" Height="28" Width="28" Padding="0" Margin="0" Click="CloseDetail_Click" ToolTip="关闭详情（Esc）">
-                                <Path Data="{StaticResource IconX}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}" Width="11" Height="11" />
-                            </Button>
-                        </Grid>
-                        <ScrollViewer Grid.Row="1" Style="{StaticResource DetailScroll}">
-                            <StackPanel x:Name="DetailBody" Margin="0,6,0,0">
-                                <TextBlock x:Name="EditorTitle" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource BrushText}" TextWrapping="Wrap" />
-                                <TextBlock x:Name="EditorMeta" Style="{StaticResource TextSecondary}" Margin="0,8,0,0" TextWrapping="Wrap" />
-                                <Border Height="1" Background="{StaticResource BrushDividerSoft}" Margin="0,16,0,16" />
-                                <StackPanel x:Name="DetailInfoPanel" Margin="0,0,0,4" />
+            <!-- 详情弹框：居中偏上（点击遮罩或 Esc 关闭） -->
+        </Grid>
+        <Grid x:Name="DetailOverlay" Grid.Row="0" Grid.RowSpan="3" Style="{StaticResource DetailOverlay}" ClipToBounds="True" MouseLeftButtonDown="DetailOverlay_Click" Background="#33172B4D">
+            <Border x:Name="DetailPanel" Style="{StaticResource DetailCard}" MaxHeight="{Binding ActualHeight, ElementName=DetailOverlay, Converter={StaticResource DetailCardMaxHeight}}" Width="500" Padding="24,18,24,16"
+                    MouseLeftButtonDown="DetailCard_Click">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
 
-                                <TextBlock Text="检查状态" Style="{StaticResource DetailGroupTitle}" />
-                                <UniformGrid Columns="4" Margin="0,0,-8,4">
-                                    <RadioButton x:Name="StatusCompleted" Content="完成" Tag="Completed" Style="{StaticResource ChipRadio}" GroupName="ItemStatusGroup" Checked="StatusChip_Checked" Margin="0,0,8,0" />
-                                    <RadioButton x:Name="StatusNotCompleted" Content="未完成" Tag="NotCompleted" Style="{StaticResource ChipRadio}" GroupName="ItemStatusGroup" Checked="StatusChip_Checked" Margin="0,0,8,0" />
-                                    <RadioButton x:Name="StatusAbnormal" Content="异常" Tag="Abnormal" Style="{StaticResource ChipRadio}" GroupName="ItemStatusGroup" Checked="StatusChip_Checked" Margin="0,0,8,0" />
-                                    <RadioButton x:Name="StatusNotApplicable" Content="不适用" Tag="NotApplicable" Style="{StaticResource ChipRadio}" GroupName="ItemStatusGroup" Checked="StatusChip_Checked" Margin="0,0,8,0" />
-                                </UniformGrid>
-
-                                <TextBlock Text="备注 / 问题说明（可选）" Style="{StaticResource DetailGroupTitle}" Margin="0,18,0,8" />
-                                <TextBox x:Name="RemarkBox" Style="{StaticResource InputArea}" Height="86" MaxLength="500" TextChanged="Editor_Changed" />
-                                <CheckBox x:Name="BackfillCheck" Content="标记为补做 / 补录" Margin="0,14,0,0" Checked="Editor_Changed" Unchecked="Editor_Changed" />
-                                <TextBlock x:Name="EditorHint" Style="{StaticResource HintText}" Margin="0,10,0,0" MinHeight="16" />
-
-                                <Grid Margin="0,14,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <Button x:Name="SaveBtn" Grid.Column="0" Content="保存记录" Style="{StaticResource BtnPrimary}" Height="38" Margin="0,0,10,0" HorizontalAlignment="Stretch" Click="Save_Click" />
-                                    <Button x:Name="DiscardDraftBtn" Grid.Column="1" Content="丢弃草稿" Style="{StaticResource BtnBase}" Height="38" Margin="0" Click="DiscardDraft_Click" />
-                                </Grid>
-
-                                <Border Height="1" Background="{StaticResource BrushDividerSoft}" Margin="0,20,0,16" />
-                                <WrapPanel>
-                                    <Button x:Name="ReviewBtn" Content="记录复核" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Click="Review_Click" Margin="0,0,8,0" />
-                                    <Button x:Name="EditBtn" Content="编辑条目" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Click="Edit_Click" Margin="0,0,8,0" />
-                                    <Button x:Name="VoidBtn" Content="撤销条目" Style="{StaticResource BtnDanger}" Height="32" Padding="12,0" Click="Void_Click" Margin="0" />
-                                </WrapPanel>
-                            </StackPanel>
-                        </ScrollViewer>
+                    <!-- 头部：标题 + 编号/版本 + 关闭 -->
+                    <Grid Grid.Row="0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="检查详情" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource BrushText}" />
+                            <TextBlock x:Name="EditorMeta" Style="{StaticResource TextSecondary}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Button x:Name="CloseDetailBtn" Style="{StaticResource BtnGhost}" HorizontalAlignment="Right" Height="28" Width="28" Padding="0" Margin="0,-4,-6,0" Click="CloseDetail_Click" ToolTip="关闭详情（Esc）">
+                            <Path Data="{StaticResource IconX}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}" Width="11" Height="11" />
+                        </Button>
                     </Grid>
-                </Border>
-            </Grid>
+
+                    <ScrollViewer Grid.Row="1" Style="{StaticResource DetailScroll}" Margin="0,14,0,0">
+                        <StackPanel x:Name="DetailBody" Margin="0,0,0,4">
+                            <!-- 检查要求卡片 -->
+                            <Border Background="#F5F8FC" CornerRadius="10" Padding="14,12,14,12">
+                                <StackPanel>
+                                    <Grid>
+                                        <TextBlock Text="检查要求" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" VerticalAlignment="Center" />
+                                        <Border x:Name="RequiredBadge" HorizontalAlignment="Right" CornerRadius="8" Padding="8,2" Background="#FDECEC">
+                                            <TextBlock x:Name="RequiredBadgeText" Text="必做" FontSize="11" FontWeight="SemiBold" Foreground="#D9534F" />
+                                        </Border>
+                                    </Grid>
+                                    <TextBlock x:Name="EditorTitle" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource BrushText}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock x:Name="EditorStandard" Style="{StaticResource TextSecondary}" TextWrapping="Wrap" LineHeight="20" Margin="0,8,0,0" />
+                                    <TextBlock x:Name="EditorCategory" Style="{StaticResource TextCaption}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 来源信息（默认折叠，点击展开） -->
+                            <Border x:Name="SourceToggle" CornerRadius="8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="12,10" Margin="0,12,0,0" Background="{StaticResource BrushSurface}"
+                                    Cursor="Hand" MouseLeftButtonDown="SourceToggle_Click">
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path x:Name="SourceChevron" Data="{StaticResource IconChevronDown}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}" Width="13" Height="13" RenderTransformOrigin="0.5,0.5">
+                                            <Path.RenderTransform>
+                                                <RotateTransform Angle="-90" />
+                                            </Path.RenderTransform>
+                                        </Path>
+                                        <TextBlock Text="来源信息" Style="{StaticResource TextBase}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="SourceToggleHint" Text="点击展开" Style="{StaticResource TextCaption}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+                            <StackPanel x:Name="DetailInfoPanel" Visibility="Collapsed" Margin="2,12,2,0" />
+
+                            <!-- 检查状态 -->
+                            <Grid Margin="0,18,0,10">
+                                <TextBlock Text="检查状态" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushText}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="StatusHint" Text="请选择 *" FontSize="12" Foreground="#D9534F" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </Grid>
+                            <UniformGrid Columns="4" Margin="0,0,-8,0">
+                                <RadioButton x:Name="StatusCompleted" Content="完成" Tag="Completed" Style="{StaticResource ChipRadio}" GroupName="ItemStatusGroup" Checked="StatusChip_Checked" Margin="0,0,8,0" />
+                                <RadioButton x:Name="StatusNotCompleted" Content="未完成" Tag="NotCompleted" Style="{StaticResource ChipRadio}" GroupName="ItemStatusGroup" Checked="StatusChip_Checked" Margin="0,0,8,0" />
+                                <RadioButton x:Name="StatusAbnormal" Content="异常" Tag="Abnormal" Style="{StaticResource ChipRadio}" GroupName="ItemStatusGroup" Checked="StatusChip_Checked" Margin="0,0,8,0" />
+                                <RadioButton x:Name="StatusNotApplicable" Content="不适用" Tag="NotApplicable" Style="{StaticResource ChipRadio}" GroupName="ItemStatusGroup" Checked="StatusChip_Checked" Margin="0,0,8,0" />
+                            </UniformGrid>
+
+                            <!-- 补做 / 补录 -->
+                            <Grid Margin="0,14,0,0">
+                                <CheckBox x:Name="BackfillCheck" Content="标记为补做 / 补录" Checked="Editor_Changed" Unchecked="Editor_Changed" />
+                                <TextBlock Text="可选" Style="{StaticResource TextCaption}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </Grid>
+
+                            <!-- 备注 / 问题说明 -->
+                            <Grid Margin="0,16,0,8">
+                                <TextBlock Text="备注 / 问题说明" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushText}" VerticalAlignment="Center" />
+                                <TextBlock Text="选填" Style="{StaticResource TextCaption}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </Grid>
+                            <Grid>
+                                <TextBox x:Name="RemarkBox" Style="{StaticResource InputArea}" Height="92" MaxLength="500" Padding="10,8,10,26" TextChanged="Editor_Changed" />
+                                <TextBlock x:Name="RemarkPlaceholder" Text="填写检查情况、异常原因或处理说明……" Style="{StaticResource TextBase}" Foreground="{StaticResource BrushTextMuted}"
+                                           Margin="12,9,0,0" VerticalAlignment="Top" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="RemarkCounter" Text="0 / 500" Style="{StaticResource TextCaption}" Foreground="{StaticResource BrushTextMuted}"
+                                           HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,10,8" IsHitTestVisible="False" />
+                            </Grid>
+                            <TextBlock x:Name="EditorHint" Style="{StaticResource HintText}" Margin="0,8,0,0" MinHeight="16" />
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- 底部：文字操作 + 取消 / 保存记录 -->
+                    <Border Grid.Row="2" BorderBrush="{StaticResource BrushDividerSoft}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,12,0,0">
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="ReviewBtn" Content="记录复核" Style="{StaticResource BtnLink}" FontSize="12.5" Click="Review_Click" Margin="0,0,12,0" />
+                                <Button x:Name="EditBtn" Content="编辑条目" Style="{StaticResource BtnLink}" FontSize="12.5" Click="Edit_Click" Margin="0,0,12,0" />
+                                <Button x:Name="VoidBtn" Content="撤销条目" Style="{StaticResource BtnLink}" FontSize="12.5" Foreground="{StaticResource BrushDanger}" Click="Void_Click" Margin="0,0,12,0" />
+                                <Button x:Name="DiscardDraftBtn" Content="丢弃草稿" Style="{StaticResource BtnLink}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" Click="DiscardDraft_Click" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button Content="取消" Style="{StaticResource BtnBase}" Height="36" Padding="16,0" Margin="0,0,8,0" Click="CloseDetail_Click" />
+                                <Button x:Name="SaveBtn" Content="保存记录" Style="{StaticResource BtnPrimary}" Height="36" Padding="18,0" Margin="0" Click="Save_Click" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
         </Grid>
     </Grid>
 </UserControl>

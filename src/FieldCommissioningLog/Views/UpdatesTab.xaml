@@ -40,90 +40,112 @@
                 </Grid>
             </Border>
 
-            <Grid x:Name="DetailOverlay" Style="{StaticResource DetailOverlay}" ClipToBounds="True"
-                  MouseLeftButtonDown="DetailOverlay_Click" Background="#33172B4D">
-                <Border x:Name="DetailPanel" Style="{StaticResource DetailCard}" MaxHeight="{Binding ActualHeight, ElementName=DetailOverlay, Converter={StaticResource DetailCardMaxHeight}}" Width="600" Padding="26,22,8,22"
-                        MouseLeftButtonDown="DetailCard_Click">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <Grid Grid.Row="0">
-                        <TextBlock Text="更新记录详情" Style="{StaticResource TextSecondary}" VerticalAlignment="Center" />
-                        <Button Style="{StaticResource BtnGhost}" HorizontalAlignment="Right" Height="28" Width="28" Padding="0" Margin="0" Click="CloseDetail_Click" ToolTip="关闭详情">
-                            <Path Data="{StaticResource IconX}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}" Width="11" Height="11" />
-                        </Button>
-                    </Grid>
-                    <ScrollViewer Style="{StaticResource DetailScroll}" Grid.Row="1">
-                        <StackPanel>
-                            <TextBlock x:Name="DTitle" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource BrushText}" TextWrapping="Wrap" />
-                            <TextBlock x:Name="DSub" Style="{StaticResource TextSecondary}" Margin="0,4,0,10" TextWrapping="Wrap" />
-
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="72" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="版本变化" Style="{StaticResource DetailLabel}" />
-                                <TextBlock Grid.Row="0" Grid.Column="1" x:Name="DVersion" Style="{StaticResource DetailValue}" />
-                                <TextBlock Grid.Row="1" Grid.Column="0" Text="型号变化" Style="{StaticResource DetailLabel}" />
-                                <TextBlock Grid.Row="1" Grid.Column="1" x:Name="DModel" Style="{StaticResource DetailValue}" />
-                                <TextBlock Grid.Row="2" Grid.Column="0" Text="结果" Style="{StaticResource DetailLabel}" />
-                                <TextBlock Grid.Row="2" Grid.Column="1" x:Name="DResult" Style="{StaticResource DetailValue}" />
-                            </Grid>
-
-                            <Border Height="1" Background="{StaticResource BrushBorder}" Margin="0,8,0,8" />
-
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="72" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="更新内容" Style="{StaticResource DetailLabel}" />
-                                <TextBlock Grid.Row="0" Grid.Column="1" x:Name="DContent" Style="{StaticResource DetailValue}" />
-                                <TextBlock Grid.Row="1" Grid.Column="0" Text="安装路径" Style="{StaticResource DetailLabel}" />
-                                <TextBlock Grid.Row="1" Grid.Column="1" x:Name="DInstall" Style="{StaticResource DetailValue}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Row="2" Grid.Column="0" Text="备份路径" Style="{StaticResource DetailLabel}" />
-                                <TextBlock Grid.Row="2" Grid.Column="1" x:Name="DBackup" Style="{StaticResource DetailValue}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Row="3" Grid.Column="0" Text="更新文件" Style="{StaticResource DetailLabel}" />
-                                <TextBlock Grid.Row="3" Grid.Column="1" x:Name="DFile" Style="{StaticResource DetailValue}" />
-                                <TextBlock Grid.Row="4" Grid.Column="0" Text="SHA-256" Style="{StaticResource DetailLabel}" />
-                                <TextBlock Grid.Row="4" Grid.Column="1" x:Name="DSha" Style="{StaticResource DetailValue}" FontFamily="{StaticResource MonoFont}" FontSize="12" />
-                                <TextBlock Grid.Row="5" Grid.Column="0" Text="备注" Style="{StaticResource DetailLabel}" />
-                                <TextBlock Grid.Row="5" Grid.Column="1" x:Name="DRemark" Style="{StaticResource DetailValue}" />
-                            </Grid>
-
-                            <TextBlock x:Name="DFlags" Style="{StaticResource TextSecondary}" Foreground="{StaticResource BrushTimeAnomaly}" Margin="0,6,0,0" Visibility="Collapsed" />
-
-                            <TextBlock x:Name="DHistoryTitle" Text="修改 / 补充历史（本机共享，操作人/时间留痕）" Style="{StaticResource DetailLabel}" Margin="0,10,0,2" Visibility="Collapsed" />
-                            <TextBlock x:Name="DHistory" Style="{StaticResource DetailValue}" TextWrapping="Wrap" Visibility="Collapsed" />
-
-                            <WrapPanel Margin="0,14,0,0">
-                                <Button x:Name="OpenDirBtn" Content="打开所在目录" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="OpenDir_Click" />
-                                <Button x:Name="CopyPathBtn" Content="复制路径" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="CopyPath_Click" />
-                                <Button x:Name="CopyShaBtn" Content="复制 SHA-256" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="CopySha_Click" />
-                                <Button x:Name="EditUpdateBtn" Content="更正 / 补充" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="EditUpdate_Click" />
-                            </WrapPanel>
-                            <TextBlock x:Name="DetailHint" Style="{StaticResource HintText}" Margin="0,4,0,0" MinHeight="16" />
-                        </StackPanel>
-                    </ScrollViewer>
+        </Grid>
+        <Grid x:Name="DetailOverlay" Grid.Row="0" Grid.RowSpan="2" Style="{StaticResource DetailOverlay}" ClipToBounds="True"
+              MouseLeftButtonDown="DetailOverlay_Click" Background="#33172B4D">
+            <Border x:Name="DetailPanel" Style="{StaticResource DetailCard}" MaxHeight="{Binding ActualHeight, ElementName=DetailOverlay, Converter={StaticResource DetailCardMaxHeight}}" Width="600" Padding="26,22,8,22"
+                    MouseLeftButtonDown="DetailCard_Click">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid Grid.Row="0">
+                    <TextBlock Text="更新记录详情" Style="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+                    <Button Style="{StaticResource BtnGhost}" HorizontalAlignment="Right" Height="28" Width="28" Padding="0" Margin="0" Click="CloseDetail_Click" ToolTip="关闭详情">
+                        <Path Data="{StaticResource IconX}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}" Width="11" Height="11" />
+                    </Button>
                 </Grid>
-                </Border>
+                <ScrollViewer Style="{StaticResource DetailScroll}" Grid.Row="1">
+                    <StackPanel>
+                        <TextBlock x:Name="DTitle" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource BrushText}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="DSub" Style="{StaticResource TextSecondary}" Margin="0,4,0,10" TextWrapping="Wrap" />
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="72" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="版本变化" Style="{StaticResource DetailLabel}" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" x:Name="DVersion" Style="{StaticResource DetailValue}" />
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="型号变化" Style="{StaticResource DetailLabel}" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" x:Name="DModel" Style="{StaticResource DetailValue}" />
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="结果" Style="{StaticResource DetailLabel}" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" x:Name="DResult" Style="{StaticResource DetailValue}" />
+                        </Grid>
+
+                        <Border Height="1" Background="{StaticResource BrushBorder}" Margin="0,8,0,8" />
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="72" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="更新内容" Style="{StaticResource DetailLabel}" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" x:Name="DContent" Style="{StaticResource DetailValue}" />
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="备注" Style="{StaticResource DetailLabel}" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" x:Name="DRemark" Style="{StaticResource DetailValue}" />
+                        </Grid>
+
+                        <!-- 安装路径 / 备份路径 / 文件 / SHA-256：默认折叠 -->
+                        <Border x:Name="MoreToggle" CornerRadius="8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="12,10" Margin="0,4,0,0" Background="{StaticResource BrushSurface}"
+                                Cursor="Hand" MouseLeftButtonDown="MoreToggle_Click">
+                            <Grid>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path x:Name="MoreChevron" Data="{StaticResource IconChevronDown}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}" Width="13" Height="13" RenderTransformOrigin="0.5,0.5">
+                                        <Path.RenderTransform><RotateTransform Angle="-90" /></Path.RenderTransform>
+                                    </Path>
+                                    <TextBlock Text="路径与校验信息" Style="{StaticResource TextBase}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock x:Name="MoreToggleHint" Text="点击展开" Style="{StaticResource TextCaption}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <Grid x:Name="MorePanel" Visibility="Collapsed" Margin="2,12,2,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="72" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="安装路径" Style="{StaticResource DetailLabel}" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" x:Name="DInstall" Style="{StaticResource DetailValue}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="备份路径" Style="{StaticResource DetailLabel}" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" x:Name="DBackup" Style="{StaticResource DetailValue}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="更新文件" Style="{StaticResource DetailLabel}" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" x:Name="DFile" Style="{StaticResource DetailValue}" />
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="SHA-256" Style="{StaticResource DetailLabel}" />
+                            <TextBlock Grid.Row="3" Grid.Column="1" x:Name="DSha" Style="{StaticResource DetailValue}" FontFamily="{StaticResource MonoFont}" FontSize="12" />
+                        </Grid>
+
+                        <TextBlock x:Name="DFlags" Style="{StaticResource TextSecondary}" Foreground="{StaticResource BrushTimeAnomaly}" Margin="0,6,0,0" Visibility="Collapsed" />
+
+                        <TextBlock x:Name="DHistoryTitle" Text="修改 / 补充历史（本机共享，操作人/时间留痕）" Style="{StaticResource DetailLabel}" Margin="0,10,0,2" Visibility="Collapsed" />
+                        <TextBlock x:Name="DHistory" Style="{StaticResource DetailValue}" TextWrapping="Wrap" Visibility="Collapsed" />
+
+                        <WrapPanel Margin="0,14,0,0">
+                            <Button x:Name="OpenDirBtn" Content="打开所在目录" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="OpenDir_Click" />
+                            <Button x:Name="CopyPathBtn" Content="复制路径" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="CopyPath_Click" />
+                            <Button x:Name="CopyShaBtn" Content="复制 SHA-256" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="CopySha_Click" />
+                            <Button x:Name="EditUpdateBtn" Content="更正 / 补充" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="EditUpdate_Click" />
+                        </WrapPanel>
+                        <TextBlock x:Name="DetailHint" Style="{StaticResource HintText}" Margin="0,4,0,0" MinHeight="16" />
+                    </StackPanel>
+                </ScrollViewer>
             </Grid>
+            </Border>
         </Grid>
     </Grid>
 </UserControl>

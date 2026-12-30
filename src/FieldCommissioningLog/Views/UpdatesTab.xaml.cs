@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using FieldCommissioningLog.Helpers;
 using FieldCommissioningLog.Services;
 using FieldCommissioningLog.ViewModels;
@@ -102,6 +103,15 @@ namespace FieldCommissioningLog.Views
             e.Handled = true;
         }
 
+        private void MoreToggle_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            bool expand = MorePanel.Visibility != Visibility.Visible;
+            MorePanel.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
+            MoreToggleHint.Text = expand ? "点击收起" : "点击展开";
+            MoreChevron.RenderTransform = new RotateTransform(expand ? 0 : -90);
+            e.Handled = true;
+        }
+
         private void CloseDetail_Click(object sender, RoutedEventArgs e)
         {
             _suppress = true;
@@ -123,6 +133,9 @@ namespace FieldCommissioningLog.Views
                 return;
             }
             DetailOverlay.Visibility = Visibility.Visible;
+            MorePanel.Visibility = Visibility.Collapsed;
+            MoreToggleHint.Text = "点击展开";
+            MoreChevron.RenderTransform = new RotateTransform(-90);
             DetailHint.Text = string.Empty;
             DTitle.Text = row.SoftwareName;
             DSub.Text = "记录时间 " + Dash(row.TimeText) + " · 操作人 " + Dash(row.OperatorText);

@@ -313,10 +313,19 @@ namespace FieldCommissioningLog.Views
                 _editorDirty = false;
                 EditorTitle.Text = string.Empty;
                 EditorMeta.Text = string.Empty;
+                EditorStandard.Text = string.Empty;
+                EditorCategory.Text = string.Empty;
+                RequiredBadge.Visibility = Visibility.Collapsed;
                 DetailInfoPanel.Children.Clear();
+                DetailInfoPanel.Visibility = Visibility.Collapsed;
+                SourceToggleHint.Text = "点击展开";
+                SourceChevron.RenderTransform = new RotateTransform(-90);
                 RemarkBox.Text = string.Empty;
+                RemarkPlaceholder.Visibility = Visibility.Visible;
+                RemarkCounter.Text = "0 / 500";
                 BackfillCheck.IsChecked = false;
                 EditorHint.Text = string.Empty;
+                StatusHint.Visibility = Visibility.Collapsed;
                 foreach (var rb in StatusChips) rb.IsChecked = false;
                 foreach (var rb in StatusChips) rb.IsEnabled = false;
                 RemarkBox.IsEnabled = false;
@@ -350,21 +359,22 @@ namespace FieldCommissioningLog.Views
                 DetailOverlay.Visibility = Visibility.Visible;
 
                 EditorTitle.Text = it.ItemName;
-                EditorMeta.Text = it.CheckCode + " · v" + it.Version + " · " + ItemSources.Display(it.Source)
-                                  + (row.ChangeCount > 0 ? " · 个人变更 " + row.ChangeCount + " 条" : string.Empty)
-                                  + (it.IsActive ? string.Empty : " · 已撤销");
+                EditorMeta.Text = it.CheckCode + " · v" + it.Version + (it.IsActive ? string.Empty : " · 已撤销");
+                EditorStandard.Text = string.IsNullOrEmpty(it.CheckStandard) ? "未填写检查标准" : it.CheckStandard;
 
-                var info = new List<string>();
                 var tags = new List<string>();
-                if (!string.IsNullOrEmpty(it.Category)) tags.Add("分类 " + it.Category);
-                if (!string.IsNullOrEmpty(it.Post)) tags.Add("岗位 " + it.Post);
-                tags.Add(it.IsRequired ? "必做" : "非必做");
+                if (!string.IsNullOrEmpty(it.Category)) tags.Add("分类：" + it.Category);
+                if (!string.IsNullOrEmpty(it.Post)) tags.Add("岗位：" + it.Post);
+                EditorCategory.Text = string.Join("  ·  ", tags);
+                EditorCategory.Visibility = tags.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
 
-                // 结构化键值行，避免把多段内容挤进一个文本块
+                RequiredBadge.Visibility = Visibility.Visible;
+                RequiredBadgeText.Text = it.IsRequired ? "必做" : "非必做";
+                RequiredBadge.Background = it.IsRequired ? UiBrushes.DangerBg : UiBrushes.NeutralBg;
+                RequiredBadgeText.Foreground = it.IsRequired ? UiBrushes.DangerFg : UiBrushes.Muted;
+
+                // 来源信息默认折叠，只保留追溯所需的键值行
                 var rows2 = new List<KeyValuePair<string, string>>();
-                rows2.Add(new KeyValuePair<string, string>("分类 / 岗位", string.Join(" · ", tags)));
-                if (!string.IsNullOrEmpty(it.CheckStandard))
-                    rows2.Add(new KeyValuePair<string, string>("检查标准", it.CheckStandard));
                 if (!string.IsNullOrEmpty(it.DefaultRemark))
                     rows2.Add(new KeyValuePair<string, string>("默认备注", it.DefaultRemark));
                 rows2.Add(new KeyValuePair<string, string>("来源", row.OriginText));
@@ -378,6 +388,9 @@ namespace FieldCommissioningLog.Views
                         row.OperatorText + " · " + row.TimeText + " · " + row.StatusText
                         + (string.IsNullOrEmpty(row.Remark) ? string.Empty : "\n" + row.Remark)));
                 DetailInfoPanel.Children.Clear();
+                DetailInfoPanel.Visibility = Visibility.Collapsed;
+                SourceToggleHint.Text = "点击展开";
+                SourceChevron.RenderTransform = new RotateTransform(-90);
                 foreach (var kv in rows2) DetailInfoPanel.Children.Add(BuildDetailRow(kv.Key, kv.Value));
                 if (row.ChangeCount > 0)
                 {
@@ -411,9 +424,9 @@ namespace FieldCommissioningLog.Views
                     if (it.Source == ItemSources.Manual && !row.CanModify)
                         EditorHint.Text = "该条目为他人个人新增内容，仅创建者本人账号可修改或撤销；您仍可记录状态与复核。";
                     else if (it.Source == ItemSources.Manual)
-                        EditorHint.Text = "个人新增内容（仅创建者本人账号可修改/撤销）；每次修改新增个人变更记录并保留前后版本。";
+                        EditorHint.Text = "仅创建者本人账号可修改/撤销该个人新增条目。";
                     else
-                        EditorHint.Text = "选择状态即可记录；「编辑条目」将新增个人修订/补充记录，不改写导入来源基线。";
+                        EditorHint.Text = string.Empty;
                 }
                 else
                 {
@@ -421,6 +434,8 @@ namespace FieldCommissioningLog.Views
                     EditorHint.Text = "该条目已撤销，仅可查看历史，不能继续记录或复核。";
                 }
                 ApplyEditorEnabled(row);
+                UpdateStatusHint();
+                UpdateRemarkUi();
             }
             finally
             {
@@ -542,16 +557,40 @@ namespace FieldCommissioningLog.Views
 
         private void StatusChip_Checked(object sender, RoutedEventArgs e)
         {
-            if (_loadingEditor) return;
             var rb = sender as RadioButton;
-            if (rb == null) return;
-            _editorStatus = rb.Tag as string;
+            if (rb != null) _editorStatus = rb.Tag as string;
+            UpdateStatusHint();
+            if (_loadingEditor) return;
             MarkDirty();
         }
 
         private void Editor_Changed(object sender, RoutedEventArgs e)
         {
+            UpdateRemarkUi();
             MarkDirty();
+        }
+
+        /// <summary>「请选择 *」提示只在尚未选择状态时显示，选中后隐藏。</summary>
+        private void UpdateStatusHint()
+        {
+            StatusHint.Visibility = string.IsNullOrEmpty(_editorStatus) ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>备注框占位符与 0 / 500 字数统计。</summary>
+        private void UpdateRemarkUi()
+        {
+            string text = RemarkBox.Text ?? string.Empty;
+            RemarkPlaceholder.Visibility = text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            RemarkCounter.Text = text.Length + " / 500";
+        }
+
+        private void SourceToggle_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            bool expand = DetailInfoPanel.Visibility != Visibility.Visible;
+            DetailInfoPanel.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
+            SourceToggleHint.Text = expand ? "点击收起" : "点击展开";
+            SourceChevron.RenderTransform = new RotateTransform(expand ? 0 : -90);
+            e.Handled = true;
         }
 
         private void SaveDraftIfDirty()

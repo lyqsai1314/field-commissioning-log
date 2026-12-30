@@ -38,78 +38,78 @@
                 </Grid>
             </Border>
 
-            <Grid x:Name="DetailOverlay" Style="{StaticResource DetailOverlay}" ClipToBounds="True"
-                  MouseLeftButtonDown="DetailOverlay_Click" Background="#33172B4D">
-                <Border x:Name="DetailPanel" Style="{StaticResource DetailCard}" MaxHeight="{Binding ActualHeight, ElementName=DetailOverlay, Converter={StaticResource DetailCardMaxHeight}}" Width="620" Padding="26,22,8,22"
-                        MouseLeftButtonDown="DetailCard_Click">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <Grid Grid.Row="0">
-                        <TextBlock Text="问题详情" Style="{StaticResource TextSecondary}" VerticalAlignment="Center" />
-                        <Button Style="{StaticResource BtnGhost}" HorizontalAlignment="Right" Height="28" Width="28" Padding="0" Margin="0" Click="CloseDetail_Click" ToolTip="关闭详情">
-                            <Path Data="{StaticResource IconX}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}" Width="11" Height="11" />
-                        </Button>
-                    </Grid>
-
-                    <ScrollViewer Style="{StaticResource DetailScroll}" Grid.Row="1">
-                        <StackPanel>
-                            <TextBlock x:Name="DetailTitle" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource BrushText}" TextWrapping="Wrap" />
-                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                <Border x:Name="DetailStatusBadge" Style="{StaticResource BadgeBorder}">
-                                    <TextBlock x:Name="DetailStatusText" FontSize="12" FontWeight="SemiBold" />
-                                </Border>
-                                <TextBlock x:Name="DetailLink" Style="{StaticResource TextSecondary}" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
-                            <TextBlock x:Name="DetailMeta" Style="{StaticResource TextSecondary}" Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="20" />
-
-                            <TextBlock Text="问题描述" Style="{StaticResource TextCardTitle}" Margin="0,14,0,4" />
-                            <TextBlock x:Name="DetailDesc" Style="{StaticResource TextBase}" TextWrapping="Wrap" LineHeight="20" />
-
-                            <TextBlock Text="处理过程" Style="{StaticResource TextCardTitle}" Margin="0,14,0,4" />
-                            <TextBlock x:Name="DetailProcess" Style="{StaticResource TextBase}" TextWrapping="Wrap" LineHeight="20" />
-
-                            <Border Height="1" Background="{StaticResource BrushBorder}" Margin="0,14,0,12" />
-                            <TextBlock x:Name="LogTitle" Text="闭环日志" Style="{StaticResource TextCardTitle}" Margin="0,0,0,10" />
-                            <ItemsControl x:Name="LogList">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid Margin="0,0,0,12">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <Border Grid.Column="0" Background="{StaticResource BrushAccentSoft}" CornerRadius="6" Padding="7,2" VerticalAlignment="Top">
-                                                <TextBlock Text="{Binding ActionText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BrushAccent}" />
-                                            </Border>
-                                            <StackPanel Grid.Column="1" Margin="10,0,0,0">
-                                                <TextBlock Text="{Binding Detail}" Style="{StaticResource TextBase}" TextWrapping="Wrap" LineHeight="19" />
-                                                <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                                                    <TextBlock Text="{Binding TimeText}" Style="{StaticResource TextCaption}" />
-                                                    <TextBlock Text=" · " Style="{StaticResource TextCaption}" />
-                                                    <TextBlock Text="{Binding OperatorText}" Style="{StaticResource TextCaption}" />
-                                                    <TextBlock Text="{Binding FlagsText}" Style="{StaticResource TextCaption}" Foreground="{StaticResource BrushTimeAnomaly}" Margin="8,0,0,0" />
-                                                </StackPanel>
-                                            </StackPanel>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-
-                            <WrapPanel Margin="0,4,0,0">
-                                <Button x:Name="ProcessBtn" Content="添加处理过程" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="Process_Click" />
-                                <Button x:Name="AttachBtn" Content="添加附件" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="Attach_Click" />
-                                <Button x:Name="RetestBtn" Content="记录复测" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="Retest_Click" />
-                                <Button x:Name="CloseBtn" Content="关闭问题" Style="{StaticResource BtnDanger}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="Close_Click" />
-                            </WrapPanel>
-                            <TextBlock x:Name="DetailHint" Style="{StaticResource HintText}" Margin="0,2,0,0" MinHeight="16" />
-                        </StackPanel>
-                    </ScrollViewer>
+        </Grid>
+        <Grid x:Name="DetailOverlay" Grid.Row="0" Grid.RowSpan="2" Style="{StaticResource DetailOverlay}" ClipToBounds="True"
+              MouseLeftButtonDown="DetailOverlay_Click" Background="#33172B4D">
+            <Border x:Name="DetailPanel" Style="{StaticResource DetailCard}" MaxHeight="{Binding ActualHeight, ElementName=DetailOverlay, Converter={StaticResource DetailCardMaxHeight}}" Width="620" Padding="26,22,8,22"
+                    MouseLeftButtonDown="DetailCard_Click">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid Grid.Row="0">
+                    <TextBlock Text="问题详情" Style="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+                    <Button Style="{StaticResource BtnGhost}" HorizontalAlignment="Right" Height="28" Width="28" Padding="0" Margin="0" Click="CloseDetail_Click" ToolTip="关闭详情">
+                        <Path Data="{StaticResource IconX}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}" Width="11" Height="11" />
+                    </Button>
                 </Grid>
-                </Border>
+
+                <ScrollViewer Style="{StaticResource DetailScroll}" Grid.Row="1">
+                    <StackPanel>
+                        <TextBlock x:Name="DetailTitle" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource BrushText}" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <Border x:Name="DetailStatusBadge" Style="{StaticResource BadgeBorder}">
+                                <TextBlock x:Name="DetailStatusText" FontSize="12" FontWeight="SemiBold" />
+                            </Border>
+                            <TextBlock x:Name="DetailLink" Style="{StaticResource TextSecondary}" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <TextBlock x:Name="DetailMeta" Style="{StaticResource TextSecondary}" Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="20" />
+
+                        <TextBlock Text="问题描述" Style="{StaticResource TextCardTitle}" Margin="0,14,0,4" />
+                        <TextBlock x:Name="DetailDesc" Style="{StaticResource TextBase}" TextWrapping="Wrap" LineHeight="20" />
+
+                        <TextBlock Text="处理过程" Style="{StaticResource TextCardTitle}" Margin="0,14,0,4" />
+                        <TextBlock x:Name="DetailProcess" Style="{StaticResource TextBase}" TextWrapping="Wrap" LineHeight="20" />
+
+                        <Border Height="1" Background="{StaticResource BrushBorder}" Margin="0,14,0,12" />
+                        <TextBlock x:Name="LogTitle" Text="闭环日志" Style="{StaticResource TextCardTitle}" Margin="0,0,0,10" />
+                        <ItemsControl x:Name="LogList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Background="{StaticResource BrushAccentSoft}" CornerRadius="6" Padding="7,2" VerticalAlignment="Top">
+                                            <TextBlock Text="{Binding ActionText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BrushAccent}" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                                            <TextBlock Text="{Binding Detail}" Style="{StaticResource TextBase}" TextWrapping="Wrap" LineHeight="19" />
+                                            <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                                <TextBlock Text="{Binding TimeText}" Style="{StaticResource TextCaption}" />
+                                                <TextBlock Text=" · " Style="{StaticResource TextCaption}" />
+                                                <TextBlock Text="{Binding OperatorText}" Style="{StaticResource TextCaption}" />
+                                                <TextBlock Text="{Binding FlagsText}" Style="{StaticResource TextCaption}" Foreground="{StaticResource BrushTimeAnomaly}" Margin="8,0,0,0" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <WrapPanel Margin="0,4,0,0">
+                            <Button x:Name="ProcessBtn" Content="添加处理过程" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="Process_Click" />
+                            <Button x:Name="AttachBtn" Content="添加附件" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="Attach_Click" />
+                            <Button x:Name="RetestBtn" Content="记录复测" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="Retest_Click" />
+                            <Button x:Name="CloseBtn" Content="关闭问题" Style="{StaticResource BtnDanger}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="Close_Click" />
+                        </WrapPanel>
+                        <TextBlock x:Name="DetailHint" Style="{StaticResource HintText}" Margin="0,2,0,0" MinHeight="16" />
+                    </StackPanel>
+                </ScrollViewer>
             </Grid>
+            </Border>
         </Grid>
     </Grid>
 </UserControl>

@@ -12,7 +12,7 @@
             </ResourceDictionary.MergedDictionaries>
 
             <!-- 居中弹框：卡片最大高度 = 遮罩高度 - 上下留白（由布局引擎驱动，避免裁切） -->
-            <views:SubtractConverter x:Key="DetailCardMaxHeight" Amount="40" Minimum="240" />
+            <views:SubtractConverter x:Key="DetailCardMaxHeight" Amount="58" Minimum="240" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>
