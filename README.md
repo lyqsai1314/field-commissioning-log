@@ -138,6 +138,7 @@ publish\FieldCommissioningLog.exe --self-test %TEMP%\stage0.txt
 - [V1.0 发布前整改任务书](docs/V1.0发布前整改任务书.md)
 - [开发约定](docs/开发约定.md)
 - [UI 设计规范](docs/UI设计规范.md)
+- [UI 设计参考与长期规范](docs/UI设计参考与长期规范.md)：Fluent 2、WPF 控件库、桌面设计案例及现场工具视觉验收要求。
 - [依赖清单与许可证](docs/依赖清单与许可证.md)
 - [构建与发布说明](docs/构建与发布说明.md)
 
