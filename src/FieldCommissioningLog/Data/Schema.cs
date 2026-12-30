@@ -24,7 +24,7 @@ namespace FieldCommissioningLog.Data
     /// </summary>
     public static class Schema
     {
-        public const int CurrentVersion = 3;
+        public const int CurrentVersion = 4;
         public const string AppVersion = "1.0.0";
 
         public static DatabaseInitResult Initialize(Db db, string backupsDir, IClock clock, Action<string> log = null)
@@ -55,6 +55,7 @@ namespace FieldCommissioningLog.Data
                         if (previous < 1) ApplyVersion1(conn, tx, clock);
                         if (previous < 2) ApplyVersion2(conn, tx, clock);
                         if (previous < 3) ApplyVersion3(conn, tx, clock);
+                        if (previous < 4) ApplyVersion4(conn, tx, clock);
                         Sql.Exec(conn, tx, "PRAGMA user_version = " + CurrentVersion + ";");
                         tx.Commit();
                     }
@@ -476,6 +477,19 @@ CREATE INDEX IF NOT EXISTS ix_archive_exports_task ON archive_exports(task_id, e
             var now = clock.UtcNow;
             MetaStore.Set(conn, tx, "schema_version", CurrentVersion.ToString(CultureInfo.InvariantCulture));
             MetaStore.Set(conn, tx, "migrated_v2_at_utc", TimeText.ToUtcText(now));
+        }
+
+        /// <summary>
+        /// v4：标准清单的“默认检查此功能 / 默认必加项”各自独立保存为可空布尔（NULL 表示未指定）。
+        /// 旧数据不做猜测性回填：两列保持 NULL（“未从旧数据确定”），原有 is_required 作为历史兼容值保留并继续用于旧展示。
+        /// </summary>
+        private static void ApplyVersion4(System.Data.SQLite.SQLiteConnection conn, System.Data.SQLite.SQLiteTransaction tx, IClock clock)
+        {
+            Sql.Exec(conn, tx, "ALTER TABLE task_items ADD COLUMN default_check INTEGER;");
+            Sql.Exec(conn, tx, "ALTER TABLE task_items ADD COLUMN default_required INTEGER;");
+            var now = clock.UtcNow;
+            MetaStore.Set(conn, tx, "schema_version", CurrentVersion.ToString(CultureInfo.InvariantCulture));
+            MetaStore.Set(conn, tx, "migrated_v4_at_utc", TimeText.ToUtcText(now));
         }
 
         /// <summary>

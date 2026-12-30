@@ -122,6 +122,27 @@ namespace FieldCommissioningLog.Services
             CheckTimeouts(IdleMonitor.GetIdleMilliseconds());
         }
 
+        /// <summary>
+        /// 空闲自动锁定的剩余秒数：-1 表示未启用（空闲锁定分钟数为 0），0 表示即将锁定。
+        /// 由界面按秒读取，便于顶部栏展示当前登录状态与倒计时。
+        /// </summary>
+        public int GetIdleRemainingSeconds(uint idleMs)
+        {
+            if (!IsLoggedIn || IsLocked || IdleTimeoutMinutes <= 0) return -1;
+            long remainMs = (long)IdleTimeoutMinutes * 60000L - idleMs;
+            if (remainMs <= 0) return 0;
+            return (int)(remainMs / 1000);
+        }
+
+        /// <summary>最长会话剩余秒数：-1 表示未启用（最长会话分钟数为 0）。使用单调时钟计时。</summary>
+        public int GetMaxSessionRemainingSeconds()
+        {
+            if (!IsLoggedIn || MaxSessionMinutes <= 0) return -1;
+            TimeSpan remain = TimeSpan.FromMinutes(MaxSessionMinutes) - SessionElapsed;
+            if (remain <= TimeSpan.Zero) return 0;
+            return (int)remain.TotalSeconds;
+        }
+
         /// <summary>不依赖 UI 的超时判定：返回 null 或 "idle" / "max_session"。最长会话使用单调时钟。</summary>
         public string EvaluateTimeout(uint idleMs)
         {

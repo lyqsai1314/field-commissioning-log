@@ -165,6 +165,7 @@ namespace FieldCommissioningLog.Services
                     new KeyValuePair<string, string>("任务创建时间", TimeText.ToLocalDisplay(task.CreatedAtUtc)),
                     new KeyValuePair<string, string>("导出人", exporter != null ? exporter.Name + "（" + exporter.EmployeeNo + "）" : string.Empty),
                     new KeyValuePair<string, string>("导出时间", TimeText.ToLocalDisplay(now.UtcNow)),
+                    new KeyValuePair<string, string>("执行记录范围", "导出人本人（" + (exporter != null ? exporter.Name : string.Empty) + "）的状态与备注；清单与标准为任务共享内容。"),
                     new KeyValuePair<string, string>("说明", "本文件为执行明细（辅助筛选/统计），不替代完整任务 PDF 报告。")
                 };
                 int r = 2;
@@ -185,6 +186,7 @@ namespace FieldCommissioningLog.Services
                 int row = 2;
                 var latestReview = new Dictionary<string, ItemReview>(StringComparer.OrdinalIgnoreCase);
                 foreach (var rv in reviews) latestReview[rv.TaskItemId] = rv; // 列表按插入顺序，后者覆盖前者 = 最近一次
+                var myStatuses = UserStatusResolver.Latest(events, exporter != null ? exporter.UserId : null, items);
                 foreach (var it in items)
                 {
                     detail.Cell(row, 1).Value = it.CheckCode;
@@ -194,16 +196,18 @@ namespace FieldCommissioningLog.Services
                     detail.Cell(row, 5).Value = it.CheckStandard;
                     detail.Cell(row, 6).Value = it.IsRequired ? "是" : "否";
                     detail.Cell(row, 7).Value = it.SortOrder;
-                    detail.Cell(row, 8).Value = ItemStatus.Display(it.CurrentStatus);
-                    detail.Cell(row, 9).Value = it.LastRemark;
+                    UserItemStatus mine;
+                    myStatuses.TryGetValue(it.TaskItemId, out mine);
+                    detail.Cell(row, 8).Value = ItemStatus.Display(mine != null ? mine.Status : null);
+                    detail.Cell(row, 9).Value = mine != null ? mine.Remark : string.Empty;
                     ItemReview rv;
                     detail.Cell(row, 10).Value = latestReview.TryGetValue(it.TaskItemId, out rv) ? ReviewResults.Display(rv.ReviewResult) : "未复核";
                     detail.Cell(row, 11).Value = ItemSources.Display(it.Source);
                     detail.Cell(row, 12).Value = it.IsActive ? "有效" : "已撤销";
                     detail.Cell(row, 13).Value = it.Version;
                     detail.Cell(row, 14).Value = it.TaskItemId;
-                    detail.Cell(row, 15).Value = UserDisplay(users, it.LastOperatorUserId);
-                    detail.Cell(row, 16).Value = it.LastStatusAtUtc == null ? string.Empty : TimeText.ToLocalDisplay(it.LastStatusAtUtc);
+                    detail.Cell(row, 15).Value = mine != null ? UserDisplay(users, exporter.UserId) : string.Empty;
+                    detail.Cell(row, 16).Value = mine != null && !string.IsNullOrEmpty(mine.AtUtc) ? TimeText.ToLocalDisplay(mine.AtUtc) : string.Empty;
                     detail.Cell(row, 17).Value = ItemContentFormatter.FormatOrigin(ItemOrigin.Parse(it.OriginJson), users);
                     List<ItemChangeRecord> itemCh;
                     changesByItem.TryGetValue(it.TaskItemId, out itemCh);
@@ -334,6 +338,198 @@ namespace FieldCommissioningLog.Services
             {
                 return string.Empty;
             }
+        }
+
+        /// <summary>
+        /// 现场执行汇总 XLSX（便于浏览、筛选和统计）：任务总览 / 分类汇总 / 检查明细 / 问题整改 / 软件更新 / 附件索引。
+        /// 统计口径与软件内「执行汇总」共用 SummaryCalculator；不导出 UUID、会话 ID、原始 JSON、完整 SHA-256 到汇总主表。
+        /// </summary>
+        public string ExportExecutionSummaryXlsx(string taskId, User exporter, string outputPath)
+        {
+            var now = _time.UtcNow;
+            string scopeUserId = exporter != null ? exporter.UserId : null;
+            var summary = SummaryCalculator.Build(_db, taskId, scopeUserId, now);
+            var task = summary.Task;
+            List<TaskItem> items = null; List<IssueRecord> issues = null; List<SoftwareUpdate> updates = null; List<Attachment> attachments = null;
+            List<ItemEvent> events = null;
+            Dictionary<string, User> users = null;
+            _db.Read(conn =>
+            {
+                items = ItemRepository.ListByTask(conn, null, taskId).Where(i => i.IsActive).OrderBy(i => i.SortOrder).ToList();
+                events = EventRepository.ListByTask(conn, null, taskId);
+                issues = IssueRepository.ListByTask(conn, null, taskId);
+                updates = SoftwareUpdateRepository.ListByTask(conn, null, taskId);
+                attachments = AttachmentRepository.ListByTask(conn, null, taskId);
+                users = new Dictionary<string, User>(StringComparer.OrdinalIgnoreCase);
+                foreach (var u in UserRepository.ListAll(conn, null)) users[u.UserId] = u;
+                return 0;
+            });
+            string dataDir = Path.GetDirectoryName(_db.DbPath);
+
+            using (var wb = new XLWorkbook())
+            {
+                // 1) 任务总览
+                var ov = wb.AddWorksheet("任务总览");
+                ov.Cell(1, 1).Value = "字段"; ov.Cell(1, 2).Value = "内容";
+                StyleHeader(ov, 1, 2);
+                var overview = new List<KeyValuePair<string, string>>
+                {
+                    Kv("任务编号", task.TaskNo), Kv("任务名称", task.TaskName), Kv("设备/产线", task.Equipment),
+                    Kv("任务状态", (task.IsArchived || !string.IsNullOrEmpty(task.ArchiveNo)) ? "已归档" : "执行中"),
+                    Kv("检查项总数（有效）", summary.ActiveCount.ToString()),
+                    Kv("默认检查项数", summary.DefaultCheckCount.ToString()),
+                    Kv("默认必加项数", summary.DefaultRequiredCount.ToString()),
+                    Kv("完成", summary.Completed.ToString()), Kv("未完成", summary.NotCompleted.ToString()),
+                    Kv("异常", summary.Abnormal.ToString()), Kv("不适用", summary.NotApplicable.ToString()),
+                    Kv("未记录", summary.Unrecorded.ToString()),
+                    Kv("问题总数", summary.IssueTotal.ToString()), Kv("待处理问题", summary.IssueOpen.ToString()),
+                    Kv("软件更新记录", summary.UpdateCount.ToString()), Kv("附件数", summary.AttachmentCount.ToString()),
+                    Kv("导出人（执行记录范围）", exporter != null ? exporter.Name + "（" + exporter.EmployeeNo + "）" : string.Empty),
+                    Kv("导出时间", TimeText.ToLocalDisplay(now)),
+                    Kv("统计口径", "清单与标准为共享内容；完成/未完成/异常/不适用与备注只统计导出人本人的记录（他人记录互不影响）；"
+                        + "已撤销条目 " + summary.VoidedCount + " 条不计入；“未记录”“不适用”单独计数。")
+                };
+                int r = 2;
+                foreach (var kv in overview)
+                {
+                    ov.Cell(r, 1).Value = kv.Key; ov.Cell(r, 2).Value = kv.Value ?? string.Empty;
+                    ov.Cell(r, 1).Style.Font.Bold = true; r++;
+                }
+                ov.Column(1).Width = 22; ov.Column(2).Width = 72;
+
+                // 2) 分类汇总
+                var cs = wb.AddWorksheet("分类汇总");
+                WriteHeader(cs, 1, new[] { "检测大类", "总项数", "默认检查", "默认必加", "完成", "未完成", "异常", "不适用", "未记录" });
+                int cr = 2;
+                foreach (var c in summary.Categories)
+                {
+                    cs.Cell(cr, 1).Value = c.Category; cs.Cell(cr, 2).Value = c.Total; cs.Cell(cr, 3).Value = c.DefaultCheck;
+                    cs.Cell(cr, 4).Value = c.DefaultRequired; cs.Cell(cr, 5).Value = c.Completed; cs.Cell(cr, 6).Value = c.NotCompleted;
+                    cs.Cell(cr, 7).Value = c.Abnormal; cs.Cell(cr, 8).Value = c.NotApplicable; cs.Cell(cr, 9).Value = c.Unrecorded;
+                    cr++;
+                }
+                cs.Cell(cr, 1).Value = "合计"; cs.Cell(cr, 1).Style.Font.Bold = true;
+                cs.Cell(cr, 2).Value = summary.ActiveCount; cs.Cell(cr, 3).Value = summary.DefaultCheckCount; cs.Cell(cr, 4).Value = summary.DefaultRequiredCount;
+                cs.Cell(cr, 5).Value = summary.Completed; cs.Cell(cr, 6).Value = summary.NotCompleted; cs.Cell(cr, 7).Value = summary.Abnormal;
+                cs.Cell(cr, 8).Value = summary.NotApplicable; cs.Cell(cr, 9).Value = summary.Unrecorded;
+                SetWidths(cs, new[] { 20.0, 10.0, 10.0, 10.0, 9.0, 9.0, 9.0, 9.0, 9.0 });
+                cs.SheetView.FreezeRows(1);
+                if (summary.Categories.Count > 0) cs.Range(1, 1, cr, 9).SetAutoFilter();
+
+                // 3) 检查明细（可读字段，不含审计级技术列）
+                var dt = wb.AddWorksheet("检查明细");
+                WriteHeader(dt, 1, new[] { "检测大类", "检查细分", "说明", "默认检查", "默认必加", "执行状态", "现场备注", "最近操作人", "最近操作时间" });
+                int dr = 2;
+                var mySummaryStatuses = UserStatusResolver.Latest(events, scopeUserId, items);
+                foreach (var it in items)
+                {
+                    UserItemStatus mine;
+                    mySummaryStatuses.TryGetValue(it.TaskItemId, out mine);
+                    string myStatus = mine != null ? mine.Status : null;
+                    string status = string.IsNullOrEmpty(myStatus) ? "未记录" : ItemStatus.Display(myStatus);
+                    dt.Cell(dr, 1).Value = string.IsNullOrWhiteSpace(it.Category) ? SummaryCalculator.Uncategorized : it.Category;
+                    dt.Cell(dr, 2).Value = it.ItemName;
+                    dt.Cell(dr, 3).Value = it.CheckStandard ?? string.Empty;
+                    dt.Cell(dr, 4).Value = Tri(it.DefaultCheck);
+                    dt.Cell(dr, 5).Value = Tri(it.DefaultRequired);
+                    dt.Cell(dr, 6).Value = status;
+                    dt.Cell(dr, 7).Value = mine != null ? (mine.Remark ?? string.Empty) : string.Empty;
+                    dt.Cell(dr, 8).Value = mine != null && exporter != null ? exporter.Name : string.Empty;
+                    dt.Cell(dr, 9).Value = mine != null && !string.IsNullOrEmpty(mine.AtUtc) ? TimeText.ToLocalDisplay(mine.AtUtc) : string.Empty;
+                    dt.Cell(dr, 2).Style.Alignment.WrapText = true;
+                    dt.Cell(dr, 3).Style.Alignment.WrapText = true;
+                    dr++;
+                }
+                SetWidths(dt, new[] { 16.0, 42.0, 42.0, 10.0, 10.0, 10.0, 30.0, 12.0, 20.0 });
+                dt.SheetView.FreezeRows(1);
+                if (items.Count > 0) dt.Range(1, 1, dr - 1, 9).SetAutoFilter();
+
+                // 4) 问题整改
+                var itemMap = items.ToDictionary(i => i.TaskItemId, i => i);
+                var isw = wb.AddWorksheet("问题整改");
+                WriteHeader(isw, 1, new[] { "问题标题", "关联检查细分", "状态", "负责人", "处理结论", "复测结果" });
+                int ir = 2;
+                foreach (var iss in issues)
+                {
+                    TaskItem linked;
+                    string link = iss.TaskItemId != null && itemMap.TryGetValue(iss.TaskItemId, out linked)
+                        ? linked.CheckCode + " " + linked.ItemName : string.Empty;
+                    string st = iss.IsClosed ? "已关闭" : (iss.RetestAtUtc != null ? "已复测" : (!string.IsNullOrEmpty(iss.Process) ? "待复测" : "待处理"));
+                    isw.Cell(ir, 1).Value = iss.Title; isw.Cell(ir, 2).Value = link; isw.Cell(ir, 3).Value = st;
+                    isw.Cell(ir, 4).Value = iss.Owner; isw.Cell(ir, 5).Value = iss.Process;
+                    isw.Cell(ir, 6).Value = iss.RetestAtUtc != null ? iss.RetestResult : string.Empty;
+                    isw.Cell(ir, 1).Style.Alignment.WrapText = true;
+                    ir++;
+                }
+                SetWidths(isw, new[] { 30.0, 36.0, 10.0, 12.0, 40.0, 20.0 });
+                isw.SheetView.FreezeRows(1);
+
+                // 5) 软件更新
+                var sw = wb.AddWorksheet("软件更新");
+                WriteHeader(sw, 1, new[] { "软件名称", "版本变化", "结果", "更新内容", "时间" });
+                int sr = 2;
+                foreach (var u in updates)
+                {
+                    sw.Cell(sr, 1).Value = u.SoftwareName;
+                    sw.Cell(sr, 2).Value = (string.IsNullOrEmpty(u.OldVersion) ? "—" : u.OldVersion) + " → " + (string.IsNullOrEmpty(u.NewVersion) ? "—" : u.NewVersion);
+                    sw.Cell(sr, 3).Value = u.Result;
+                    sw.Cell(sr, 4).Value = u.UpdateContent ?? string.Empty;
+                    sw.Cell(sr, 5).Value = TimeText.ToLocalDisplay(u.OperatedAtUtc);
+                    sw.Cell(sr, 4).Style.Alignment.WrapText = true;
+                    sr++;
+                }
+                SetWidths(sw, new[] { 24.0, 20.0, 12.0, 44.0, 20.0 });
+                sw.SheetView.FreezeRows(1);
+
+                // 6) 附件索引
+                var at = wb.AddWorksheet("附件索引");
+                WriteHeader(at, 1, new[] { "文件名", "用途/说明", "关联对象", "类型/大小", "文件状态" });
+                int ar = 2;
+                foreach (var a in attachments)
+                {
+                    string link = "任务级资料";
+                    TaskItem li;
+                    if (a.TaskItemId != null && itemMap.TryGetValue(a.TaskItemId, out li)) link = "检查项 " + li.CheckCode;
+                    else if (a.UpdateId != null && updates.FirstOrDefault(x => x.UpdateId == a.UpdateId) is SoftwareUpdate upd) link = "软件更新 " + upd.SoftwareName;
+                    else if (a.IssueId != null && issues.FirstOrDefault(x => x.IssueId == a.IssueId) is IssueRecord isr) link = "问题 " + isr.Title;
+                    bool exists = false;
+                    try
+                    {
+                        if (!string.IsNullOrEmpty(dataDir))
+                            exists = File.Exists(Path.Combine(dataDir, (a.RelativePath ?? string.Empty).Replace('/', Path.DirectorySeparatorChar)));
+                    }
+                    catch { }
+                    at.Cell(ar, 1).Value = a.FileName;
+                    at.Cell(ar, 2).Value = a.Note ?? string.Empty;
+                    at.Cell(ar, 3).Value = link;
+                    at.Cell(ar, 4).Value = (string.IsNullOrEmpty(a.FileExt) ? string.Empty : a.FileExt.TrimStart('.').ToUpperInvariant()) + " · " + SizeText(a.FileSize);
+                    at.Cell(ar, 5).Value = exists ? "存在" : "文件缺失";
+                    ar++;
+                }
+                SetWidths(at, new[] { 34.0, 30.0, 28.0, 16.0, 12.0 });
+                at.SheetView.FreezeRows(1);
+
+                SaveAtomic(wb, outputPath);
+            }
+            return outputPath;
+        }
+
+        private static KeyValuePair<string, string> Kv(string k, string v)
+        {
+            return new KeyValuePair<string, string>(k, v ?? string.Empty);
+        }
+
+        private static string Tri(bool? value)
+        {
+            if (!value.HasValue) return "未指定";
+            return value.Value ? "是" : "否";
+        }
+
+        private static string SizeText(long bytes)
+        {
+            if (bytes < 1024) return bytes + " B";
+            if (bytes < 1024 * 1024) return (bytes / 1024.0).ToString("0.0") + " KB";
+            return (bytes / 1024.0 / 1024.0).ToString("0.00") + " MB";
         }
 
         private static string Flags(bool backfill, bool anomaly)

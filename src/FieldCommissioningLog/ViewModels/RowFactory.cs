@@ -5,12 +5,20 @@ using System.Linq;
 using System.Windows.Media;
 using FieldCommissioningLog.Helpers;
 using FieldCommissioningLog.Models;
+using FieldCommissioningLog.Services;
 
 namespace FieldCommissioningLog.ViewModels
 {
     /// <summary>实体 → 界面行模型（本地时间显示、中文状态、标记与颜色）。</summary>
     public static class RowFactory
     {
+        /// <summary>可空布尔的标准清单标签：是 / 否 / 未指定。</summary>
+        public static string TriText(bool? value)
+        {
+            if (!value.HasValue) return "未指定";
+            return value.Value ? "是" : "否";
+        }
+
         public static string UserName(Dictionary<string, User> users, string userId)
         {
             User u;
@@ -85,7 +93,8 @@ namespace FieldCommissioningLog.ViewModels
         }
 
         public static ItemRow ItemRow(TaskItem it, Dictionary<string, User> users, ItemReview latestReview, bool hasDraft, bool anomaly,
-            ItemOrigin origin = null, IList<ItemChangeRecord> changes = null, string currentUserId = null)
+            ItemOrigin origin = null, IList<ItemChangeRecord> changes = null, string currentUserId = null, UserItemStatus userStatus = null,
+            bool useUserStatus = false)
         {
             var flags = new List<string>();
             if (hasDraft) flags.Add("草稿");
@@ -94,6 +103,12 @@ namespace FieldCommissioningLog.ViewModels
             string sourceLabel = it.Source == ItemSources.Manual ? "个人新增" : "Excel 导入";
             bool canModify = it.IsActive && !(it.Source == ItemSources.Manual
                 && !string.Equals(it.CreatedBy, currentUserId, StringComparison.OrdinalIgnoreCase));
+            // 执行状态与备注按账号隔离：useUserStatus=true 时只显示当前账号本人的记录，未记录就是 null/空，
+            // 绝不回退到条目的全局旧字段（否则会显示他人提交的状态）；未启用时保持历史调用方行为。
+            string myStatus = useUserStatus ? (userStatus != null ? userStatus.Status : null) : it.CurrentStatus;
+            string myRemark = useUserStatus ? (userStatus != null ? (userStatus.Remark ?? string.Empty) : string.Empty) : (it.LastRemark ?? string.Empty);
+            string myAtUtc = useUserStatus ? (userStatus != null ? userStatus.AtUtc : null) : it.LastStatusAtUtc;
+            string myOperator = useUserStatus ? (userStatus != null ? (currentUserId ?? string.Empty) : string.Empty) : (it.LastOperatorUserId ?? string.Empty);
             return new ItemRow
             {
                 TaskItemId = it.TaskItemId,
@@ -103,9 +118,13 @@ namespace FieldCommissioningLog.ViewModels
                 CheckStandard = it.CheckStandard,
                 Post = it.Post,
                 RequiredText = it.IsRequired ? "是" : "否",
-                StatusText = ItemStatus.Display(it.CurrentStatus),
-                StatusFg = StatusPalette.Foreground(it.CurrentStatus),
-                StatusBg = StatusPalette.Background(it.CurrentStatus),
+                DefaultCheckText = TriText(it.DefaultCheck),
+                DefaultRequiredText = TriText(it.DefaultRequired),
+                CategoryText = string.IsNullOrWhiteSpace(it.Category) ? "未分类" : it.Category,
+                StatusText = ItemStatus.Display(myStatus),
+                UserStatus = myStatus,
+                StatusFg = StatusPalette.Foreground(myStatus),
+                StatusBg = StatusPalette.Background(myStatus),
                 ReviewText = latestReview == null ? "未复核" : ReviewResults.Display(latestReview.ReviewResult),
                 ReviewFg = latestReview == null ? UiBrushes.Muted : (latestReview.ReviewResult == ReviewResults.Pass ? UiBrushes.SuccessFg : UiBrushes.DangerFg),
                 SourceText = sourceLabel,
@@ -117,9 +136,9 @@ namespace FieldCommissioningLog.ViewModels
                 ActiveText = it.IsActive ? "有效" : "已撤销",
                 ActiveFg = it.IsActive ? UiBrushes.SuccessFg : UiBrushes.NeutralFg,
                 ActiveBg = it.IsActive ? UiBrushes.SuccessBg : UiBrushes.NeutralBg,
-                Remark = it.LastRemark,
-                OperatorText = UserName(users, it.LastOperatorUserId),
-                TimeText = LocalTime(it.LastStatusAtUtc),
+                Remark = myRemark,
+                OperatorText = UserName(users, myOperator),
+                TimeText = LocalTime(myAtUtc),
                 VersionText = "v" + it.Version,
                 FlagsText = string.Join("、", flags),
                 FlagsFg = hasDraft ? (anomaly ? UiBrushes.AnomalyFg : UiBrushes.DraftFg) : UiBrushes.AnomalyFg,

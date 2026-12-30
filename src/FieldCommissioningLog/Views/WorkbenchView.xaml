@@ -19,16 +19,25 @@
                             ToolTip="只读查看 .fclogx 归档（先验证完整性哈希与可信来源签名）" />
                 </StackPanel>
 
-                <!-- 用户入口（头像 + 姓名菜单） -->
-                <Button x:Name="UserMenuBtn" HorizontalAlignment="Right" VerticalAlignment="Center" Height="40" Style="{StaticResource BtnGhost}" Padding="6,0" Click="UserMenu_Click" ToolTip="账号与安全">
-                    <StackPanel Orientation="Horizontal">
-                        <Border Width="30" Height="30" CornerRadius="15" Background="{StaticResource BrushAccentSoft}">
-                            <TextBlock x:Name="UserInitialText" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource BrushAccent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <TextBlock x:Name="UserNameText" FontSize="13" Foreground="{StaticResource BrushText}" Margin="8,0,0,0" VerticalAlignment="Center" />
-                        <Path Data="{StaticResource IconChevronDown}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}" Width="12" Height="12" Margin="6,0,0,0" />
-                    </StackPanel>
-                </Button>
+                <!-- 会话状态（已登录 / 空闲锁定倒计时 / 会话剩余）+ 用户入口 -->
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Border x:Name="SessionChip" CornerRadius="14" Background="{StaticResource BrushSurfaceAlt}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1"
+                            Padding="10,5" Margin="0,0,10,0" VerticalAlignment="Center" ToolTipService.ShowDuration="20000">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse x:Name="SessionDot" Width="7" Height="7" Fill="{StaticResource BrushSuccess}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="SessionStatusText" Text="已登录" FontSize="12" Foreground="{StaticResource BrushTextSecondary}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                    <Button x:Name="UserMenuBtn" VerticalAlignment="Center" Height="40" Style="{StaticResource BtnGhost}" Padding="6,0" Click="UserMenu_Click" ToolTip="账号与安全">
+                        <StackPanel Orientation="Horizontal">
+                            <Border Width="30" Height="30" CornerRadius="15" Background="{StaticResource BrushAccentSoft}">
+                                <TextBlock x:Name="UserInitialText" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource BrushAccent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <TextBlock x:Name="UserNameText" FontSize="13" Foreground="{StaticResource BrushText}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            <Path Data="{StaticResource IconChevronDown}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}" Width="12" Height="12" Margin="6,0,0,0" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
 
                 <Popup x:Name="UserMenuPopup" PlacementTarget="{Binding ElementName=UserMenuBtn}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="4">
                     <Border Style="{StaticResource PopupCard}" Width="248">
@@ -119,18 +128,12 @@
                             </StackPanel>
                         </Button>
                         <Popup x:Name="ImportMenuPopup" PlacementTarget="{Binding ElementName=ImportMenuBtn}" Placement="Top" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="-4">
-                            <Border Style="{StaticResource PopupCard}" Width="244">
+                            <Border Style="{StaticResource PopupCard}" Width="252">
                                 <StackPanel>
                                     <Button x:Name="AppendImportBtn" Style="{StaticResource MenuItemBtn}" Height="52" Click="AppendImport_Click">
                                         <StackPanel>
-                                            <TextBlock Text="新增导入…" FontSize="13" FontWeight="SemiBold" />
-                                            <TextBlock Text="向当前任务追加新增检查项" FontSize="12" Foreground="{StaticResource BrushTextSecondary}" Margin="0,2,0,0" />
-                                        </StackPanel>
-                                    </Button>
-                                    <Button x:Name="ReplaceListBtn" Style="{StaticResource MenuItemBtn}" Height="52" Click="ReplaceList_Click">
-                                        <StackPanel>
-                                            <TextBlock Text="替换清单…" FontSize="13" FontWeight="SemiBold" />
-                                            <TextBlock Text="旧条目标记为已撤销，历史保留" FontSize="12" Foreground="{StaticResource BrushTextSecondary}" Margin="0,2,0,0" />
+                                            <TextBlock Text="追加清单导入…" FontSize="13" FontWeight="SemiBold" />
+                                            <TextBlock Text="以新批次追加条目，不覆盖、不撤销旧条目" FontSize="12" Foreground="{StaticResource BrushTextSecondary}" Margin="0,2,0,0" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </Button>
                                 </StackPanel>
@@ -186,11 +189,12 @@
                         </Grid>
 
                         <TabControl x:Name="Tabs" Grid.Row="1" Style="{StaticResource TabControlStyle}">
-                            <TabItem Header="检查清单"><views:ChecklistTab x:Name="TabChecklist" /></TabItem>
+                            <TabItem x:Name="ChecklistTabItem" Header="检查清单"><views:ChecklistTab x:Name="TabChecklist" /></TabItem>
                             <TabItem Header="变更历史"><views:HistoryTab x:Name="TabHistory" /></TabItem>
                             <TabItem Header="软件更新"><views:UpdatesTab x:Name="TabUpdates" /></TabItem>
                             <TabItem Header="问题整改"><views:IssuesTab x:Name="TabIssues" /></TabItem>
                             <TabItem Header="附件"><views:AttachmentsTab x:Name="TabAttachments" /></TabItem>
+                            <TabItem Header="执行汇总"><views:SummaryTab x:Name="TabSummary" /></TabItem>
                             <TabItem Header="报告"><views:ReportsTab x:Name="TabReports" /></TabItem>
                             <TabItem Header="导出"><views:ExportsTab x:Name="TabExports" /></TabItem>
                         </TabControl>

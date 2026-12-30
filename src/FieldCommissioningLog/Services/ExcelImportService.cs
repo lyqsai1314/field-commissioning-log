@@ -207,6 +207,8 @@ namespace FieldCommissioningLog.Services
             if (!string.Equals(row.Post ?? "", item.Post ?? "", StringComparison.Ordinal)) diffs.Add("岗位");
             if (!string.Equals(row.CheckStandard ?? "", item.CheckStandard ?? "", StringComparison.Ordinal)) diffs.Add("检查标准");
             if (row.IsRequired != item.IsRequired) diffs.Add("是否必做");
+            if (row.DefaultCheck != item.DefaultCheck) diffs.Add("默认检查");
+            if (row.DefaultRequired != item.DefaultRequired) diffs.Add("默认必加");
             if (!string.Equals(row.DefaultRemark ?? "", item.DefaultRemark ?? "", StringComparison.Ordinal)) diffs.Add("默认备注");
             return diffs;
         }
@@ -382,7 +384,11 @@ namespace FieldCommissioningLog.Services
                 else
                 {
                     bool parsed;
-                    if (TryParseBool(reqText, out parsed)) row.IsRequired = parsed;
+                    if (TryParseBool(reqText, out parsed))
+                    {
+                        row.IsRequired = parsed;
+                        row.DefaultRequired = parsed; // 标准模板“是否必做”同时作为默认必加项
+                    }
                     else
                     {
                         row.IsRequired = true;
@@ -489,13 +495,16 @@ namespace FieldCommissioningLog.Services
                     };
                     if (row.CheckCode.Length == 0) row.IsTempCode = true;
 
-                    string reqText = GetCol(ws, r, colMap, "req_strong");
-                    if (reqText.Length == 0) reqText = GetCol(ws, r, colMap, "req_weak");
-                    if (reqText.Length == 0) row.IsRequired = true;
-                    else
+                    // 标准清单语义：默认检查此功能 / 默认必加项 两列各自独立保存，空白保持“未指定”（null），不推断
+                    string checkText = colMap.ContainsKey("req_weak") ? GetCol(ws, r, colMap, "req_weak") : string.Empty;
+                    string mustText = colMap.ContainsKey("req_strong") ? GetCol(ws, r, colMap, "req_strong") : string.Empty;
+                    row.DefaultCheck = ParseNullableBool(checkText, preview, r, "默认检查此功能");
+                    row.DefaultRequired = ParseNullableBool(mustText, preview, r, "默认必加项");
+                    // 兼容旧字段：默认必加项优先，其次默认检查此功能；两列皆空不再推断为必做
+                    row.IsRequired = row.DefaultRequired ?? row.DefaultCheck ?? false;
+                    if (row.DefaultCheck == false && row.DefaultRequired == true)
                     {
-                        bool parsed;
-                        row.IsRequired = TryParseBool(reqText, out parsed) ? parsed : true;
+                        preview.Warnings.Add("检查清单 第" + r + "行 默认检查此功能=否 但 默认必加项=是，存在语义冲突，请确认后导入（不会自动纠正）。");
                     }
 
                     string sortText = GetCol(ws, r, colMap, "sort");
@@ -522,6 +531,17 @@ namespace FieldCommissioningLog.Services
         private static bool IsCategoryHeader(string n)
         {
             return n == "检测大类" || n == "检查大类" || n == "分类" || n == "大类";
+        }
+
+        /// <summary>把“是/否/是(必做)”等解析为可空布尔；空白返回 null（未指定），无法识别时告警并按未指定处理。</summary>
+        private static bool? ParseNullableBool(string text, ImportPreview preview, int row, string columnName)
+        {
+            string t = (text ?? string.Empty).Trim();
+            if (t.Length == 0) return null;
+            bool parsed;
+            if (TryParseBool(t, out parsed)) return parsed;
+            preview.Warnings.Add("检查清单 第" + row + "行 " + columnName + " 值无法识别（" + t + "），按“未指定”处理。");
+            return null;
         }
 
         private static bool TryParseBool(string text, out bool value)

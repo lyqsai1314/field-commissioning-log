@@ -122,6 +122,8 @@ namespace FieldCommissioningLog.Data
                 ItemName = r.S("item_name"),
                 CheckStandard = r.S("check_standard"),
                 IsRequired = r.B("is_required"),
+                DefaultCheck = r["default_check"] == DBNull.Value || r["default_check"] == null ? (bool?)null : Convert.ToInt32(r["default_check"]) != 0,
+                DefaultRequired = r["default_required"] == DBNull.Value || r["default_required"] == null ? (bool?)null : Convert.ToInt32(r["default_required"]) != 0,
                 SortOrder = r.I("sort_order"),
                 DefaultRemark = r.S("default_remark"),
                 Source = r.S("source"),
@@ -150,11 +152,14 @@ namespace FieldCommissioningLog.Data
         public static void Insert(SQLiteConnection c, SQLiteTransaction t, TaskItem item)
         {
             Sql.Exec(c, t,
-                "INSERT INTO task_items(task_item_id, task_id, check_code, post, category, item_name, check_standard, is_required, sort_order, default_remark, source, is_active, version, current_status, last_remark, created_by, created_at_utc, created_at_offset_min, import_batch_id, origin_json) " +
-                "VALUES(@id, @tid, @code, @post, @cat, @name, @std, @req, @sort, @dremark, @src, @active, 1, NULL, '', @cby, @at, @off, @batch, @origin);",
+                "INSERT INTO task_items(task_item_id, task_id, check_code, post, category, item_name, check_standard, is_required, default_check, default_required, sort_order, default_remark, source, is_active, version, current_status, last_remark, created_by, created_at_utc, created_at_offset_min, import_batch_id, origin_json) " +
+                "VALUES(@id, @tid, @code, @post, @cat, @name, @std, @req, @dcheck, @dreq, @sort, @dremark, @src, @active, 1, NULL, '', @cby, @at, @off, @batch, @origin);",
                 ("@id", item.TaskItemId), ("@tid", item.TaskId), ("@code", item.CheckCode), ("@post", item.Post ?? string.Empty),
                 ("@cat", item.Category ?? string.Empty), ("@name", item.ItemName), ("@std", item.CheckStandard ?? string.Empty),
-                ("@req", item.IsRequired ? 1 : 0), ("@sort", item.SortOrder), ("@dremark", item.DefaultRemark ?? string.Empty),
+                ("@req", item.IsRequired ? 1 : 0),
+                ("@dcheck", item.DefaultCheck.HasValue ? (object)(item.DefaultCheck.Value ? 1 : 0) : null),
+                ("@dreq", item.DefaultRequired.HasValue ? (object)(item.DefaultRequired.Value ? 1 : 0) : null),
+                ("@sort", item.SortOrder), ("@dremark", item.DefaultRemark ?? string.Empty),
                 ("@src", item.Source), ("@active", item.IsActive ? 1 : 0), ("@cby", item.CreatedBy),
                 ("@at", item.CreatedAtUtc), ("@off", item.CreatedAtOffsetMin), ("@batch", item.ImportBatchId),
                 ("@origin", item.OriginJson ?? string.Empty));
@@ -200,9 +205,11 @@ namespace FieldCommissioningLog.Data
         public static void UpdateFields(SQLiteConnection c, SQLiteTransaction t, TaskItem item)
         {
             Sql.Exec(c, t,
-                "UPDATE task_items SET check_code = @code, post = @post, category = @cat, item_name = @name, check_standard = @std, is_required = @req, sort_order = @sort, default_remark = @dremark, version = @ver, updated_by = @ub, updated_at_utc = @uu, updated_at_offset_min = @uo WHERE task_item_id = @id;",
+                "UPDATE task_items SET check_code = @code, post = @post, category = @cat, item_name = @name, check_standard = @std, is_required = @req, default_check = @dcheck, default_required = @dreq, sort_order = @sort, default_remark = @dremark, version = @ver, updated_by = @ub, updated_at_utc = @uu, updated_at_offset_min = @uo WHERE task_item_id = @id;",
                 ("@code", item.CheckCode), ("@post", item.Post ?? string.Empty), ("@cat", item.Category ?? string.Empty),
                 ("@name", item.ItemName), ("@std", item.CheckStandard ?? string.Empty), ("@req", item.IsRequired ? 1 : 0),
+                ("@dcheck", item.DefaultCheck.HasValue ? (object)(item.DefaultCheck.Value ? 1 : 0) : null),
+                ("@dreq", item.DefaultRequired.HasValue ? (object)(item.DefaultRequired.Value ? 1 : 0) : null),
                 ("@sort", item.SortOrder), ("@dremark", item.DefaultRemark ?? string.Empty), ("@ver", item.Version),
                 ("@ub", item.UpdatedBy), ("@uu", item.UpdatedAtUtc), ("@uo", item.UpdatedAtOffsetMin), ("@id", item.TaskItemId));
         }

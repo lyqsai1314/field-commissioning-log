@@ -48,7 +48,8 @@
                         <DataGridTextColumn Header="检测大类" Binding="{Binding Category}" Width="94" ElementStyle="{StaticResource TrimCell}" />
                         <DataGridTextColumn Header="检查项目" Binding="{Binding ItemName}" Width="1.3*" ElementStyle="{StaticResource TrimCell}" />
                         <DataGridTextColumn Header="检查标准 / 方法" Binding="{Binding CheckStandard}" Width="1.5*" ElementStyle="{StaticResource TrimCell}" />
-                        <DataGridTextColumn Header="必做" Binding="{Binding RequiredText}" Width="40" />
+                        <DataGridTextColumn Header="默认检查" Binding="{Binding DefaultCheckText}" Width="70" />
+                        <DataGridTextColumn Header="默认必加" Binding="{Binding DefaultRequiredText}" Width="70" />
                         <DataGridTextColumn Header="默认备注" Binding="{Binding DefaultRemark}" Width="92" ElementStyle="{StaticResource TrimCell}" />
                         <DataGridTextColumn Header="差异字段" Binding="{Binding DiffText}" Width="110" ElementStyle="{StaticResource TrimCell}" />
                     </DataGrid.Columns>

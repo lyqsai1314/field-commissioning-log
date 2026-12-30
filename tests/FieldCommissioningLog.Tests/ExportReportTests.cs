@@ -154,7 +154,10 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.True(data.Sessions.Count >= 2, "应包含参与人员的会话记录");
                 AssertEx.Equal(4, data.Items.Count, "条目=3 条 Excel + 1 条手动新增");
                 AssertEx.True(data.Items.Any(i => i.CheckCode == "MAN-001" && i.SourceText.Contains("手动")));
-                AssertEx.True(data.Items.Any(i => i.CheckCode == "SW-002" && i.StatusText == "完成"), "SW-002 经补录完成后当前状态应为 完成");
+                // 状态按账号独立：导出人 U1 未记录 SW-002；由 U2 完成/补录的记录只出现在 U2 本人的报告
+                AssertEx.True(data.Items.Any(i => i.CheckCode == "SW-002" && i.StatusText == "未记录"), "U1 未记录 SW-002，不应显示 U2 的完成状态");
+                var dataU2 = env.S.Reports.BuildData(r.TaskId, r.U2, "ARC-2026-001", env.S.Time.PeekNow(), exp.ExportId);
+                AssertEx.True(dataU2.Items.Any(i => i.CheckCode == "SW-002" && i.StatusText == "完成"), "U2 本人的 SW-002 经补录完成后状态应为 完成");
                 AssertEx.Equal(1, data.Reviews.Count);
                 AssertEx.Equal("通过", data.Reviews[0].ResultText);
                 AssertEx.Equal(1, data.Updates.Count);

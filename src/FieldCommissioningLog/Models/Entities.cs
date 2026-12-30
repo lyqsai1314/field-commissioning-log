@@ -98,6 +98,10 @@ namespace FieldCommissioningLog.Models
         public string ItemName { get; set; }
         public string CheckStandard { get; set; }
         public bool IsRequired { get; set; }
+        /// <summary>标准源列“默认检查此功能”：true=是，false=否，null=未指定（保留 Excel 空白语义，不推断）。</summary>
+        public bool? DefaultCheck { get; set; }
+        /// <summary>标准源列“默认必加项”：true=是，false=否，null=未指定（保留 Excel 空白语义，不推断）。</summary>
+        public bool? DefaultRequired { get; set; }
         public int SortOrder { get; set; }
         public string DefaultRemark { get; set; }
         public string Source { get; set; }

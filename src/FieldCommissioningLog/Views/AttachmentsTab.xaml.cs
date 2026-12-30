@@ -178,13 +178,18 @@ namespace FieldCommissioningLog.Views
                 CheckFileExists = true
             };
             if (dlg.ShowDialog(Owner) != true) return;
+            // 任务级资料必须明确用途：确认后写入附件说明，避免产生来历不明的无关联文件
+            string note = PromptWindow.Show(Owner, "添加任务级资料",
+                "用途/说明（必填，用于说明为什么保存这些任务级资料，例如通信表、工程说明、交付资料）：",
+                "任务级资料", false, true);
+            if (note == null) return;
             int ok = 0;
             var errs = new List<string>();
             foreach (var f in dlg.FileNames)
             {
                 try
                 {
-                    _ctx.Svc.Attachments.AddAttachment(_ctx.User, _ctx.SessionId, _ctx.Task.TaskId, f, null, null, null, string.Empty);
+                    _ctx.Svc.Attachments.AddAttachment(_ctx.User, _ctx.SessionId, _ctx.Task.TaskId, f, null, null, null, note.Trim());
                     ok++;
                 }
                 catch (Exception ex)

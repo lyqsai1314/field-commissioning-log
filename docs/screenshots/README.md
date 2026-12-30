@@ -15,8 +15,8 @@
 | 文件 | 说明 |
 |---|---|
 | [01-login.png](01-login.png) | 登录页：应用名称「现场调试台账」、图标、6 位数字密码提示 |
-| [02-checklist-list.png](02-checklist-list.png) | 工作台 · 检查清单：顶部应用栏 + 左侧任务区 + 右侧表格，状态筛选与搜索 |
-| [03-checklist-detail.png](03-checklist-detail.png) | 检查项详情（居中弹框）：键值行布局、四态记录、备注、复核/编辑/撤销入口 |
+| [02-checklist-list.png](02-checklist-list.png) | 检查清单：按检测大类 / 检查细分 / 默认检查 / 默认必加 / 执行状态 / 备注 / 最近记录时间展示；顶部会话状态倒计时；只显示当前账号本人的执行记录 |
+| [03-checklist-detail.png](03-checklist-detail.png) | 检查项详情（居中偏上弹框）：检查要求卡片、来源信息折叠、四态记录、备注字数、记录复核 / 新增更正说明 / 添加证据 / 丢弃草稿 |
 
 ## 问题整改
 
@@ -40,6 +40,8 @@
 | [09-attachment-detail.png](09-attachment-detail.png) | 附件详情（居中弹框）：关联对象、相对路径、SHA-256 与校验入口 |
 | [10-reports-list.png](10-reports-list.png) | 报告页：报告生成记录与导入批次 |
 | [11-report-detail.png](11-report-detail.png) | 报告详情（居中弹框）：归档编号、导出人、PDF 与内容 SHA-256、签名状态与校验 |
+| [13-execution-summary.png](13-execution-summary.png) | 执行汇总：任务概览 + 按检测大类统计（本人记录），支持导出执行汇总 XLSX 与点击大类跳转筛选 |
+| [14-history.png](14-history.png) | 变更历史：操作事件 / 复核记录切换，单击行查看详情弹框 |
 
 ## 详情弹框交互
 

@@ -20,21 +20,29 @@
             </Button>
         </Grid>
 
-        <!-- 轻量筛选 + 数量摘要 -->
-        <Grid Grid.Row="1" Margin="0,0,0,10">
-            <StackPanel Orientation="Horizontal">
-                <ComboBox x:Name="FilterStatus" Width="112" SelectionChanged="Filter_Changed" ToolTip="按状态筛选" />
-                <ComboBox x:Name="FilterActive" Width="108" Margin="8,0,0,0" SelectionChanged="Filter_Changed" ToolTip="按有效性筛选" />
-                <Grid Width="212" Margin="8,0,0,0">
-                    <TextBox x:Name="FilterKeyword" Style="{StaticResource InputBase}" TextChanged="Filter_Changed"
-                             ToolTip="按检查编号、名称、分类、岗位、检查标准、备注搜索" />
-                    <TextBlock x:Name="KeywordHint" Text="搜索编号 / 名称 / 备注" Style="{StaticResource TextBase}" Foreground="{StaticResource BrushTextMuted}"
-                               Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" />
-                </Grid>
-                <Button Content="清除" Style="{StaticResource BtnLink}" Margin="6,0,0,0" Click="ClearFilter_Click" VerticalAlignment="Center" />
+        <!-- 筛选 + 数量摘要：检测大类 / 执行状态 / 关键字，低频筛选项收进「更多筛选」 -->
+        <StackPanel Grid.Row="1" Margin="0,0,0,10">
+            <Grid>
+                <StackPanel Orientation="Horizontal">
+                    <ComboBox x:Name="FilterCategory" Width="148" SelectionChanged="Filter_Changed" ToolTip="按检测大类筛选" />
+                    <ComboBox x:Name="FilterStatus" Width="116" Margin="8,0,0,0" SelectionChanged="Filter_Changed" ToolTip="按执行状态筛选" />
+                    <Grid Width="196" Margin="8,0,0,0">
+                        <TextBox x:Name="FilterKeyword" Style="{StaticResource InputBase}" TextChanged="Filter_Changed"
+                                 ToolTip="按检查细分、说明、备注搜索" />
+                        <TextBlock x:Name="KeywordHint" Text="搜索检查细分 / 说明" Style="{StaticResource TextBase}" Foreground="{StaticResource BrushTextMuted}"
+                                   Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" />
+                    </Grid>
+                    <Button x:Name="MoreFilterToggle" Content="更多筛选 ▾" Style="{StaticResource BtnLink}" Margin="8,0,0,0" Click="ToggleMoreFilter_Click" VerticalAlignment="Center" />
+                    <Button Content="清除" Style="{StaticResource BtnLink}" Margin="4,0,0,0" Click="ClearFilter_Click" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock x:Name="StatsText" Style="{StaticResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" />
+            </Grid>
+            <StackPanel x:Name="MoreFilterPanel" Orientation="Horizontal" Visibility="Collapsed" Margin="0,8,0,0">
+                <ComboBox x:Name="FilterActive" Width="112" SelectionChanged="Filter_Changed" ToolTip="按有效性/历史批次筛选" />
+                <ComboBox x:Name="FilterDefaultCheck" Width="136" Margin="8,0,0,0" SelectionChanged="Filter_Changed" ToolTip="按默认检查筛选" />
+                <ComboBox x:Name="FilterDefaultReq" Width="136" Margin="8,0,0,0" SelectionChanged="Filter_Changed" ToolTip="按默认必加筛选" />
             </StackPanel>
-            <TextBlock x:Name="StatsText" Style="{StaticResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" />
-        </Grid>
+        </StackPanel>
 
         <!-- 表格 + 右侧详情抽屉（点击条目打开） -->
         <Grid Grid.Row="2">
@@ -42,19 +50,27 @@
                 <Grid>
                     <DataGrid x:Name="ItemGrid" Style="{StaticResource GridStyle}" SelectionChanged="ItemGrid_SelectionChanged">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="检查编号" Binding="{Binding CheckCode}" Width="104" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="检查内容" Binding="{Binding ItemName}" Width="*" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="来源 / 修订" Binding="{Binding OriginBadgeText}" Width="118" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTemplateColumn Header="状态" Width="90" CellTemplate="{StaticResource StatusBadgeTemplate}" />
-                            <DataGridTextColumn Header="最近操作人" Binding="{Binding OperatorText}" Width="94" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="更新时间" Binding="{Binding TimeText}" Width="180" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTemplateColumn Header="操作" Width="70">
+                            <DataGridTextColumn Header="检测大类" Binding="{Binding CategoryText}" Width="102" ElementStyle="{StaticResource TrimCell}" />
+                            <DataGridTemplateColumn Header="检查细分" Width="1.15*">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <Button Content="查看" Style="{StaticResource BtnLink}" FontSize="13" Click="RowView_Click" Cursor="Hand" />
+                                        <TextBlock Text="{Binding ItemName}" ToolTip="{Binding ItemName}" Foreground="{StaticResource BrushText}"
+                                                   FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="默认检查" Binding="{Binding DefaultCheckText}" Width="68" ElementStyle="{StaticResource TrimCell}" />
+                            <DataGridTextColumn Header="默认必加" Binding="{Binding DefaultRequiredText}" Width="68" ElementStyle="{StaticResource TrimCell}" />
+                            <DataGridTemplateColumn Header="执行状态" Width="86" CellTemplate="{StaticResource StatusBadgeTemplate}" />
+                            <DataGridTemplateColumn Header="备注 / 问题说明" Width="1.35*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Remark}" ToolTip="{Binding Remark}" Foreground="{StaticResource BrushTextSecondary}"
+                                                   FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="最近记录时间" Binding="{Binding TimeText}" Width="176" ElementStyle="{StaticResource TrimCell}" />
                         </DataGrid.Columns>
                     </DataGrid>
                     <TextBlock x:Name="EmptyHint" Style="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -65,7 +81,7 @@
             <!-- 详情弹框：居中偏上（点击遮罩或 Esc 关闭） -->
         </Grid>
         <Grid x:Name="DetailOverlay" Grid.Row="0" Grid.RowSpan="3" Style="{StaticResource DetailOverlay}" ClipToBounds="True" MouseLeftButtonDown="DetailOverlay_Click" Background="#33172B4D">
-            <Border x:Name="DetailPanel" Style="{StaticResource DetailCard}" MaxHeight="{Binding ActualHeight, ElementName=DetailOverlay, Converter={StaticResource DetailCardMaxHeight}}" Width="500" Padding="24,18,24,16"
+            <Border x:Name="DetailPanel" Style="{StaticResource DetailCard}" MaxHeight="{Binding ActualHeight, ElementName=DetailOverlay, Converter={StaticResource DetailCardMaxHeight}}" Width="580" Padding="24,18,24,16"
                     MouseLeftButtonDown="DetailCard_Click">
                 <Grid>
                     <Grid.RowDefinitions>
@@ -158,8 +174,8 @@
                         <Grid>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button x:Name="ReviewBtn" Content="记录复核" Style="{StaticResource BtnLink}" FontSize="12.5" Click="Review_Click" Margin="0,0,12,0" />
-                                <Button x:Name="EditBtn" Content="编辑条目" Style="{StaticResource BtnLink}" FontSize="12.5" Click="Edit_Click" Margin="0,0,12,0" />
-                                <Button x:Name="VoidBtn" Content="撤销条目" Style="{StaticResource BtnLink}" FontSize="12.5" Foreground="{StaticResource BrushDanger}" Click="Void_Click" Margin="0,0,12,0" />
+                                <Button x:Name="CorrectionBtn" Content="新增更正说明" Style="{StaticResource BtnLink}" FontSize="12.5" Click="Correction_Click" Margin="0,0,12,0" ToolTip="不覆盖原始标准内容，追加一条更正/补充记录并保留前后版本" />
+                                <Button x:Name="EvidenceBtn" Content="添加证据" Style="{StaticResource BtnLink}" FontSize="12.5" Click="Evidence_Click" Margin="0,0,12,0" ToolTip="上传 JPG/PNG/TXT/LOG/CSV 证据并自动关联当前检查项" />
                                 <Button x:Name="DiscardDraftBtn" Content="丢弃草稿" Style="{StaticResource BtnLink}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}" Click="DiscardDraft_Click" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

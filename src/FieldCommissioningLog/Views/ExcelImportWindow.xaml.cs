@@ -30,6 +30,8 @@ namespace FieldCommissioningLog.Views
             public string ItemName { get; set; }
             public string CheckStandard { get; set; }
             public string RequiredText { get; set; }
+            public string DefaultCheckText { get; set; }
+            public string DefaultRequiredText { get; set; }
             public string DefaultRemark { get; set; }
             public string DiffText { get; set; }
         }
@@ -244,6 +246,8 @@ namespace FieldCommissioningLog.Views
                     ItemName = r.ItemName,
                     CheckStandard = r.CheckStandard,
                     RequiredText = r.IsRequired ? "是" : "否",
+                    DefaultCheckText = RowFactory.TriText(r.DefaultCheck),
+                    DefaultRequiredText = RowFactory.TriText(r.DefaultRequired),
                     DefaultRemark = r.DefaultRemark,
                     DiffText = r.DiffFields != null && r.DiffFields.Count > 0 ? string.Join("、", r.DiffFields) : string.Empty
                 });

@@ -489,6 +489,18 @@ namespace FieldCommissioningLog.Services
             foreach (var u in users) userMap[u.UserId] = u;
             var itemMap = new Dictionary<string, TaskItem>(StringComparer.OrdinalIgnoreCase);
             foreach (var it in items) itemMap[it.TaskItemId] = it;
+            // 完成状态与备注按账号隔离：报告只呈现导出人本人的执行记录，清单/标准为共享内容
+            var myStatuses = UserStatusResolver.Latest(events, exporter != null ? exporter.UserId : null, items);
+            Func<TaskItem, UserItemStatus> myStatusOf = it =>
+            {
+                UserItemStatus st;
+                return myStatuses.TryGetValue(it.TaskItemId, out st) ? st : null;
+            };
+            Func<TaskItem, string> myStatus = it =>
+            {
+                var st = myStatusOf(it);
+                return st != null ? st.Status : null;
+            };
             var changesByItem = new Dictionary<string, List<ItemChangeRecord>>(StringComparer.OrdinalIgnoreCase);
             foreach (var ch in itemChanges)
             {
@@ -550,6 +562,7 @@ namespace FieldCommissioningLog.Services
 
             data.ReportFields.Add(new KeyValuePair<string, string>("归档编号", data.ArchiveNo.Length > 0 ? data.ArchiveNo : "（未填写）"));
             data.ReportFields.Add(new KeyValuePair<string, string>("导出人", exporter.Name + "（" + exporter.EmployeeNo + "）"));
+            data.ReportFields.Add(new KeyValuePair<string, string>("执行记录范围", "导出人本人（" + exporter.Name + "）的检查状态与备注；清单与标准为任务共享内容"));
             data.ReportFields.Add(new KeyValuePair<string, string>("导出时间", data.ExportTimeText));
             data.ReportFields.Add(new KeyValuePair<string, string>("导出记录 ID", exportId));
 
@@ -558,11 +571,11 @@ namespace FieldCommissioningLog.Services
             stats.TotalItems = items.Count;
             stats.ActiveItems = items.Count(i => i.IsActive);
             stats.InactiveItems = stats.TotalItems - stats.ActiveItems;
-            stats.ActiveCompleted = items.Count(i => i.IsActive && i.CurrentStatus == ItemStatus.Completed);
-            stats.ActiveNotCompleted = items.Count(i => i.IsActive && i.CurrentStatus == ItemStatus.NotCompleted);
-            stats.ActiveAbnormal = items.Count(i => i.IsActive && i.CurrentStatus == ItemStatus.Abnormal);
-            stats.ActiveNotApplicable = items.Count(i => i.IsActive && i.CurrentStatus == ItemStatus.NotApplicable);
-            stats.ActiveNotRecorded = items.Count(i => i.IsActive && string.IsNullOrEmpty(i.CurrentStatus));
+            stats.ActiveCompleted = items.Count(i => i.IsActive && myStatus(i) == ItemStatus.Completed);
+            stats.ActiveNotCompleted = items.Count(i => i.IsActive && myStatus(i) == ItemStatus.NotCompleted);
+            stats.ActiveAbnormal = items.Count(i => i.IsActive && myStatus(i) == ItemStatus.Abnormal);
+            stats.ActiveNotApplicable = items.Count(i => i.IsActive && myStatus(i) == ItemStatus.NotApplicable);
+            stats.ActiveNotRecorded = items.Count(i => i.IsActive && string.IsNullOrEmpty(myStatus(i)));
             stats.EventCount = events.Count;
             stats.ReviewCount = reviews.Count;
             stats.ReviewPass = reviews.Count(r => r.ReviewResult == ReviewResults.Pass);
@@ -659,7 +672,8 @@ namespace FieldCommissioningLog.Services
                 List<ItemChangeRecord> ch;
                 changesByItem.TryGetValue(it.TaskItemId, out ch);
                 ItemOrigin origin = ItemOrigin.Parse(it.OriginJson);
-                string remark = it.LastRemark ?? string.Empty;
+                var mine = myStatusOf(it);
+                string remark = mine != null ? (mine.Remark ?? string.Empty) : string.Empty;
                 if (!it.IsActive && !string.IsNullOrEmpty(it.VoidReason))
                 {
                     remark = (remark.Length > 0 ? remark + "；" : string.Empty) + "撤销：" + it.VoidReason;
@@ -670,7 +684,7 @@ namespace FieldCommissioningLog.Services
                     Category = it.Category,
                     Name = it.ItemName,
                     Standard = it.CheckStandard,
-                    StatusText = ItemStatus.Display(it.CurrentStatus),
+                    StatusText = ItemStatus.Display(myStatus(it)),
                     ReviewText = rv == null ? "未复核" : ReviewResults.Display(rv.ReviewResult),
                     SourceText = ItemSources.Display(it.Source),
                     ActiveText = it.IsActive ? "有效" : "已撤销",

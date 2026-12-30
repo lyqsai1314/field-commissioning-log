@@ -41,6 +41,17 @@ namespace FieldCommissioningLog.Services
             return _db.Read(c => EventRepository.ListByItem(c, null, taskItemId));
         }
 
+        /// <summary>当前任务中指定账号本人的执行记录（按检查项索引，互不覆盖他人记录）。</summary>
+        public Dictionary<string, UserItemStatus> GetUserItemStatuses(string taskId, string userId)
+        {
+            return _db.Read(c =>
+            {
+                var items = ItemRepository.ListByTask(c, null, taskId);
+                var events = EventRepository.ListByTask(c, null, taskId);
+                return UserStatusResolver.Latest(events, userId, items);
+            });
+        }
+
         public List<ItemChangeRecord> ListItemChanges(string taskId)
         {
             return _db.Read(c => ItemChangeRepository.ListByTask(c, null, taskId));

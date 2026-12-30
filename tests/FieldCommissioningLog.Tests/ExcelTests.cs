@@ -275,6 +275,13 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.Equal("vs软件与.net4.8安装", pMes.Rows[0].ItemName);
                 AssertEx.Equal("否", pMes.Rows[0].IsRequired ? "是" : "否", "默认必加项=否");
                 AssertEx.Equal("是", pMes.Rows[1].IsRequired ? "是" : "否", "默认必加项=是");
+                AssertEx.Equal(false, pMes.Rows[0].DefaultCheck, "默认检查此功能=否 独立保存");
+                AssertEx.Equal(false, pMes.Rows[0].DefaultRequired, "默认必加项=否 独立保存");
+                AssertEx.Equal(true, pMes.Rows[1].DefaultCheck, "默认检查此功能=是 独立保存");
+                AssertEx.Equal(true, pMes.Rows[1].DefaultRequired, "默认必加项=是 独立保存");
+                AssertEx.True(pMes.Rows[3].DefaultCheck == null && pMes.Rows[3].DefaultRequired == null,
+                    "两列空白必须保持“未指定”，不得自动推断为是");
+                AssertEx.False(pMes.Rows[3].IsRequired, "两列皆为空白时不得推断为必做");
                 AssertEx.Equal("界面显示", pMes.Rows[3].Category, "界面显示 合并大类应顺延");
                 AssertEx.Equal("AUTO-001", pMes.Rows[0].CheckCode, "无检查编号列时按行序生成临时编号");
                 AssertEx.Equal(4, pMes.CountTempCodes);
@@ -306,7 +313,9 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.Equal("安全", pVision.Rows[2].Category);
                 AssertEx.Equal("病毒库过期", pVision.Rows[2].DefaultRemark, "NG原因说明 应映射为默认备注");
                 AssertEx.Equal("流程调试", pVision.Rows[3].Category);
-                AssertEx.Equal("是", pVision.Rows[2].IsRequired ? "是" : "否");
+                AssertEx.True(pVision.Rows[2].DefaultCheck == null && pVision.Rows[2].DefaultRequired == null,
+                    "视觉清单该行默认检查/默认必加均为空白，应保持未指定");
+                AssertEx.False(pVision.Rows[2].IsRequired, "空白默认规则不得推断为必做");
 
                 // 参考清单补填任务编号后作为新建任务导入
                 pVision.TaskInfo.TaskNo = "VIS-2026-001";

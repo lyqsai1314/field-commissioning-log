@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using FieldCommissioningLog.Models;
 using FieldCommissioningLog.Services;
 using FieldCommissioningLog.ViewModels;
@@ -21,6 +22,7 @@ namespace FieldCommissioningLog.Views
         private string _selectedTaskId;
         private bool _suppressTaskSelection;
         private bool _showSettings;
+        private DispatcherTimer _sessionTimer;
 
         public event Action LockRequested;
         public event Action LogoutRequested;
@@ -36,6 +38,8 @@ namespace FieldCommissioningLog.Views
             TabUpdates.Initialize(_ctx);
             TabIssues.Initialize(_ctx);
             TabAttachments.Initialize(_ctx);
+            TabSummary.Initialize(_ctx);
+            TabSummary.CategoryRequested += OnSummaryCategoryRequested;
             TabReports.Initialize(_ctx);
             TabExports.Initialize(_ctx);
             _tabs.Add(TabChecklist);
@@ -43,6 +47,7 @@ namespace FieldCommissioningLog.Views
             _tabs.Add(TabUpdates);
             _tabs.Add(TabIssues);
             _tabs.Add(TabAttachments);
+            _tabs.Add(TabSummary);
             _tabs.Add(TabReports);
             _tabs.Add(TabExports);
             PageSettings.Initialize(_ctx);
@@ -50,6 +55,13 @@ namespace FieldCommissioningLog.Views
             {
                 if (RestoreCompleted != null) RestoreCompleted();
             };
+        }
+
+        /// <summary>执行汇总页点击某检测大类：切到检查清单并按该大类筛选（空字符串 = 未分类）。</summary>
+        private void OnSummaryCategoryRequested(string category)
+        {
+            Tabs.SelectedItem = ChecklistTabItem;
+            TabChecklist.FocusCategory(string.IsNullOrEmpty(category) ? "__NONE__" : category);
         }
 
         private Window Owner { get { return Window.GetWindow(this); } }
@@ -84,13 +96,70 @@ namespace FieldCommissioningLog.Views
             UserMenuPopup.IsOpen = false;
             ImportMenuPopup.IsOpen = false;
             ShowSettings(false);
+            StartSessionClock();
             RefreshTasks(null);
+        }
+
+        /// <summary>启动顶部会话状态倒计时（每秒刷新空闲锁定与会话剩余时间）。</summary>
+        private void StartSessionClock()
+        {
+            if (_sessionTimer == null)
+            {
+                _sessionTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+                _sessionTimer.Tick += delegate { UpdateSessionStatus(); };
+            }
+            UpdateSessionStatus();
+            if (!_sessionTimer.IsEnabled) _sessionTimer.Start();
+        }
+
+        private void StopSessionClock()
+        {
+            if (_sessionTimer != null) _sessionTimer.Stop();
+            SessionChip.Visibility = Visibility.Collapsed;
+        }
+
+        internal static string FormatRemain(int seconds)
+        {
+            if (seconds < 0) return "—";
+            int h = seconds / 3600;
+            int m = (seconds % 3600) / 60;
+            int s = seconds % 60;
+            return h > 0 ? h.ToString("00") + ":" + m.ToString("00") + ":" + s.ToString("00")
+                         : m.ToString("00") + ":" + s.ToString("00");
+        }
+
+        /// <summary>刷新顶部栏「已登录 · 空闲锁定 mm:ss · 会话剩余 mm:ss」，进入最后 1 分钟标红提醒。</summary>
+        private void UpdateSessionStatus()
+        {
+            var session = _svc == null ? null : _svc.Session;
+            if (session == null || !session.IsLoggedIn)
+            {
+                SessionChip.Visibility = Visibility.Collapsed;
+                return;
+            }
+            uint idleMs = 0;
+            try { idleMs = IdleMonitor.GetIdleMilliseconds(); } catch { }
+            int idle = session.GetIdleRemainingSeconds(idleMs);
+            int max = session.GetMaxSessionRemainingSeconds();
+            var parts = new List<string>();
+            if (idle >= 0) parts.Add("空闲锁定 " + FormatRemain(idle));
+            if (max >= 0) parts.Add("会话剩余 " + FormatRemain(max));
+            SessionStatusText.Text = parts.Count > 0
+                ? "已登录 · " + string.Join(" · ", parts)
+                : "已登录 · 未启用自动锁定";
+            bool low = (idle >= 0 && idle <= 60) || (max >= 0 && max <= 60);
+            SessionDot.Fill = low ? UiBrushes.DangerFg : UiBrushes.SuccessFg;
+            SessionStatusText.Foreground = low ? UiBrushes.DangerFg : UiBrushes.Muted;
+            SessionChip.ToolTip = "当前登录：" + session.CurrentUser.DisplayName
+                + "\n登录时间：" + TimeText.ToLocalDisplay(session.LoginAtUtc)
+                + "\n空闲 " + session.IdleTimeoutMinutes + " 分钟自动锁定；最长会话 " + session.MaxSessionMinutes + " 分钟";
         }
 
         /// <summary>清空工作台状态（恢复备份 / 强制退出后调用）。</summary>
         public void Unbind()
         {
             FlushDrafts();
+            StopSessionClock();
             _ctx.Task = null;
             _selectedTaskId = null;
             _suppressTaskSelection = true;
@@ -286,16 +355,7 @@ namespace FieldCommissioningLog.Views
             OpenImportWindow(file, _ctx.Task, ImportModes.AppendImport);
         }
 
-        private void ReplaceList_Click(object sender, RoutedEventArgs e)
-        {
-            ImportMenuPopup.IsOpen = false;
-            if (_svc == null || _ctx.Task == null) return;
-            if (!ConfirmIfArchived(_ctx.Task, "替换清单")) return;
-            string file = PickExcelFile("选择用于替换当前任务清单的 Excel 清单");
-            if (file == null) return;
-            OpenImportWindow(file, _ctx.Task, ImportModes.ReplaceList);
-        }
-
+        // 只增不删：不再提供会撤销旧条目的「替换清单」入口，导入一律以新批次追加。
         private string PickExcelFile(string title)
         {
             var dlg = new OpenFileDialog

@@ -11,10 +11,11 @@ namespace FieldCommissioningLog.Views
         public string Remark { get; private set; }
         public bool IsBackfill { get; private set; }
 
-        public ReviewWindow(TaskItem item)
+        public ReviewWindow(TaskItem item, string myStatus = null)
         {
             InitializeComponent();
-            ItemText.Text = "检查项：" + item.CheckCode + " · " + item.ItemName + "（当前状态：" + ItemStatus.Display(item.CurrentStatus) + "）";
+            string st = myStatus ?? item.CurrentStatus;
+            ItemText.Text = "检查项：" + item.CheckCode + " · " + item.ItemName + "（本人当前状态：" + ItemStatus.Display(st) + "）";
             ResultCombo.SelectedIndex = 0;
         }
 

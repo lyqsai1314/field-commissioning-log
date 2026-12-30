@@ -109,6 +109,7 @@ namespace FieldCommissioningLog.Tests
             BackupTests.Register(tests);
             ArchiveTests.Register(tests);
             OriginTests.Register(tests);
+            SummaryTests.Register(tests);
             return tests;
         }
 

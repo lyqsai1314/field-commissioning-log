@@ -29,7 +29,15 @@ namespace FieldCommissioningLog.ViewModels
         public string CheckStandard { get; set; }
         public string Post { get; set; }
         public string RequiredText { get; set; }
+        /// <summary>默认检查：是 / 否 / 未指定。</summary>
+        public string DefaultCheckText { get; set; }
+        /// <summary>默认必加：是 / 否 / 未指定。</summary>
+        public string DefaultRequiredText { get; set; }
+        /// <summary>检测大类显示值（空值归入“未分类”）。</summary>
+        public string CategoryText { get; set; }
         public string StatusText { get; set; }
+        /// <summary>当前登录账号本人的执行状态（完成/未完成/异常/不适用；null=本人未记录）。</summary>
+        public string UserStatus { get; set; }
         public Brush StatusFg { get; set; }
         public Brush StatusBg { get; set; }
         public string ReviewText { get; set; }

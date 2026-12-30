@@ -9,6 +9,7 @@ using FieldCommissioningLog.Helpers;
 using FieldCommissioningLog.Models;
 using FieldCommissioningLog.Services;
 using FieldCommissioningLog.ViewModels;
+using Microsoft.Win32;
 
 namespace FieldCommissioningLog.Views
 {
@@ -43,6 +44,9 @@ namespace FieldCommissioningLog.Views
             _draftTimer.Tick += delegate { _draftTimer.Stop(); SaveDraftIfDirty(); };
 
             _loadingFilter = true;
+            FilterCategory.Items.Add(new ComboBoxItem { Content = "全部大类", Tag = "__ALL__" });
+            FilterCategory.SelectedIndex = 0;
+
             FilterStatus.Items.Add(new ComboBoxItem { Content = "全部状态", Tag = "ALL" });
             FilterStatus.Items.Add(new ComboBoxItem { Content = "未记录", Tag = "NONE" });
             foreach (var s in ItemStatus.All) FilterStatus.Items.Add(new ComboBoxItem { Content = ItemStatus.Display(s), Tag = s });
@@ -52,6 +56,18 @@ namespace FieldCommissioningLog.Views
             FilterActive.Items.Add(new ComboBoxItem { Content = "已撤销", Tag = "VOID" });
             FilterActive.Items.Add(new ComboBoxItem { Content = "全部条目", Tag = "ALL" });
             FilterActive.SelectedIndex = 0;
+
+            FilterDefaultCheck.Items.Add(new ComboBoxItem { Content = "默认检查：全部", Tag = "ALL" });
+            FilterDefaultCheck.Items.Add(new ComboBoxItem { Content = "默认检查：是", Tag = "YES" });
+            FilterDefaultCheck.Items.Add(new ComboBoxItem { Content = "默认检查：否", Tag = "NO" });
+            FilterDefaultCheck.Items.Add(new ComboBoxItem { Content = "默认检查：未指定", Tag = "UNSPEC" });
+            FilterDefaultCheck.SelectedIndex = 0;
+
+            FilterDefaultReq.Items.Add(new ComboBoxItem { Content = "默认必加：全部", Tag = "ALL" });
+            FilterDefaultReq.Items.Add(new ComboBoxItem { Content = "默认必加：是", Tag = "YES" });
+            FilterDefaultReq.Items.Add(new ComboBoxItem { Content = "默认必加：否", Tag = "NO" });
+            FilterDefaultReq.Items.Add(new ComboBoxItem { Content = "默认必加：未指定", Tag = "UNSPEC" });
+            FilterDefaultReq.SelectedIndex = 0;
             _loadingFilter = false;
             ClearEditor();
         }
@@ -122,6 +138,8 @@ namespace FieldCommissioningLog.Views
                     latestReview[rv.TaskItemId] = rv;
             }
 
+            // 执行状态与备注按账号隔离：只取当前登录账号本人的记录，其他人记录不会显示或覆盖
+            var myStatuses = svc.Tasks.GetUserItemStatuses(taskId, userId);
             var rows = new List<ItemRow>();
             foreach (var it in items)
             {
@@ -129,27 +147,85 @@ namespace FieldCommissioningLog.Views
                 latestReview.TryGetValue(it.TaskItemId, out rv);
                 List<ItemChangeRecord> ch;
                 changesByItem.TryGetValue(it.TaskItemId, out ch);
+                UserItemStatus us;
+                myStatuses.TryGetValue(it.TaskItemId, out us);
                 rows.Add(RowFactory.ItemRow(it, users, rv, _draftItemIds.Contains(it.TaskItemId), _anomalyItemIds.Contains(it.TaskItemId),
-                    ItemOrigin.Parse(it.OriginJson), ch, userId));
+                    ItemOrigin.Parse(it.OriginJson), ch, userId, us, true));
             }
             _allRows = rows;
+            RebuildCategoryOptions();
             ApplyFilter(_pendingSelectId ?? _editorItemId ?? _selectedItemId);
             _pendingSelectId = null;
+        }
+
+        /// <summary>按当前任务数据动态生成「检测大类」选项；空前分类归入「未分类」。</summary>
+        private void RebuildCategoryOptions()
+        {
+            string keepTag = FilterCategory.SelectedItem is ComboBoxItem ? (string)((ComboBoxItem)FilterCategory.SelectedItem).Tag : "__ALL__";
+            var cats = new List<string>();
+            bool hasUncategorized = false;
+            foreach (var r in _allRows)
+            {
+                if (r.IsActive == false) continue;
+                string c = (r.Category ?? string.Empty).Trim();
+                if (c.Length == 0) { hasUncategorized = true; continue; }
+                if (!cats.Contains(c)) cats.Add(c);
+            }
+            cats.Sort(StringComparer.CurrentCulture);
+            bool old = _loadingFilter;
+            _loadingFilter = true;
+            try
+            {
+                FilterCategory.Items.Clear();
+                FilterCategory.Items.Add(new ComboBoxItem { Content = "全部大类（" + _allRows.Count(r => r.IsActive) + "）", Tag = "__ALL__" });
+                foreach (var c in cats) FilterCategory.Items.Add(new ComboBoxItem { Content = c, Tag = c });
+                if (hasUncategorized) FilterCategory.Items.Add(new ComboBoxItem { Content = "未分类", Tag = "__NONE__" });
+                ComboBoxItem pick = null;
+                foreach (ComboBoxItem ci in FilterCategory.Items) { if ((string)ci.Tag == keepTag) { pick = ci; break; } }
+                FilterCategory.SelectedItem = pick ?? FilterCategory.Items[0];
+            }
+            finally
+            {
+                _loadingFilter = old;
+            }
+        }
+
+        /// <summary>供汇总页跳转：按检测大类筛选（Tag "__NONE__" 表示未分类，空值/ "__ALL__" 表示全部）。</summary>
+        public void FocusCategory(string categoryTag)
+        {
+            if (_ctx == null || _ctx.Task == null) return;
+            RebuildCategoryOptions();
+            _loadingFilter = true;
+            ComboBoxItem pick = null;
+            foreach (ComboBoxItem ci in FilterCategory.Items)
+            {
+                if ((string)ci.Tag == categoryTag) { pick = ci; break; }
+            }
+            FilterCategory.SelectedItem = pick ?? FilterCategory.Items[0];
+            _loadingFilter = false;
+            ApplyFilter(_editorItemId ?? _selectedItemId);
         }
 
         private void ApplyFilter(string preferItemId)
         {
             SaveDraftIfDirty();
 
+            string categoryTag = FilterCategory.SelectedItem is ComboBoxItem ? (string)((ComboBoxItem)FilterCategory.SelectedItem).Tag : "__ALL__";
             string statusTag = FilterStatus.SelectedItem is ComboBoxItem ? (string)((ComboBoxItem)FilterStatus.SelectedItem).Tag : "ALL";
             string activeTag = FilterActive.SelectedItem is ComboBoxItem ? (string)((ComboBoxItem)FilterActive.SelectedItem).Tag : "ACTIVE";
+            string dcTag = FilterDefaultCheck.SelectedItem is ComboBoxItem ? (string)((ComboBoxItem)FilterDefaultCheck.SelectedItem).Tag : "ALL";
+            string drTag = FilterDefaultReq.SelectedItem is ComboBoxItem ? (string)((ComboBoxItem)FilterDefaultReq.SelectedItem).Tag : "ALL";
             string kw = (FilterKeyword.Text ?? string.Empty).Trim();
 
             IEnumerable<ItemRow> q = _allRows;
             if (activeTag == "ACTIVE") q = q.Where(r => r.IsActive);
             else if (activeTag == "VOID") q = q.Where(r => !r.IsActive);
-            if (statusTag == "NONE") q = q.Where(r => string.IsNullOrEmpty(r.Raw.CurrentStatus));
-            else if (statusTag != "ALL") q = q.Where(r => r.Raw.CurrentStatus == statusTag);
+            if (categoryTag == "__NONE__") q = q.Where(r => string.IsNullOrWhiteSpace(r.Category));
+            else if (categoryTag != "__ALL__" && !string.IsNullOrEmpty(categoryTag)) q = q.Where(r => string.Equals((r.Category ?? string.Empty).Trim(), categoryTag, StringComparison.Ordinal));
+            q = q.Where(r => MatchTri(r.Raw.DefaultCheck, dcTag));
+            q = q.Where(r => MatchTri(r.Raw.DefaultRequired, drTag));
+            if (statusTag == "NONE") q = q.Where(r => string.IsNullOrEmpty(r.UserStatus));
+            else if (statusTag != "ALL") q = q.Where(r => r.UserStatus == statusTag);
             if (kw.Length > 0)
             {
                 q = q.Where(r => Contains(r.CheckCode, kw) || Contains(r.ItemName, kw) || Contains(r.Category, kw) || Contains(r.Post, kw)
@@ -197,6 +273,15 @@ namespace FieldCommissioningLog.Views
             }
         }
 
+        private static bool MatchTri(bool? value, string tag)
+        {
+            if (string.IsNullOrEmpty(tag) || tag == "ALL") return true;
+            if (tag == "YES") return value == true;
+            if (tag == "NO") return value == false;
+            if (tag == "UNSPEC") return !value.HasValue;
+            return true;
+        }
+
         private static bool Contains(string source, string kw)
         {
             return !string.IsNullOrEmpty(source) && source.IndexOf(kw, StringComparison.OrdinalIgnoreCase) >= 0;
@@ -206,9 +291,9 @@ namespace FieldCommissioningLog.Views
         {
             int voided = _allRows.Count(r => !r.IsActive);
             var act = _allRows.Where(r => r.IsActive).ToList();
-            Func<string, int> cnt = s => act.Count(r => (r.Raw.CurrentStatus ?? string.Empty) == s);
-            int none = act.Count(r => string.IsNullOrEmpty(r.Raw.CurrentStatus));
-            string text = "有效 " + act.Count + " · 完成 " + cnt(ItemStatus.Completed) + " · 未完成 " + cnt(ItemStatus.NotCompleted)
+            Func<string, int> cnt = s => act.Count(r => (r.UserStatus ?? string.Empty) == s);
+            int none = act.Count(r => string.IsNullOrEmpty(r.UserStatus));
+            string text = "我的记录 · 有效 " + act.Count + " · 完成 " + cnt(ItemStatus.Completed) + " · 未完成 " + cnt(ItemStatus.NotCompleted)
                           + " · 异常 " + cnt(ItemStatus.Abnormal) + " · 不适用 " + cnt(ItemStatus.NotApplicable) + " · 未记录 " + none
                           + (voided > 0 ? " · 已撤销 " + voided : string.Empty);
             if (_rows.Count != act.Count) text += " · 当前显示 " + _rows.Count;
@@ -226,11 +311,21 @@ namespace FieldCommissioningLog.Views
         private void ClearFilter_Click(object sender, RoutedEventArgs e)
         {
             _loadingFilter = true;
+            FilterCategory.SelectedIndex = 0;
             FilterStatus.SelectedIndex = 0;
             FilterActive.SelectedIndex = 0;
+            FilterDefaultCheck.SelectedIndex = 0;
+            FilterDefaultReq.SelectedIndex = 0;
             FilterKeyword.Text = string.Empty;
             _loadingFilter = false;
             if (_ctx != null && _ctx.Task != null) ApplyFilter(_editorItemId ?? _selectedItemId);
+        }
+
+        private void ToggleMoreFilter_Click(object sender, RoutedEventArgs e)
+        {
+            bool expand = MoreFilterPanel.Visibility != Visibility.Visible;
+            MoreFilterPanel.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
+            MoreFilterToggle.Content = expand ? "收起筛选 ▴" : "更多筛选 ▾";
         }
 
         private void RowView_Click(object sender, RoutedEventArgs e)
@@ -333,8 +428,8 @@ namespace FieldCommissioningLog.Views
                 SaveBtn.IsEnabled = false;
                 DiscardDraftBtn.IsEnabled = false;
                 ReviewBtn.IsEnabled = false;
-                EditBtn.IsEnabled = false;
-                VoidBtn.IsEnabled = false;
+                CorrectionBtn.IsEnabled = false;
+            EvidenceBtn.IsEnabled = false;
                 DetailOverlay.Visibility = Visibility.Collapsed;
             }
             finally
@@ -360,21 +455,41 @@ namespace FieldCommissioningLog.Views
 
                 EditorTitle.Text = it.ItemName;
                 EditorMeta.Text = it.CheckCode + " · v" + it.Version + (it.IsActive ? string.Empty : " · 已撤销");
-                EditorStandard.Text = string.IsNullOrEmpty(it.CheckStandard) ? "未填写检查标准" : it.CheckStandard;
+                EditorStandard.Text = string.IsNullOrEmpty(it.CheckStandard) ? "未填写检查说明" : it.CheckStandard;
 
                 var tags = new List<string>();
-                if (!string.IsNullOrEmpty(it.Category)) tags.Add("分类：" + it.Category);
+                if (!string.IsNullOrEmpty(it.Category)) tags.Add("检测大类：" + it.Category);
                 if (!string.IsNullOrEmpty(it.Post)) tags.Add("岗位：" + it.Post);
+                tags.Add("默认检查 " + RowFactory.TriText(it.DefaultCheck));
+                tags.Add("默认必加 " + RowFactory.TriText(it.DefaultRequired));
                 EditorCategory.Text = string.Join("  ·  ", tags);
-                EditorCategory.Visibility = tags.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+                EditorCategory.Visibility = Visibility.Visible;
 
                 RequiredBadge.Visibility = Visibility.Visible;
-                RequiredBadgeText.Text = it.IsRequired ? "必做" : "非必做";
-                RequiredBadge.Background = it.IsRequired ? UiBrushes.DangerBg : UiBrushes.NeutralBg;
-                RequiredBadgeText.Foreground = it.IsRequired ? UiBrushes.DangerFg : UiBrushes.Muted;
+                if (it.DefaultRequired.HasValue)
+                {
+                    RequiredBadgeText.Text = it.DefaultRequired.Value ? "默认必加" : "非必加";
+                    RequiredBadge.Background = it.DefaultRequired.Value ? UiBrushes.DangerBg : UiBrushes.NeutralBg;
+                    RequiredBadgeText.Foreground = it.DefaultRequired.Value ? UiBrushes.DangerFg : UiBrushes.Muted;
+                }
+                else if (it.DefaultCheck.HasValue)
+                {
+                    RequiredBadgeText.Text = it.DefaultCheck.Value ? "默认检查" : "默认不检查";
+                    RequiredBadge.Background = it.DefaultCheck.Value ? UiBrushes.DraftBg : UiBrushes.NeutralBg;
+                    RequiredBadgeText.Foreground = it.DefaultCheck.Value ? UiBrushes.Accent : UiBrushes.Muted;
+                }
+                else
+                {
+                    RequiredBadgeText.Text = "默认规则未指定";
+                    RequiredBadge.Background = UiBrushes.NeutralBg;
+                    RequiredBadgeText.Foreground = UiBrushes.Muted;
+                }
 
                 // 来源信息默认折叠，只保留追溯所需的键值行
                 var rows2 = new List<KeyValuePair<string, string>>();
+                rows2.Add(new KeyValuePair<string, string>("默认规则",
+                    "默认检查 " + RowFactory.TriText(it.DefaultCheck) + " · 默认必加 " + RowFactory.TriText(it.DefaultRequired)
+                    + (it.DefaultCheck.HasValue || it.DefaultRequired.HasValue ? string.Empty : "（旧数据未记录两列原始值）")));
                 if (!string.IsNullOrEmpty(it.DefaultRemark))
                     rows2.Add(new KeyValuePair<string, string>("默认备注", it.DefaultRemark));
                 rows2.Add(new KeyValuePair<string, string>("来源", row.OriginText));
@@ -404,8 +519,8 @@ namespace FieldCommissioningLog.Views
                     });
                 }
 
-                SetStatusChips(it.CurrentStatus);
-                RemarkBox.Text = it.LastRemark ?? string.Empty;
+                SetStatusChips(row.UserStatus);
+                RemarkBox.Text = row.Remark ?? string.Empty;
                 BackfillCheck.IsChecked = false;
                 _loadedDraft = null;
                 _editorDirty = false;
@@ -422,9 +537,9 @@ namespace FieldCommissioningLog.Views
                 {
                     EditorHint.Foreground = UiBrushes.Muted;
                     if (it.Source == ItemSources.Manual && !row.CanModify)
-                        EditorHint.Text = "该条目为他人个人新增内容，仅创建者本人账号可修改或撤销；您仍可记录状态与复核。";
+                        EditorHint.Text = "该条目为他人个人新增内容，仅创建者本人账号可追加更正说明；您仍可记录状态与复核。";
                     else if (it.Source == ItemSources.Manual)
-                        EditorHint.Text = "仅创建者本人账号可修改/撤销该个人新增条目。";
+                        EditorHint.Text = "个人新增条目：需要修正时请使用「新增更正说明」追加记录，不改写原始内容。";
                     else
                         EditorHint.Text = string.Empty;
                 }
@@ -481,10 +596,11 @@ namespace FieldCommissioningLog.Views
             BackfillCheck.IsEnabled = active;
             SaveBtn.IsEnabled = active;
             ReviewBtn.IsEnabled = active;
-            EditBtn.IsEnabled = active && row.CanModify;
-            VoidBtn.IsEnabled = active && row.CanModify;
-            EditBtn.ToolTip = row != null && active && !row.CanModify ? "他人个人新增内容：仅创建者本人账号可修改" : null;
-            VoidBtn.ToolTip = row != null && active && !row.CanModify ? "他人个人新增内容：仅创建者本人账号可撤销" : null;
+            CorrectionBtn.IsEnabled = active && row.CanModify;
+            EvidenceBtn.IsEnabled = active;
+            CorrectionBtn.ToolTip = row != null && active && !row.CanModify
+                ? "他人个人新增内容：仅创建者本人账号可追加更正说明"
+                : "不覆盖原始标准内容，追加一条更正/补充记录并保留前后版本";
             DiscardDraftBtn.IsEnabled = row != null && (_loadedDraft != null || _editorDirty);
         }
 
@@ -817,11 +933,83 @@ namespace FieldCommissioningLog.Views
             }
         }
 
+        /// <summary>只增不删：不修改原始标准字段，追加一条更正/补充说明记录（前后版本与来源基线均保留）。</summary>
+        private void Correction_Click(object sender, RoutedEventArgs e)
+        {
+            var row = ItemGrid.SelectedItem as ItemRow;
+            if (row == null || !row.IsActive) return;
+            if (!row.CanModify)
+            {
+                DialogService.Warn(Owner, "新增更正说明", "该条目为他人个人新增内容，仅创建者本人账号可追加更正说明。");
+                return;
+            }
+            string text = PromptWindow.Show(Owner, "新增更正说明",
+                "更正/补充说明（必填，仅追加记录，不改写原始检查内容与默认规则）：", null, false, true);
+            if (string.IsNullOrWhiteSpace(text)) return;
+            var it = row.Raw;
+            try
+            {
+                bool changed = Svc.Execution.UpdateItem(Me, Sid, row.TaskItemId, new ItemEditFields
+                {
+                    CheckCode = it.CheckCode,
+                    Post = it.Post,
+                    Category = it.Category,
+                    ItemName = it.ItemName,
+                    CheckStandard = it.CheckStandard,
+                    IsRequired = it.IsRequired,
+                    SortOrder = it.SortOrder,
+                    DefaultRemark = it.DefaultRemark,
+                    Supplement = text.Trim()
+                }, "更正/补充说明");
+                if (!changed)
+                {
+                    ManagerToast("未填写更正说明");
+                    return;
+                }
+                _editorDirty = false;
+                _ctx.NotifyChanged();
+                ManagerToast("已追加更正说明，原始内容与来源基线保持不变");
+            }
+            catch (Exception ex)
+            {
+                LogService.Error("追加更正说明失败", ex);
+                DialogService.Warn(Owner, "新增更正说明", "保存失败：" + ex.Message);
+            }
+        }
+
+        /// <summary>上下文上传证据：自动关联当前检查项（TaskItemId），复制入集中附件库并记录 SHA-256。</summary>
+        private void Evidence_Click(object sender, RoutedEventArgs e)
+        {
+            var row = ItemGrid.SelectedItem as ItemRow;
+            if (row == null || _ctx == null || _ctx.Task == null) return;
+            var dlg = new OpenFileDialog
+            {
+                Title = "选择检查项证据（JPG / PNG / TXT / LOG / CSV）",
+                Filter = "允许的附件 (*.jpg;*.jpeg;*.png;*.txt;*.log;*.csv)|*.jpg;*.jpeg;*.png;*.txt;*.log;*.csv|所有文件 (*.*)|*.*",
+                CheckFileExists = true
+            };
+            if (dlg.ShowDialog(Owner) != true) return;
+            string note = PromptWindow.Show(Owner, "添加证据", "用途/说明（可选，例如现场照片、测试日志）：", "检查项证据", false, false);
+            if (note == null) return;
+            try
+            {
+                var att = Svc.Attachments.AddAttachment(Me, Sid, _ctx.Task.TaskId, dlg.FileName, row.TaskItemId, null, null,
+                    string.IsNullOrWhiteSpace(note) ? "检查项证据：" + row.CheckCode : note.Trim());
+                _ctx.NotifyChanged();
+                ManagerToast("已添加证据：" + att.FileName + "（关联 " + row.CheckCode + "）");
+            }
+            catch (Exception ex)
+            {
+                LogService.Error("添加检查项证据失败", ex);
+                DialogService.Warn(Owner, "添加证据", "添加失败：" + ex.Message);
+            }
+        }
+
         private void Review_Click(object sender, RoutedEventArgs e)
         {
             var row = ItemGrid.SelectedItem as ItemRow;
             if (row == null || !row.IsActive) return;
-            var w = new ReviewWindow(row.Raw) { Owner = Owner };
+            var w = new ReviewWindow(row.Raw, row.UserStatus) { Owner = Owner };
             if (w.ShowDialog() != true) return;
             try
             {

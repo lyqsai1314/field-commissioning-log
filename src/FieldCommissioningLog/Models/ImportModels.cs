@@ -44,7 +44,12 @@ namespace FieldCommissioningLog.Models
         public string Category { get; set; }
         public string ItemName { get; set; }
         public string CheckStandard { get; set; }
+        /// <summary>兼容旧逻辑的“是否必做”；由 默认必加项 优先、默认检查此功能 次之推导，两列皆空为 false。</summary>
         public bool IsRequired { get; set; }
+        /// <summary>“默认检查此功能”原值：是/否/未指定（null）。</summary>
+        public bool? DefaultCheck { get; set; }
+        /// <summary>“默认必加项”原值：是/否/未指定（null）。</summary>
+        public bool? DefaultRequired { get; set; }
         public int SortOrder { get; set; }
         public string DefaultRemark { get; set; }
 

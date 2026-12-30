@@ -136,6 +136,7 @@
                         <TextBlock x:Name="DHistory" Style="{StaticResource DetailValue}" TextWrapping="Wrap" Visibility="Collapsed" />
 
                         <WrapPanel Margin="0,14,0,0">
+                            <Button x:Name="AddUpdateFileBtn" Content="添加更新文件" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="AddUpdateFile_Click" ToolTip="上传安装包/补丁/日志并自动关联当前更新记录" />
                             <Button x:Name="OpenDirBtn" Content="打开所在目录" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="OpenDir_Click" />
                             <Button x:Name="CopyPathBtn" Content="复制路径" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="CopyPath_Click" />
                             <Button x:Name="CopyShaBtn" Content="复制 SHA-256" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="CopySha_Click" />

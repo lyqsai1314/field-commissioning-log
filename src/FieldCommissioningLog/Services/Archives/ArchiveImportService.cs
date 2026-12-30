@@ -134,6 +134,8 @@ namespace FieldCommissioningLog.Services
                             ItemName = src.ItemName ?? string.Empty,
                             CheckStandard = src.CheckStandard ?? string.Empty,
                             IsRequired = src.IsRequired,
+                            DefaultCheck = src.DefaultCheck,
+                            DefaultRequired = src.DefaultRequired,
                             SortOrder = src.SortOrder,
                             DefaultRemark = src.DefaultRemark ?? string.Empty,
                             Source = ItemSources.Excel,

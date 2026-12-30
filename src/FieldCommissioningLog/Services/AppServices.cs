@@ -21,6 +21,7 @@ namespace FieldCommissioningLog.Services
         public ExcelImportService ExcelImport { get; private set; }
         public ImportService Import { get; private set; }
         public ExcelExportService ExcelExport { get; private set; }
+        public SummaryService Summary { get; private set; }
         public BackupService Backup { get; private set; }
         public ReportService Reports { get; private set; }
         public ArchiveService Archives { get; private set; }
@@ -50,6 +51,7 @@ namespace FieldCommissioningLog.Services
             s.ExcelImport = new ExcelImportService();
             s.Import = new ImportService(s.Db, s.Time);
             s.ExcelExport = new ExcelExportService(s.Db, s.Time);
+            s.Summary = new SummaryService(s.Db, s.Time);
             s.Backup = new BackupService(s.Db, s.Time, paths);
             s.Reports = new ReportService(s.Db, s.Time, paths);
             s.Archives = new ArchiveService(s.Db, s.Time, paths, s.Reports);
