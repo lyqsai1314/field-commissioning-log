@@ -14,7 +14,7 @@
 | Framework | .NET Framework 4.8 |
 | 平台目标 | x64 |
 | 数据库 | SQLite |
-| Excel | ClosedXML，读取 XLSX |
+| Excel | ClosedXML，读取、导入、导出和生成 XLSX |
 | PDF | 通过 PoC 选定兼容 .NET Framework 4.8 的库 |
 | 哈希 | .NET SHA-256 |
 | 密码 | PBKDF2-HMAC-SHA256 |
@@ -101,7 +101,7 @@ FieldCommissioningLog/
 
 ## 8. Excel
 
-使用 ClosedXML 读取 .xlsx。导入先解析为内存中的预览模型，完成字段校验、重复编号和差异比较；用户确认后再开启数据库事务提交。不得在解析阶段直接修改当前任务。
+使用 ClosedXML 读取、导入、导出和生成 `.xlsx`。导入先解析为内存中的预览模型，完成字段校验、重复编号和差异比较；用户确认后再开启数据库事务提交。导出用于当前清单/模板复用和执行明细统计，不替代正式归档 PDF。不得在解析阶段直接修改当前任务。
 
 模板规范见《Excel模板与导入规则.md》。
 
