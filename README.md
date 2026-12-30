@@ -4,6 +4,24 @@
 
 项目目标是：**一个小工具、一个 EXE、一个本地数据目录；Excel 作为任务清单入口，Excel 可辅助统计复用，PDF 作为正式归档出口。**
 
+## 界面预览
+
+开发机 1440×900 / 100% 缩放下的真实运行界面（示例数据来自 `--seed-ui`，全部读自真实 SQLite 数据库与服务层，非静态假图）。完整截图与说明见 **[docs/screenshots](docs/screenshots/README.md)**。
+
+| 登录 | 检查清单 |
+|---|---|
+| ![登录](docs/screenshots/01-login.png) | ![检查清单](docs/screenshots/02-checklist-list.png) |
+
+| 检查项详情（居中弹框） | 问题整改 |
+|---|---|
+| ![检查项详情](docs/screenshots/03-checklist-detail.png) | ![问题整改](docs/screenshots/04-issues-list.png) |
+
+| 软件更新 | 报告 |
+|---|---|
+| ![软件更新](docs/screenshots/06-updates-list.png) | ![报告](docs/screenshots/10-reports-list.png) |
+
+![图标各尺寸](docs/screenshots/00-logo-sizes.png)
+
 ## 项目状态（V1.0）
 
 V1.0 已实现并可运行，仓库内包含：
@@ -144,6 +162,7 @@ publish\FieldCommissioningLog.exe --self-test %TEMP%\stage0.txt
 - [开发约定](docs/开发约定.md)
 - [UI 设计规范](docs/UI设计规范.md)
 - [UI 设计参考与长期规范](docs/UI设计参考与长期规范.md)：Fluent 2、WPF 控件库、桌面设计案例及现场工具视觉验收要求。
+- [界面截图](docs/screenshots/README.md)：登录、工作台、5 个页签列表与居中详情弹框的实际运行截图。
 - [依赖清单与许可证](docs/依赖清单与许可证.md)
 - [构建与发布说明](docs/构建与发布说明.md)
 
