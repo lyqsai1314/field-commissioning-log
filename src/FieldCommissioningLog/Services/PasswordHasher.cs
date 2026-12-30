@@ -15,6 +15,23 @@ namespace FieldCommissioningLog.Services
     /// PBKDF2-HMAC-SHA256 密码哈希（显式 HashAlgorithmName.SHA256，独立随机盐，参数入库可升级）。
     /// 绝不保存明文密码，绝不把密码写入日志。
     /// </summary>
+    /// <summary>本地日常访问隔离用密码规则：恰好 6 位数字。不是强身份认证，密码仍以 PBKDF2 哈希保存。</summary>
+    public static class PasswordPolicy
+    {
+        public const int PinLength = 6;
+        public const string RuleText = "6 位数字";
+
+        public static bool IsValidPin(string password)
+        {
+            if (password == null || password.Length != PinLength) return false;
+            for (int i = 0; i < password.Length; i++)
+            {
+                if (password[i] < '0' || password[i] > '9') return false;
+            }
+            return true;
+        }
+    }
+
     public static class PasswordHasher
     {
         public const string AlgorithmName = "PBKDF2-HMAC-SHA256";

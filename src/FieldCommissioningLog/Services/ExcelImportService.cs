@@ -21,6 +21,8 @@ namespace FieldCommissioningLog.Services
         public const string SourceStandard = "Standard";
         public const string SourceReference = "Reference";
         public const string SourceUnknown = "Unknown";
+        public const string SourceChannelClosedXml = "ClosedXML";
+        public const string SourceChannelExcelCom = "ExcelCOM";
 
         public ImportPreview ParseFile(string filePath)
         {
@@ -35,43 +37,72 @@ namespace FieldCommissioningLog.Services
                 TaskInfo = new TaskInfoDraft()
             };
 
-            XLWorkbook wb;
-            using (var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            preview.SourceChannel = SourceChannelClosedXml;
+            using (var wb = new ClosedXmlWorkbookGrid(filePath))
             {
-                wb = new XLWorkbook(fs);
+                ParseBook(wb, preview);
             }
-            using (wb)
-            {
-                foreach (var ws in wb.Worksheets) preview.SheetNames.Add(ws.Name.Trim());
+            return preview;
+        }
 
-                var infoSheet = wb.Worksheets.FirstOrDefault(w => w.Name.Trim() == "任务信息");
-                var listSheet = wb.Worksheets.FirstOrDefault(w => w.Name.Trim() == "检查清单");
-                if (infoSheet != null && listSheet != null)
+        /// <summary>普通 XLSX 文件（ClosedXML 通道）解析并返回预览。</summary>
+        public ImportPreview ParseFileWithExcelCom(string filePath)
+        {
+            if (!File.Exists(filePath))
+                throw new ExcelComException(ExcelComErrorKind.FileNotFound, ExcelComErrors.Describe(ExcelComErrorKind.FileNotFound, filePath ?? string.Empty));
+            var preview = CreatePreviewStub(filePath);
+            preview.SourceChannel = SourceChannelExcelCom;
+            using (var wb = new ExcelComWorkbookGrid(filePath))
+            {
+                ParseBook(wb, preview);
+            }
+            return preview;
+        }
+
+        private static ImportPreview CreatePreviewStub(string filePath)
+        {
+            return new ImportPreview
+            {
+                FilePath = filePath,
+                FileName = Path.GetFileName(filePath),
+                FileSize = new FileInfo(filePath).Length,
+                Sha256 = Sha256Helper.ComputeFile(filePath),
+                TaskInfo = new TaskInfoDraft(),
+                SourceChannel = SourceChannelClosedXml
+            };
+        }
+
+        /// <summary>两条通道（ClosedXML / Excel COM）共用的工作表识别、字段与行解析入口。</summary>
+        private void ParseBook(IWorkbookGrid wb, ImportPreview preview)
+        {
+            foreach (var ws in wb.Sheets) preview.SheetNames.Add(ws.Name);
+
+            var infoSheet = wb.Sheets.FirstOrDefault(w => w.Name == "任务信息");
+            var listSheet = wb.Sheets.FirstOrDefault(w => w.Name == "检查清单");
+            if (infoSheet != null && listSheet != null)
+            {
+                preview.SourceKind = SourceStandard;
+                preview.TaskInfoFromFile = true;
+                ReadTemplateVersion(wb, preview);
+                ReadInfoSheet(infoSheet, preview);
+                ReadListSheet(listSheet, preview);
+            }
+            else if (TryParseReferenceSheet(wb, preview))
+            {
+                preview.SourceKind = SourceReference;
+                preview.TaskInfoFromFile = false;
+            }
+            else
+            {
+                preview.SourceKind = SourceUnknown;
+                preview.Errors.Add(new ImportError
                 {
-                    preview.SourceKind = SourceStandard;
-                    preview.TaskInfoFromFile = true;
-                    ReadTemplateVersion(wb, preview);
-                    ReadInfoSheet(infoSheet, preview);
-                    ReadListSheet(listSheet, preview);
-                }
-                else if (TryParseReferenceSheet(wb, preview))
-                {
-                    preview.SourceKind = SourceReference;
-                    preview.TaskInfoFromFile = false;
-                }
-                else
-                {
-                    preview.SourceKind = SourceUnknown;
-                    preview.Errors.Add(new ImportError
-                    {
-                        Sheet = "工作簿",
-                        Reason = "缺少必需工作表：任务信息、检查清单（也未识别到参考清单的 检查细分/检查项目 表头）。"
-                    });
-                }
+                    Sheet = "工作簿",
+                    Reason = "缺少必需工作表：任务信息、检查清单（也未识别到参考清单的 检查细分/检查项目 表头）。"
+                });
             }
 
             if (preview.SourceKind != SourceUnknown) FinalizeRows(preview);
-            return preview;
         }
 
         /// <summary>根据目标任务的当前有效条目做差异分析（新增/重复/内容变更/移除/文件内重复）。</summary>
@@ -202,20 +233,20 @@ namespace FieldCommissioningLog.Services
             preview.CountNew = preview.Rows.Count(r => r.Classification == null || r.Classification == "New");
         }
 
-        private static void ReadTemplateVersion(XLWorkbook wb, ImportPreview preview)
+        private static void ReadTemplateVersion(IWorkbookGrid wb, ImportPreview preview)
         {
-            var note = wb.Worksheets.FirstOrDefault(w => w.Name.Trim() == "说明");
+            var note = wb.Sheets.FirstOrDefault(w => w.Name.Trim() == "说明");
             if (note == null) return;
-            int lastRow = note.LastRowUsed() == null ? 0 : note.LastRowUsed().RowNumber();
+            int lastRow = note.LastRow;
             for (int r = 1; r <= lastRow; r++)
             {
-                string k = Cell(note, r, 1);
-                string v = Cell(note, r, 2);
+                string k = note.Cell(r, 1);
+                string v = note.Cell(r, 2);
                 if (k.IndexOf("TemplateVersion", StringComparison.OrdinalIgnoreCase) >= 0) preview.TemplateVersion = v;
             }
         }
 
-        private static void ReadInfoSheet(IXLWorksheet ws, ImportPreview preview)
+        private static void ReadInfoSheet(ISheetGrid ws, ImportPreview preview)
         {
             var known = new HashSet<string>(new[]
             {
@@ -223,16 +254,16 @@ namespace FieldCommissioningLog.Services
             });
             var values = new Dictionary<string, string>();
             var rows = new Dictionary<string, int>();
-            int lastRow = ws.LastRowUsed() == null ? 0 : ws.LastRowUsed().RowNumber();
+            int lastRow = ws.LastRow;
             for (int r = 1; r <= lastRow; r++)
             {
-                string key = Normalize(Cell(ws, r, 1));
-                string val = Cell(ws, r, 2);
+                string key = Normalize(ws.Cell(r, 1));
+                string val = ws.Cell(r, 2);
                 if (key.Length == 0) continue;
                 if (key == "字段" && (val == "内容" || val.Length == 0)) continue;
                 if (!known.Contains(key))
                 {
-                    preview.Warnings.Add("任务信息 第" + r + "行 未知字段已忽略：" + Cell(ws, r, 1));
+                    preview.Warnings.Add("任务信息 第" + r + "行 未知字段已忽略：" + ws.Cell(r, 1));
                     continue;
                 }
                 if (values.ContainsKey(key)) continue;
@@ -263,10 +294,10 @@ namespace FieldCommissioningLog.Services
             }
         }
 
-        private static void ReadListSheet(IXLWorksheet ws, ImportPreview preview)
+        private static void ReadListSheet(ISheetGrid ws, ImportPreview preview)
         {
-            int lastRow = ws.LastRowUsed() == null ? 0 : ws.LastRowUsed().RowNumber();
-            int lastCol = ws.LastColumnUsed() == null ? 0 : ws.LastColumnUsed().ColumnNumber();
+            int lastRow = ws.LastRow;
+            int lastCol = ws.LastCol;
             if (lastRow == 0 || lastCol == 0)
             {
                 preview.Errors.Add(new ImportError { Sheet = "检查清单", Row = 0, Column = "", Reason = "工作表为空" });
@@ -278,7 +309,7 @@ namespace FieldCommissioningLog.Services
             {
                 for (int c = 1; c <= lastCol; c++)
                 {
-                    string n = Normalize(Cell(ws, r, c));
+                    string n = Normalize(ws.Cell(r, c));
                     if (n == "检查项目" || n == "检查编号") { headerRow = r; break; }
                 }
             }
@@ -291,7 +322,7 @@ namespace FieldCommissioningLog.Services
             var colMap = new Dictionary<string, int>();
             for (int c = 1; c <= lastCol; c++)
             {
-                string n = Normalize(Cell(ws, headerRow, c));
+                string n = Normalize(ws.Cell(headerRow, c));
                 if (n.Length == 0) continue;
                 switch (n)
                 {
@@ -303,7 +334,7 @@ namespace FieldCommissioningLog.Services
                     case "是否必做": colMap["req"] = c; break;
                     case "排序": colMap["sort"] = c; break;
                     case "默认备注": colMap["remark"] = c; break;
-                    default: preview.Warnings.Add("检查清单 未知列已忽略：" + Cell(ws, headerRow, c)); break;
+                    default: preview.Warnings.Add("检查清单 未知列已忽略：" + ws.Cell(headerRow, c)); break;
                 }
             }
             if (!colMap.ContainsKey("item"))
@@ -318,7 +349,7 @@ namespace FieldCommissioningLog.Services
                 bool anyValue = false;
                 for (int c = 1; c <= lastCol; c++)
                 {
-                    if (Cell(ws, r, c).Length > 0) { anyValue = true; break; }
+                    if (ws.Cell(r, c).Length > 0) { anyValue = true; break; }
                 }
                 if (!anyValue)
                 {
@@ -378,12 +409,12 @@ namespace FieldCommissioningLog.Services
             }
         }
 
-        private static bool TryParseReferenceSheet(XLWorkbook wb, ImportPreview preview)
+        private static bool TryParseReferenceSheet(IWorkbookGrid wb, ImportPreview preview)
         {
-            foreach (var ws in wb.Worksheets)
+            foreach (var ws in wb.Sheets)
             {
-                int lastRow = ws.LastRowUsed() == null ? 0 : ws.LastRowUsed().RowNumber();
-                int lastCol = ws.LastColumnUsed() == null ? 0 : ws.LastColumnUsed().ColumnNumber();
+                int lastRow = ws.LastRow;
+                int lastCol = ws.LastCol;
                 if (lastRow == 0 || lastCol == 0) continue;
 
                 int headerRow = 0;
@@ -393,7 +424,7 @@ namespace FieldCommissioningLog.Services
                     var map = new Dictionary<string, int>();
                     for (int c = 1; c <= lastCol; c++)
                     {
-                        string n = Normalize(Cell(ws, r, c));
+                        string n = Normalize(ws.Cell(r, c));
                         if (n.Length == 0) continue;
                         if (IsItemHeader(n)) map["item"] = c;
                         else if (IsCategoryHeader(n)) map["category"] = c;
@@ -418,7 +449,7 @@ namespace FieldCommissioningLog.Services
                 {
                     for (int c = 1; c <= lastCol; c++)
                     {
-                        string s = Cell(ws, r, c);
+                        string s = ws.Cell(r, c);
                         if (s.Length > 0) { title = s; break; }
                     }
                 }
@@ -431,7 +462,7 @@ namespace FieldCommissioningLog.Services
                     bool anyValue = false;
                     for (int c = 1; c <= lastCol; c++)
                     {
-                        if (Cell(ws, r, c).Length > 0) { anyValue = true; break; }
+                        if (ws.Cell(r, c).Length > 0) { anyValue = true; break; }
                     }
                     if (!anyValue) { preview.SkippedEmptyRows++; continue; }
 
@@ -502,26 +533,16 @@ namespace FieldCommissioningLog.Services
             return false;
         }
 
-        private static string Cell(IXLWorksheet ws, int row, int col)
+        private static string GetCell(ISheetGrid ws, int row, int col)
         {
-            try
-            {
-                var cell = ws.Cell(row, col);
-                if (cell.IsEmpty()) return string.Empty;
-                string s = cell.GetString();
-                return s == null ? string.Empty : s.Trim();
-            }
-            catch
-            {
-                return string.Empty;
-            }
+            return ws == null ? string.Empty : (ws.Cell(row, col) ?? string.Empty);
         }
 
-        private static string GetCol(IXLWorksheet ws, int row, Dictionary<string, int> map, string key)
+        private static string GetCol(ISheetGrid ws, int row, Dictionary<string, int> map, string key)
         {
             int col;
             if (!map.TryGetValue(key, out col)) return string.Empty;
-            return Cell(ws, row, col);
+            return ws.Cell(row, col);
         }
 
         private static string Get(Dictionary<string, string> map, string key)

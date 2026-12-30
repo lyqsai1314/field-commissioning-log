@@ -311,10 +311,21 @@ namespace FieldCommissioningLog.Views
         {
             bool archived = task.IsArchived || !string.IsNullOrEmpty(task.ArchiveNo);
             if (!archived) return true;
-            var ans = MessageBox.Show(Owner,
-                "当前任务已归档（归档编号 " + (string.IsNullOrEmpty(task.ArchiveNo) ? "—" : task.ArchiveNo) + "）。\n\n继续「" + action + "」会在已归档任务上追加/变更数据（事件与审计会记录操作人与时间）。确定继续吗？",
-                "已归档任务", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-            return ans == MessageBoxResult.Yes;
+            return DialogService.ConfirmDanger(Owner, "已归档任务",
+                "当前任务已归档（归档编号 " + (string.IsNullOrEmpty(task.ArchiveNo) ? "—" : task.ArchiveNo) + "）。\n\n继续「" + action + "」会在已归档任务上追加/变更数据（事件与审计会记录操作人与时间）。确定继续吗？", "继续", "取消");
+        }
+
+        private void OpenArchive_Click(object sender, RoutedEventArgs e)
+        {
+            if (_svc == null) return;
+            var w = new ArchiveViewerWindow(_svc) { Owner = Owner };
+            w.ShowDialog();
+            if (w.ImportedResult != null)
+            {
+                var imp = w.ImportedResult;
+                RefreshTasks(imp.TaskId);
+                Toast("已从归档导入新任务副本：" + imp.TaskNo + "（" + imp.ItemCount + " 条检查项）");
+            }
         }
 
         private void OpenImportWindow(string filePath, CommissioningTask targetTask, string mode)
@@ -332,7 +343,7 @@ namespace FieldCommissioningLog.Views
             catch (Exception ex)
             {
                 LogService.Error("打开导入窗口失败", ex);
-                MessageBox.Show(Owner, "导入失败：" + ex.Message, "Excel 导入", MessageBoxButton.OK, MessageBoxImage.Error);
+                DialogService.Error(Owner, "Excel 导入", "导入失败：" + ex.Message);
             }
         }
     }

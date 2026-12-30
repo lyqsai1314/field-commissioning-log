@@ -119,6 +119,28 @@ namespace FieldCommissioningLog.Models
         public int? VoidedOffsetMin { get; set; }
         public string VoidedBy { get; set; }
         public string VoidReason { get; set; }
+        /// <summary>§7.5 来源基线 / 个人新增初始快照（JSON，写入后不可被普通业务编辑改写）。</summary>
+        public string OriginJson { get; set; }
+    }
+
+    /// <summary>§7.5 个人变更/补充记录：对条目内容的修订或补充，保留完整前后快照、原因、账号与时间。</summary>
+    public sealed class ItemChangeRecord
+    {
+        public string ChangeId { get; set; }
+        public string TaskId { get; set; }
+        public string TaskItemId { get; set; }
+        public string ChangeType { get; set; }
+        public string BeforeJson { get; set; }
+        public string AfterJson { get; set; }
+        public string ChangedFields { get; set; }
+        public string Supplement { get; set; }
+        public string Reason { get; set; }
+        public string OperatorUserId { get; set; }
+        public string SessionId { get; set; }
+        public string ChangedAtUtc { get; set; }
+        public int ChangedOffsetMin { get; set; }
+        public int VersionAfter { get; set; }
+        public bool IsTimeAnomaly { get; set; }
     }
 
     public sealed class ItemEvent
@@ -177,6 +199,31 @@ namespace FieldCommissioningLog.Models
         public string Result { get; set; }
         public string Remark { get; set; }
         public string SessionId { get; set; }
+        public bool IsTimeAnomaly { get; set; }
+        /// <summary>§7.6 本机共享更新履历的当前版本与最后变更信息（原创建操作人/时间保持不变）。</summary>
+        public int Version { get; set; }
+        public string UpdatedBy { get; set; }
+        public string UpdatedAtUtc { get; set; }
+        public int? UpdatedOffsetMin { get; set; }
+    }
+
+    /// <summary>§7.6 软件更新履历的修改/补充历史（本机所有账号可见，记录操作人/时间/前后值）。</summary>
+    public sealed class SoftwareUpdateHistory
+    {
+        public string HistoryId { get; set; }
+        public string UpdateId { get; set; }
+        public string TaskId { get; set; }
+        public string ChangeType { get; set; }
+        public string BeforeJson { get; set; }
+        public string AfterJson { get; set; }
+        public string ChangedFields { get; set; }
+        public string Supplement { get; set; }
+        public string Reason { get; set; }
+        public string OperatorUserId { get; set; }
+        public string SessionId { get; set; }
+        public string ChangedAtUtc { get; set; }
+        public int ChangedOffsetMin { get; set; }
+        public int VersionAfter { get; set; }
         public bool IsTimeAnomaly { get; set; }
     }
 
@@ -278,6 +325,50 @@ namespace FieldCommissioningLog.Models
         public long FileSize { get; set; }
         public string PdfSha256 { get; set; }
         public string ContentSha256 { get; set; }
+        public string ExportedBy { get; set; }
+        public string ExportedAtUtc { get; set; }
+        public int ExportedAtOffsetMin { get; set; }
+        public bool IsTimeAnomaly { get; set; }
+        /// <summary>发布状态：pending（已渲染待落库/待移动）→ done（正式完成）；failed 仅保留给可追踪的失败记录。</summary>
+        public string Status { get; set; }
+        public string ErrorText { get; set; }
+        public string SignatureId { get; set; }
+        /// <summary>报告版本号：同一任务每次成功生成递增（R1、R2…），不覆盖旧版本。</summary>
+        public int ReportVersion { get; set; }
+    }
+
+    /// <summary>现场手写签名记录（软件内部现场确认，非 CA / 法定电子签名）；每次签署生成新记录，不覆盖旧记录。</summary>
+    public sealed class ReportSignature
+    {
+        public string SignatureId { get; set; }
+        public string TaskId { get; set; }
+        public string ReportExportId { get; set; }
+        public string UserId { get; set; }
+        public string SignerName { get; set; }
+        public string SignerEmployeeNo { get; set; }
+        public string SnapshotSha256 { get; set; }
+        public string SignedAtUtc { get; set; }
+        public int SignedAtOffsetMin { get; set; }
+        public int ReportVersion { get; set; }
+        public byte[] Png { get; set; }
+        public string Note { get; set; }
+        public bool IsTimeAnomaly { get; set; }
+    }
+
+    /// <summary>.fclogx 归档导出记录（本机登记；文件位于 Archives/）。</summary>
+    public sealed class ArchiveExportRecord
+    {
+        public string ArchiveId { get; set; }
+        public string TaskId { get; set; }
+        public string FileName { get; set; }
+        public string RelativePath { get; set; }
+        public long FileSize { get; set; }
+        public string ArchiveSha256 { get; set; }
+        public string FormatVersion { get; set; }
+        public string ManifestSha256 { get; set; }
+        public string ReportFileName { get; set; }
+        public bool IntegrityOk { get; set; }
+        public string SignatureStatus { get; set; }
         public string ExportedBy { get; set; }
         public string ExportedAtUtc { get; set; }
         public int ExportedAtOffsetMin { get; set; }

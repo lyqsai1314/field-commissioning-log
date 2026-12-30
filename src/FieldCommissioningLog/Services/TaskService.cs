@@ -41,6 +41,16 @@ namespace FieldCommissioningLog.Services
             return _db.Read(c => EventRepository.ListByItem(c, null, taskItemId));
         }
 
+        public List<ItemChangeRecord> ListItemChanges(string taskId)
+        {
+            return _db.Read(c => ItemChangeRepository.ListByTask(c, null, taskId));
+        }
+
+        public List<ItemChangeRecord> ListChangesByItem(string taskItemId)
+        {
+            return _db.Read(c => ItemChangeRepository.ListByItem(c, null, taskItemId));
+        }
+
         public List<ItemReview> ListReviews(string taskId)
         {
             return _db.Read(c => ReviewRepository.ListByTask(c, null, taskId));
@@ -54,6 +64,11 @@ namespace FieldCommissioningLog.Services
         public List<SoftwareUpdate> ListUpdates(string taskId)
         {
             return _db.Read(c => SoftwareUpdateRepository.ListByTask(c, null, taskId));
+        }
+
+        public List<SoftwareUpdateHistory> ListUpdateHistory(string taskId)
+        {
+            return _db.Read(c => SoftwareUpdateHistoryRepository.ListByTask(c, null, taskId));
         }
 
         public List<IssueRecord> ListIssues(string taskId)
@@ -79,6 +94,11 @@ namespace FieldCommissioningLog.Services
         public List<ReportExport> ListExports(string taskId)
         {
             return _db.Read(c => ReportExportRepository.ListByTask(c, null, taskId));
+        }
+
+        public List<ReportSignature> ListSignatures(string taskId)
+        {
+            return _db.Read(c => ReportSignatureRepository.ListByTask(c, null, taskId));
         }
 
         public List<User> ListUsers()

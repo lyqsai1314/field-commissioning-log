@@ -23,8 +23,11 @@ namespace FieldCommissioningLog.Services
         public ExcelExportService ExcelExport { get; private set; }
         public BackupService Backup { get; private set; }
         public ReportService Reports { get; private set; }
+        public ArchiveService Archives { get; private set; }
+        public ArchiveImportService ArchiveImport { get; private set; }
         public DatabaseInitResult DbInit { get; private set; }
         public StartupTimeCheck StartupCheck { get; private set; }
+        public ReportService.ReportRecoveryResult ReportRecovery { get; private set; }
 
         public static AppServices Create(AppPaths paths, AppSettings settings, IClock clock = null)
         {
@@ -49,12 +52,24 @@ namespace FieldCommissioningLog.Services
             s.ExcelExport = new ExcelExportService(s.Db, s.Time);
             s.Backup = new BackupService(s.Db, s.Time, paths);
             s.Reports = new ReportService(s.Db, s.Time, paths);
+            s.Archives = new ArchiveService(s.Db, s.Time, paths, s.Reports);
+            s.Archives.ConfigureFromSettings(s.Settings);
+            s.ArchiveImport = new ArchiveImportService(s.Db, s.Time);
             return s;
         }
 
         public void InitializeDatabase()
         {
             DbInit = Schema.Initialize(Db, Paths.BackupsDir, Time.Clock, null);
+            try
+            {
+                ReportRecovery = Reports.RecoverPending();
+            }
+            catch (Exception ex)
+            {
+                ReportRecovery = new ReportService.ReportRecoveryResult();
+                ReportRecovery.Messages.Add("PDF 导出恢复检查失败：" + ex.Message);
+            }
             StartupCheck = Time.CheckAtStartup();
         }
     }

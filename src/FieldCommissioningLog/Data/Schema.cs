@@ -24,7 +24,7 @@ namespace FieldCommissioningLog.Data
     /// </summary>
     public static class Schema
     {
-        public const int CurrentVersion = 1;
+        public const int CurrentVersion = 3;
         public const string AppVersion = "1.0.0";
 
         public static DatabaseInitResult Initialize(Db db, string backupsDir, IClock clock, Action<string> log = null)
@@ -53,6 +53,8 @@ namespace FieldCommissioningLog.Data
                     using (var tx = conn.BeginTransaction())
                     {
                         if (previous < 1) ApplyVersion1(conn, tx, clock);
+                        if (previous < 2) ApplyVersion2(conn, tx, clock);
+                        if (previous < 3) ApplyVersion3(conn, tx, clock);
                         Sql.Exec(conn, tx, "PRAGMA user_version = " + CurrentVersion + ";");
                         tx.Commit();
                     }
@@ -417,5 +419,190 @@ CREATE INDEX IF NOT EXISTS ix_report_exports_task ON report_exports(task_id);
             MetaStore.Set(conn, tx, "created_at_utc", TimeText.ToUtcText(now));
             MetaStore.Set(conn, tx, "last_event_utc", TimeText.ToUtcText(now));
         }
+
+        /// <summary>V2：认证失败节流表、导入原始快照列、报告发布状态列、手写签名表、归档导出登记表。</summary>
+        private static void ApplyVersion2(System.Data.SQLite.SQLiteConnection conn, System.Data.SQLite.SQLiteTransaction tx, IClock clock)
+        {
+            const string ddl = @"
+CREATE TABLE IF NOT EXISTS auth_throttle (
+  scope TEXT PRIMARY KEY,
+  fail_count INTEGER NOT NULL DEFAULT 0,
+  locked_until_utc TEXT,
+  updated_at_utc TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS report_signatures (
+  signature_id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(task_id),
+  report_export_id TEXT,
+  user_id TEXT NOT NULL REFERENCES users(user_id),
+  signer_name TEXT NOT NULL,
+  signer_employee_no TEXT NOT NULL,
+  snapshot_sha256 TEXT NOT NULL,
+  signed_at_utc TEXT NOT NULL,
+  signed_at_offset_min INTEGER NOT NULL,
+  report_version INTEGER NOT NULL DEFAULT 1,
+  png BLOB,
+  note TEXT NOT NULL DEFAULT '',
+  is_time_anomaly INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_report_signatures_task ON report_signatures(task_id, signed_at_utc);
+
+CREATE TABLE IF NOT EXISTS archive_exports (
+  archive_id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(task_id),
+  file_name TEXT NOT NULL,
+  relative_path TEXT NOT NULL,
+  file_size INTEGER NOT NULL,
+  archive_sha256 TEXT NOT NULL,
+  format_version TEXT NOT NULL,
+  manifest_sha256 TEXT NOT NULL,
+  report_file_name TEXT NOT NULL DEFAULT '',
+  integrity_ok INTEGER NOT NULL DEFAULT 1,
+  signature_status TEXT NOT NULL DEFAULT 'NotProvided',
+  exported_by TEXT NOT NULL REFERENCES users(user_id),
+  exported_at_utc TEXT NOT NULL,
+  exported_at_offset_min INTEGER NOT NULL,
+  is_time_anomaly INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_archive_exports_task ON archive_exports(task_id, exported_at_utc);
+";
+            Sql.Exec(conn, tx, ddl);
+            Sql.Exec(conn, tx, "ALTER TABLE task_items ADD COLUMN origin_json TEXT NOT NULL DEFAULT '';");
+            Sql.Exec(conn, tx, "ALTER TABLE report_exports ADD COLUMN status TEXT NOT NULL DEFAULT 'done';");
+            Sql.Exec(conn, tx, "ALTER TABLE report_exports ADD COLUMN error_text TEXT NOT NULL DEFAULT '';");
+            Sql.Exec(conn, tx, "ALTER TABLE report_exports ADD COLUMN signature_id TEXT;");
+            Sql.Exec(conn, tx, "ALTER TABLE report_exports ADD COLUMN report_version INTEGER NOT NULL DEFAULT 0;");
+            var now = clock.UtcNow;
+            MetaStore.Set(conn, tx, "schema_version", CurrentVersion.ToString(CultureInfo.InvariantCulture));
+            MetaStore.Set(conn, tx, "migrated_v2_at_utc", TimeText.ToUtcText(now));
+        }
+
+        /// <summary>
+        /// v3：§7.5 个人变更/补充记录表 item_changes；并为已有 task_items 回填来源基线 origin_json
+        /// （以升级时的当前字段值作为历史行的基线，此后编辑不再改写它）。
+        /// </summary>
+        private static void ApplyVersion3(System.Data.SQLite.SQLiteConnection conn, System.Data.SQLite.SQLiteTransaction tx, IClock clock)
+        {
+            const string ddl = @"
+CREATE TABLE IF NOT EXISTS item_changes (
+  change_id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(task_id),
+  task_item_id TEXT NOT NULL REFERENCES task_items(task_item_id),
+  change_type TEXT NOT NULL,
+  before_json TEXT NOT NULL DEFAULT '{}',
+  after_json TEXT NOT NULL DEFAULT '{}',
+  changed_fields TEXT NOT NULL DEFAULT '',
+  supplement TEXT NOT NULL DEFAULT '',
+  reason TEXT NOT NULL DEFAULT '',
+  operator_user_id TEXT NOT NULL REFERENCES users(user_id),
+  session_id TEXT,
+  changed_at_utc TEXT NOT NULL,
+  changed_offset_min INTEGER NOT NULL,
+  version_after INTEGER NOT NULL DEFAULT 0,
+  is_time_anomaly INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_item_changes_task ON item_changes(task_id, changed_at_utc);
+CREATE INDEX IF NOT EXISTS ix_item_changes_item ON item_changes(task_item_id, changed_at_utc);
+
+CREATE TABLE IF NOT EXISTS software_update_history (
+  history_id TEXT PRIMARY KEY,
+  update_id TEXT NOT NULL REFERENCES software_updates(update_id),
+  task_id TEXT NOT NULL REFERENCES tasks(task_id),
+  change_type TEXT NOT NULL,
+  before_json TEXT NOT NULL DEFAULT '{}',
+  after_json TEXT NOT NULL DEFAULT '{}',
+  changed_fields TEXT NOT NULL DEFAULT '',
+  supplement TEXT NOT NULL DEFAULT '',
+  reason TEXT NOT NULL DEFAULT '',
+  operator_user_id TEXT NOT NULL REFERENCES users(user_id),
+  session_id TEXT,
+  changed_at_utc TEXT NOT NULL,
+  changed_offset_min INTEGER NOT NULL,
+  version_after INTEGER NOT NULL DEFAULT 1,
+  is_time_anomaly INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_sw_update_history_task ON software_update_history(task_id, changed_at_utc);
+CREATE INDEX IF NOT EXISTS ix_sw_update_history_update ON software_update_history(update_id, changed_at_utc);
+";
+            Sql.Exec(conn, tx, ddl);
+            Sql.Exec(conn, tx, "ALTER TABLE software_updates ADD COLUMN version INTEGER NOT NULL DEFAULT 1;");
+            Sql.Exec(conn, tx, "ALTER TABLE software_updates ADD COLUMN updated_by TEXT;");
+            Sql.Exec(conn, tx, "ALTER TABLE software_updates ADD COLUMN updated_at_utc TEXT;");
+            Sql.Exec(conn, tx, "ALTER TABLE software_updates ADD COLUMN updated_offset_min INTEGER;");
+
+            var batchSeq = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var batchInfo = new Dictionary<string, ImportBatch>(StringComparer.OrdinalIgnoreCase);
+            var batches = Sql.Query(conn, tx,
+                "SELECT * FROM import_batches ORDER BY task_id ASC, rowid ASC;",
+                r => new ImportBatch
+                {
+                    BatchId = r.S("batch_id"),
+                    TaskId = r.S("task_id"),
+                    Mode = r.S("mode"),
+                    SourceFileName = r.S("source_file_name"),
+                    SourceFileSha256 = r.S("source_file_sha256"),
+                    OperatorUserId = r.S("operator_user_id")
+                });
+            var perTask = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var b in batches)
+            {
+                int n;
+                perTask.TryGetValue(b.TaskId, out n);
+                n++;
+                perTask[b.TaskId] = n;
+                batchSeq[b.BatchId] = n;
+                batchInfo[b.BatchId] = b;
+            }
+
+            var rows = Sql.Query(conn, tx,
+                "SELECT task_item_id, task_id, check_code, post, category, item_name, check_standard, is_required, sort_order, default_remark, source, created_by, created_at_utc, import_batch_id FROM task_items WHERE origin_json IS NULL OR origin_json = '';",
+                r => new
+                {
+                    Id = r.S("task_item_id"),
+                    TaskId = r.S("task_id"),
+                    CheckCode = r.S("check_code"),
+                    Post = r.S("post"),
+                    Category = r.S("category"),
+                    ItemName = r.S("item_name"),
+                    CheckStandard = r.S("check_standard"),
+                    IsRequired = r.B("is_required"),
+                    SortOrder = r.I("sort_order"),
+                    DefaultRemark = r.S("default_remark"),
+                    Source = r.S("source"),
+                    CreatedBy = r.S("created_by"),
+                    CreatedAtUtc = r.S("created_at_utc"),
+                    ImportBatchId = r["import_batch_id"] == DBNull.Value ? string.Empty : r.S("import_batch_id")
+                });
+            foreach (var row in rows)
+            {
+                var origin = new ItemOrigin
+                {
+                    OriginType = row.Source == ItemSources.Manual ? ItemOrigin.TypeManual : ItemOrigin.TypeImport,
+                    Source = row.Source,
+                    BatchId = row.ImportBatchId,
+                    ImportTimeUtc = row.CreatedAtUtc,
+                    ImportedBy = row.CreatedBy,
+                    Values = ItemOrigin.Snapshot(row.CheckCode, row.ItemName, row.Category, row.Post, row.CheckStandard,
+                        row.IsRequired, row.SortOrder, row.DefaultRemark)
+                };
+                ImportBatch batch;
+                if (row.Source != ItemSources.Manual && !string.IsNullOrEmpty(row.ImportBatchId) && batchInfo.TryGetValue(row.ImportBatchId, out batch))
+                {
+                    int seq;
+                    batchSeq.TryGetValue(row.ImportBatchId, out seq);
+                    origin.BatchSeq = seq;
+                    origin.BatchMode = batch.Mode;
+                    origin.SourceFileName = batch.SourceFileName;
+                    origin.SourceFileSha256 = batch.SourceFileSha256;
+                }
+                Sql.Exec(conn, tx, "UPDATE task_items SET origin_json = @o WHERE task_item_id = @id;",
+                    ("@o", origin.ToJson()), ("@id", row.Id));
+            }
+            var now = clock.UtcNow;
+            MetaStore.Set(conn, tx, "schema_version", CurrentVersion.ToString(CultureInfo.InvariantCulture));
+            MetaStore.Set(conn, tx, "migrated_v3_at_utc", TimeText.ToUtcText(now));
+        }
+
     }
 }

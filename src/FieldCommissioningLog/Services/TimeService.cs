@@ -70,6 +70,16 @@ namespace FieldCommissioningLog.Services
             return new TimeCredit { UtcNow = now, OffsetMinutes = GetLocalOffsetMinutes(now), IsAnomaly = anomaly };
         }
 
+        /// <summary>只读预览用：按库内高水位判定是否“时间异常”，但不推进高水位、不写任何记录。</summary>
+        public TimeCredit CapturePreview()
+        {
+            var now = _clock.UtcNow;
+            string lastText = _db.Read(conn => Data.MetaStore.Get(conn, null, "last_event_utc"));
+            DateTime last = TimeText.ParseUtc(lastText);
+            bool anomaly = last != DateTime.MinValue && now < last;
+            return new TimeCredit { UtcNow = now, OffsetMinutes = GetLocalOffsetMinutes(now), IsAnomaly = anomaly };
+        }
+
         /// <summary>
         /// 启动时检查：当前 UTC 是否早于库内最近事件 UTC。若异常，写入一条带标记的审计事件（不推进高水位、不阻断）。
         /// </summary>

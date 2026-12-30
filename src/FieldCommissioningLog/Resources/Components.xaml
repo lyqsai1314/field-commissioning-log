@@ -168,6 +168,13 @@
         <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
     </Style>
 
+    <!-- 大尺寸工具窗口（导入预览/报告预览/归档查看）：与对话框同一模板，可缩放 -->
+    <Style x:Key="ToolWindow" TargetType="Window" BasedOn="{StaticResource DialogWindow}">
+        <Setter Property="ResizeMode" Value="CanResize" />
+        <Setter Property="SizeToContent" Value="Manual" />
+        <Setter Property="Background" Value="{StaticResource BrushBg}" />
+    </Style>
+
     <!-- 弹出卡片（用户菜单 / 导入菜单） -->
     <Style x:Key="PopupCard" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource BrushSurface}" />
@@ -182,6 +189,54 @@
                 <DropShadowEffect BlurRadius="20" ShadowDepth="5" Direction="270" Opacity="0.16" Color="#172B4D" />
             </Setter.Value>
         </Setter>
+    </Style>
+    <!-- ===================== 居中详情弹框 =====================
+         取代原先贴右侧的抽屉：遮罩层铺满内容区，卡片在视觉中心；
+         点击遮罩（卡片以外区域）或按 Esc 关闭，卡片内部点击不关闭。 -->
+    <Style x:Key="DetailOverlay" TargetType="Grid">
+        <Setter Property="Background" Value="#33172B4D" />
+        <Setter Property="Visibility" Value="Collapsed" />
+    </Style>
+
+    <Style x:Key="DetailCard" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource BrushSurface}" />
+        <Setter Property="BorderBrush" Value="{StaticResource BrushBorder}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Effect">
+            <Setter.Value>
+                <DropShadowEffect BlurRadius="32" ShadowDepth="8" Direction="270" Opacity="0.18" Color="#172B4D" />
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- 弹框内部滚动区：滚动条贴住卡片内边缘（右侧只留 2px），
+         文字与滚动条之间留出 14px 呼吸距离，不再紧贴内容 -->
+    <Style x:Key="DetailScroll" TargetType="ScrollViewer">
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="Padding" Value="0,0,14,8" />
+        <Setter Property="Margin" Value="0,0,2,0" />
+        <Setter Property="Focusable" Value="False" />
+    </Style>
+
+    <!-- 详情内的分组标题：与上文拉开、与下文贴近 -->
+    <Style x:Key="DetailGroupTitle" TargetType="TextBlock" BasedOn="{StaticResource TextCardTitle}">
+        <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+
+    <!-- 详情内的键值行：行距放宽，避免堆叠过密 -->
+    <Style x:Key="DetailKey" TargetType="TextBlock" BasedOn="{StaticResource TextSecondary}">
+        <Setter Property="Margin" Value="0,0,16,0" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+    </Style>
+    <Style x:Key="DetailVal" TargetType="TextBlock" BasedOn="{StaticResource TextBase}">
+        <Setter Property="Margin" Value="0,0,0,10" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="LineHeight" Value="20" />
     </Style>
 
 </ResourceDictionary>

@@ -92,6 +92,7 @@ namespace FieldCommissioningLog.Services
                 };
                 ImportBatchRepository.Insert(conn, tx, batch);
                 string shortBatch = batch.BatchId.Substring(0, 8);
+                int batchSeq = Sql.Int(conn, tx, "SELECT COUNT(*) FROM import_batches WHERE task_id = @tid;", ("@tid", task.TaskId));
 
                 int added = 0;
                 int voided = 0;
@@ -101,7 +102,7 @@ namespace FieldCommissioningLog.Services
                 {
                     foreach (var row in preview.Rows)
                     {
-                        InsertImportedItem(conn, tx, task.TaskId, row, batch.BatchId, user, sessionId, credit,
+                        InsertImportedItem(conn, tx, task.TaskId, row, batch, batchSeq, user, sessionId, credit,
                             "新建任务导入（批次 " + shortBatch + "）");
                         added++;
                     }
@@ -117,7 +118,7 @@ namespace FieldCommissioningLog.Services
                             skipped++;
                             continue;
                         }
-                        InsertImportedItem(conn, tx, task.TaskId, row, batch.BatchId, user, sessionId, credit,
+                        InsertImportedItem(conn, tx, task.TaskId, row, batch, batchSeq, user, sessionId, credit,
                             "新增导入（批次 " + shortBatch + "）" + (row.Classification == "Changed" ? "，冲突行按新条目追加" : ""));
                         added++;
                     }
@@ -149,7 +150,7 @@ namespace FieldCommissioningLog.Services
 
                     foreach (var row in preview.Rows)
                     {
-                        InsertImportedItem(conn, tx, task.TaskId, row, batch.BatchId, user, sessionId, credit,
+                        InsertImportedItem(conn, tx, task.TaskId, row, batch, batchSeq, user, sessionId, credit,
                             "替换清单（批次 " + shortBatch + "）");
                         added++;
                     }
@@ -181,7 +182,7 @@ namespace FieldCommissioningLog.Services
         }
 
         private static void InsertImportedItem(SQLiteConnection conn, SQLiteTransaction tx, string taskId, ImportPreviewRow row,
-            string batchId, User user, string sessionId, TimeCredit credit, string remark)
+            ImportBatch batch, int batchSeq, User user, string sessionId, TimeCredit credit, string remark)
         {
             var item = new TaskItem
             {
@@ -201,8 +202,10 @@ namespace FieldCommissioningLog.Services
                 CreatedBy = user.UserId,
                 CreatedAtUtc = credit.UtcText,
                 CreatedAtOffsetMin = credit.OffsetMinutes,
-                ImportBatchId = batchId
+                ImportBatchId = batch.BatchId
             };
+            // §7.5 来源基线：原始值 + 来源文件/批次/导入时间；写入后普通编辑不得改写
+            item.OriginJson = ItemOrigin.FromImport(batch, batchSeq, user, credit, item, null).ToJson();
             ItemRepository.Insert(conn, tx, item);
             EventRepository.Insert(conn, tx, new ItemEvent
             {

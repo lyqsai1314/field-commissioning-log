@@ -142,20 +142,22 @@ namespace FieldCommissioningLog.Data
                 VoidedAtUtc = r["voided_at_utc"] == DBNull.Value ? null : r.S("voided_at_utc"),
                 VoidedOffsetMin = r.NI("voided_offset_min"),
                 VoidedBy = r["voided_by"] == DBNull.Value ? null : r.S("voided_by"),
-                VoidReason = r.S("void_reason")
+                VoidReason = r.S("void_reason"),
+                OriginJson = r.S("origin_json")
             };
         }
 
         public static void Insert(SQLiteConnection c, SQLiteTransaction t, TaskItem item)
         {
             Sql.Exec(c, t,
-                "INSERT INTO task_items(task_item_id, task_id, check_code, post, category, item_name, check_standard, is_required, sort_order, default_remark, source, is_active, version, current_status, last_remark, created_by, created_at_utc, created_at_offset_min, import_batch_id) " +
-                "VALUES(@id, @tid, @code, @post, @cat, @name, @std, @req, @sort, @dremark, @src, @active, 1, NULL, '', @cby, @at, @off, @batch);",
+                "INSERT INTO task_items(task_item_id, task_id, check_code, post, category, item_name, check_standard, is_required, sort_order, default_remark, source, is_active, version, current_status, last_remark, created_by, created_at_utc, created_at_offset_min, import_batch_id, origin_json) " +
+                "VALUES(@id, @tid, @code, @post, @cat, @name, @std, @req, @sort, @dremark, @src, @active, 1, NULL, '', @cby, @at, @off, @batch, @origin);",
                 ("@id", item.TaskItemId), ("@tid", item.TaskId), ("@code", item.CheckCode), ("@post", item.Post ?? string.Empty),
                 ("@cat", item.Category ?? string.Empty), ("@name", item.ItemName), ("@std", item.CheckStandard ?? string.Empty),
                 ("@req", item.IsRequired ? 1 : 0), ("@sort", item.SortOrder), ("@dremark", item.DefaultRemark ?? string.Empty),
                 ("@src", item.Source), ("@active", item.IsActive ? 1 : 0), ("@cby", item.CreatedBy),
-                ("@at", item.CreatedAtUtc), ("@off", item.CreatedAtOffsetMin), ("@batch", item.ImportBatchId));
+                ("@at", item.CreatedAtUtc), ("@off", item.CreatedAtOffsetMin), ("@batch", item.ImportBatchId),
+                ("@origin", item.OriginJson ?? string.Empty));
         }
 
         public static TaskItem GetById(SQLiteConnection c, SQLiteTransaction t, string itemId)

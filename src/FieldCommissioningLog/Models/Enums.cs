@@ -86,6 +86,23 @@ namespace FieldCommissioningLog.Models
         }
     }
 
+    /// <summary>§7.5 个人变更/补充记录类型。</summary>
+    public static class ItemChangeTypes
+    {
+        public const string Revision = "Revision";
+        public const string Supplement = "Supplement";
+
+        public static string Display(string type)
+        {
+            switch (type)
+            {
+                case Revision: return "个人修订";
+                case Supplement: return "个人补充";
+                default: return type ?? string.Empty;
+            }
+        }
+    }
+
     public static class ReviewResults
     {
         public const string Pass = "Pass";

@@ -64,7 +64,7 @@ namespace FieldCommissioningLog.Tests
             throw new Exception("无法创建测试临时目录", last);
         }
 
-        public (User user, string sessionId) NewUserAndLogin(string name, string no, string dept = "工程部", string pos = "调试工程师", string pwd = "pass1234")
+        public (User user, string sessionId) NewUserAndLogin(string name, string no, string dept = "工程部", string pos = "调试工程师", string pwd = "123456")
         {
             var reg = S.Auth.Register(name, no, dept, pos, pwd, pwd);
             AssertEx.True(reg.Success, "注册失败: " + reg.Error);
@@ -73,7 +73,7 @@ namespace FieldCommissioningLog.Tests
             return (login.User, login.SessionId);
         }
 
-        public User CreateUser(string name, string no, string pwd = "pass1234")
+        public User CreateUser(string name, string no, string pwd = "123456")
         {
             var reg = S.Auth.Register(name, no, "工程部", "调试工程师", pwd, pwd);
             AssertEx.True(reg.Success, "注册失败: " + reg.Error);

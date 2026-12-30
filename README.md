@@ -1,6 +1,6 @@
-# 现场调试履历助手
+# 现场调试台账
 
-**Field Commissioning Log** 是一个面向工业现场的轻量级 Windows 离线记录工具，用于调试、设备切换、产品换型、软件更新和问题整改过程留痕。
+**FieldLog（现场调试台账）** 是一个面向工业现场的轻量级 Windows 离线记录工具，用于调试、设备切换、产品换型、软件更新和问题整改过程留痕。
 
 项目目标是：**一个小工具、一个 EXE、一个本地数据目录；Excel 作为任务清单入口，Excel 可辅助统计复用，PDF 作为正式归档出口。**
 
@@ -11,7 +11,7 @@ V1.0 已实现并可运行，仓库内包含：
 | 内容 | 位置 |
 |---|---|
 | WPF 主程序（C# / .NET Framework 4.8 / x64） | `src/FieldCommissioningLog/` |
-| 自动化测试（29 项，控制台程序） | `tests/FieldCommissioningLog.Tests/` |
+| 自动化测试（56 项，控制台程序） | `tests/FieldCommissioningLog.Tests/` |
 | 单 EXE 便携版（x64） | `publish/FieldCommissioningLog.exe` |
 | 依赖清单与许可证 | `docs/依赖清单与许可证.md` |
 | 构建、测试与发布说明 | `docs/构建与发布说明.md` |
@@ -19,7 +19,7 @@ V1.0 已实现并可运行，仓库内包含：
 已验证（开发机，命令行构建）：
 
 - Debug / Release x64 构建通过，0 警告 0 错误；
-- 自动化测试 Debug、Release 各跑一遍：**29 / 29 通过**（`TOTAL: PASS=29 FAIL=0`）；
+- 自动化测试 Debug、Release 各跑一遍：**56 / 56 通过**（`TOTAL: PASS=56 FAIL=0`）；
 - `publish/FieldCommissioningLog.exe` 单独放入空目录：`--self-test` 自检 PASS（SQLite 外键/WAL/事务/备份、ClosedXML 中文 XLSX、PDFsharp 中文/水印/页码/SHA-256）；首次启动自动创建 `FieldLog_Data/`（`fieldlog.db`、`Attachments/`、`Reports/`、`Backups/`、`Logs/`）；
 - 界面冒烟（开发机自动化操作 + 截图核对，100% 缩放）：登录页、任务工作台、7 个任务页签与详情抽屉、设置页、主要弹窗在 1440×900 与 1200×720 下无裁切、无重叠。
 
@@ -36,7 +36,7 @@ V1.0 已实现并可运行，仓库内包含：
 
 ## 已实现的功能
 
-- **账号与会话**：本地开放注册（姓名、工号、部门/岗位、密码；同机工号唯一），PBKDF2-HMAC-SHA256 密码哈希；空闲自动锁屏（默认 5 分钟，可设置 1–120）与最长会话（默认 60 分钟，可设置 5–720）；密码解锁、切换用户、退出登录。未提交的检查项草稿按 `user_id` 隔离。
+- **账号与会话**：本地开放注册（姓名、工号、部门/岗位、密码；同机工号唯一），密码统一为**恰好 6 位数字**，PBKDF2-HMAC-SHA256 + 独立随机盐 + 常量时间比较，不明文存储、不写日志；连续失败按真实状态节流，登录/解锁界面显示**实际剩余等待秒数倒计时**，重开窗口不能绕过；空闲自动锁屏（默认 5 分钟，可设置 1–120）与最长会话（默认 60 分钟，可设置 5–720），**最长会话用 Stopwatch 单调时钟**，系统时间前拨/回拨均不影响；休眠唤醒后重新评估空闲与最长会话。未提交的检查项草稿按 `user_id` 隔离。
 - **数据目录与 SQLite**：默认程序同级 `FieldLog_Data/`（`fieldlog.db`、`Attachments/`、`Reports/`、`Backups/`、`Logs/`）；目录不可写时引导选择并记住位置；EXE 升级不覆盖数据目录。每个连接执行 `PRAGMA foreign_keys = ON;`，全量参数化 SQL，启用 WAL；数据库版本由 `PRAGMA user_version` 管理迁移；业务表写入与 `audit_events` 在同一事务提交，失败完整回滚。
 - **任务与 Excel 导入**：`新建任务` / `新增导入` / `替换清单` 三种模式；导入前预览校验（字段错误、文件内重复、与现有清单的差异、移除项、自动生成的临时编号），确认后单事务提交并记录导入批次。替换清单时旧条目保留并标记失效，相同检查编号的新条目使用新的系统 UUID，历史互不串联。
 - **现场执行**：完成 / 未完成 / 异常 / 不适用四态记录与备注；补做/补录标记；手动新增检查项（自动编号 `MAN-xxx`）；编辑条目生成新版本与“条目修改”事件（保留旧值、新值、原因、操作人、时间）；撤销条目为逻辑撤销并保留历史；“执行完成”与“验收复核”（通过/不通过）分离记录；变更历史按时间倒序展示事件与复核记录，选中行可展开详情。
@@ -47,7 +47,12 @@ V1.0 已实现并可运行，仓库内包含：
 - **备份与恢复**：SQLite 一致性备份（不是直接复制活动数据库文件）；恢复前先对当前库做保护性备份并校验完整性，非法备份文件被拒绝且不影响当前数据。
 - **XLSX 导出**：`导出当前清单 / 模板`（导出当前有效清单，可再次导入复用）与 `导出执行明细`（任务信息、当前状态、备注、复核、版本、状态变更历史、复核记录、导入批次）。
 - **时间回拨检测**：启动时与写入关键事件前比对最近事件 UTC；检测到时间倒退时标记“时间异常”，不阻断现场操作，并在界面提示条、列表标记与 PDF 中体现。
-- **界面**：按 `docs/UI设计规范.md` 统一重设计——顶部应用栏 + 左侧 232 px 导航/任务区 + 右侧工作区；任务内二级页签为 检查清单 / 变更历史 / 软件更新 / 问题整改 / 附件 / 报告 / 导出；数据目录、备份恢复、会话策略收拢在“设置”页。设计 Token 与控件样式见 `Resources/Tokens.xaml`、`Resources/Controls.xaml`、`Resources/Components.xaml`。
+- **专用归档 `.fclogx`**：ZIP 容器 + 格式版本，内含 `manifest.json` / `task.json` / `checklist.json` / `history.json` / `members.json` / `updates.json` / `issues.json` / `attachments/` / `report.pdf` / `signature/` / `integrity.json`。导出时生成确定性排序的文件清单与 SHA-256，打开时逐项校验缺失、额外、重复、路径穿越、大小与哈希。**双层能力**：基础哈希完整性始终可用；配置公司证书时另行验证可信数字签名（受信任/不受信任/过期/签名篡改/清单摘要不一致分别提示，离线状态标注“吊销状态未在线检查”）。私钥不进入 EXE、源码或归档包。提供只读归档查看器；需要继续执行时导入为**新任务副本**，不改变原件。
+- **报告预览与手写签名**：选择导出 → 基于真实数据生成预览 → 分页浏览 → 末页手写签名 → 确认生成最终 PDF 与 `.fclogx`。预览绑定数据快照，数据变更后提示刷新，避免签署与导出内容不一致的版本；签名支持鼠标/触摸/手写笔、清除与重签，关联登录用户、任务、数据摘要、签署时间与报告版本，每次重新生成形成新版本记录，不覆盖旧记录。
+- **公司加密 Excel 导入**：普通 XLSX 由 ClosedXML 读取；公司加密 Excel 走当前用户已授权的 Excel COM 只读通道（不绕过 DRM/权限、不执行宏、不刷新外部链接、不改原文件，COM 实例生命周期受控并区分未安装/启动失败/无解密权限），两条通道进入同一套字段与差异校验，复用三种导入模式。
+- **导入原始内容保护**：导入形成的初始内容为来源基线，保留原始值、来源文件/批次与导入时间；后续补充以**新增个人变更记录**表达，不覆盖来源快照。个人新增条目记录创建者，仅本人可修改/撤销，他人越权被拒绝；替换清单时旧批次与原始快照一并保留。
+- **统一弹窗体系**：所有提示、确认、错误、成功反馈统一经 `DialogService` + `MessageDialog`，不再直接调用原始 `MessageBox`；仅系统文件打开/保存选择器保留 Windows 原生样式。
+- **界面**：按 `docs/UI设计规范.md` 统一重设计——顶部应用栏 + 左侧 232 px 导航/任务区 + 右侧工作区；任务内二级页签为 检查清单 / 变更历史 / 软件更新 / 问题整改 / 附件 / 报告 / 导出；数据目录、备份恢复、会话策略收拢在“设置”页。全应用滚动条为极细样式，鼠标离开后恢复高透明度但保留可拖动命中区域。设计 Token 与控件样式见 `Resources/Tokens.xaml`、`Resources/Controls.xaml`、`Resources/Components.xaml`；应用图标为 `assets/FieldCommissioningLog.ico`（16/20/24/32/40/48/64/128/256 九档，小尺寸自动简化）。
 
 ### 明确不做
 
@@ -106,7 +111,7 @@ dotnet build FieldCommissioningLog.sln -c Release -p:Platform=x64
 
 # 运行自动化测试（每个用例独立子进程隔离）
 tests\FieldCommissioningLog.Tests\bin\x64\Release\net48\FieldCommissioningLog.Tests.exe
-# 期望输出：TOTAL: PASS=29 FAIL=0
+# 期望输出：TOTAL: PASS=56 FAIL=0
 
 # 发布：把 Release 输出中的单个 EXE 复制到 publish/
 copy src\FieldCommissioningLog\bin\x64\Release\net48\FieldCommissioningLog.exe publish\FieldCommissioningLog.exe
@@ -122,9 +127,9 @@ publish\FieldCommissioningLog.exe --self-test %TEMP%\stage0.txt
 
 | 项 | 结果 |
 |---|---|
-| Debug x64 构建 + 测试 | 0 错误，29 / 29 通过 |
-| Release x64 构建 + 测试 | 0 警告 0 错误，29 / 29 通过 |
-| 发布包单 EXE（publish/FieldCommissioningLog.exe，6,104,064 字节） | 空目录 `--self-test` PASS；首次启动自动创建 `FieldLog_Data/` 五项内容 |
+| Debug x64 构建 + 测试 | 0 错误，56 / 56 通过 |
+| Release x64 构建 + 测试 | 0 警告 0 错误，56 / 56 通过 |
+| 发布包单 EXE（publish/FieldCommissioningLog.exe，6,388,736 字节） | 空目录 `--self-test` PASS；首次启动自动创建 `FieldLog_Data/` 五项内容 |
 | 界面冒烟（开发机，100% 缩放） | 1440×900 与 1200×720：登录、任务工作台、7 个页签及详情抽屉、设置页、手动新增/新增软件更新/登记问题弹窗，无裁切/重叠 |
 | **待目标 Win10 离线机人工验证** | 见 `docs/验收清单.md`：重点为缺 .NET 4.8 提示、125%/150% DPI、目标机字体与 PDF 输出、断网启动、长时间运行与异常断电恢复、U 盘拷出 PDF 等 |
 

@@ -35,6 +35,11 @@ namespace FieldCommissioningLog.ViewModels
         public string ReviewText { get; set; }
         public Brush ReviewFg { get; set; }
         public string SourceText { get; set; }
+        public string OriginBadgeText { get; set; }
+        public string OriginText { get; set; }
+        public string ChangesText { get; set; }
+        public int ChangeCount { get; set; }
+        public bool CanModify { get; set; }
         public string ActiveText { get; set; }
         public Brush ActiveFg { get; set; }
         public Brush ActiveBg { get; set; }
@@ -95,6 +100,8 @@ namespace FieldCommissioningLog.ViewModels
         public string SourceFilePath { get; set; }
         public string Content { get; set; }
         public string Remark { get; set; }
+        public int ChangeCount { get; set; }
+        public string HistoryText { get; set; }
         public string FlagsText { get; set; }
         public Brush FlagsFg { get; set; }
     }
@@ -172,5 +179,8 @@ namespace FieldCommissioningLog.ViewModels
         public string VerifyText { get; set; }
         public Brush VerifyFg { get; set; }
         public string FlagsText { get; set; }
+        public string VersionText { get; set; }
+        public string SignatureText { get; set; }
+        public string SignerText { get; set; }
     }
 }

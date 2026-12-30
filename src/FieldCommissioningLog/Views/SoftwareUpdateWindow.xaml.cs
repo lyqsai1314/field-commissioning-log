@@ -14,15 +14,40 @@ namespace FieldCommissioningLog.Views
     public partial class SoftwareUpdateWindow : Window
     {
         private string _filePath = string.Empty;
+        private readonly SoftwareUpdate _existing;
 
         public SoftwareUpdate Input { get; private set; }
         public string SourceFilePath { get { return _filePath; } }
+        public string Reason { get; private set; }
+        public string Supplement { get; private set; }
 
         public SoftwareUpdateWindow()
         {
             InitializeComponent();
             ResultBox.Text = "成功";
             Loaded += delegate { NameBox.Focus(); };
+        }
+
+        /// <summary>§7.6 更正 / 补充已有软件更新记录（原文件/SHA-256 与原始操作人、时间保持不变）。</summary>
+        public SoftwareUpdateWindow(SoftwareUpdate existing) : this()
+        {
+            if (existing == null) return;
+            _existing = existing;
+            Title = "更正 / 补充软件更新记录";
+            NameBox.Text = existing.SoftwareName ?? string.Empty;
+            ResultBox.Text = existing.Result ?? string.Empty;
+            OldVerBox.Text = existing.OldVersion ?? string.Empty;
+            NewVerBox.Text = existing.NewVersion ?? string.Empty;
+            OldModelBox.Text = existing.OldProductModel ?? string.Empty;
+            NewModelBox.Text = existing.NewProductModel ?? string.Empty;
+            InstallPathBox.Text = existing.InstallPath ?? string.Empty;
+            BackupPathBox.Text = existing.BackupPath ?? string.Empty;
+            ContentBox.Text = existing.UpdateContent ?? string.Empty;
+            RemarkBox.Text = existing.Remark ?? string.Empty;
+            DropZone.Visibility = Visibility.Collapsed;
+            EditExtraPanel.Visibility = Visibility.Visible;
+            SaveButton.Content = "保存修改 / 补充";
+            Loaded += delegate { NameBox.Focus(); NameBox.SelectAll(); };
         }
 
         private void PickFile_Click(object sender, RoutedEventArgs e)
@@ -127,6 +152,27 @@ namespace FieldCommissioningLog.Views
                 return;
             }
             string result = Clean(ResultBox.Text);
+            string sup = Clean(SupplementBox.Text);
+            string rs = Clean(ReasonBox.Text);
+            if (_existing != null)
+            {
+                bool same = name == (_existing.SoftwareName ?? string.Empty).Trim()
+                    && Clean(OldVerBox.Text) == (_existing.OldVersion ?? string.Empty).Trim()
+                    && Clean(NewVerBox.Text) == (_existing.NewVersion ?? string.Empty).Trim()
+                    && Clean(OldModelBox.Text) == (_existing.OldProductModel ?? string.Empty).Trim()
+                    && Clean(NewModelBox.Text) == (_existing.NewProductModel ?? string.Empty).Trim()
+                    && Clean(InstallPathBox.Text) == (_existing.InstallPath ?? string.Empty).Trim()
+                    && Clean(BackupPathBox.Text) == (_existing.BackupPath ?? string.Empty).Trim()
+                    && Clean(ContentBox.Text) == (_existing.UpdateContent ?? string.Empty).Trim()
+                    && Clean(RemarkBox.Text) == (_existing.Remark ?? string.Empty).Trim()
+                    && (result.Length == 0 ? "成功" : result) == (_existing.Result ?? string.Empty).Trim();
+                if (same && sup.Length == 0)
+                {
+                    Msg.Text = "未修改任何字段，请填写补充说明后再保存。";
+                    SupplementBox.Focus();
+                    return;
+                }
+            }
             Input = new SoftwareUpdate
             {
                 SoftwareName = name,
@@ -141,6 +187,8 @@ namespace FieldCommissioningLog.Views
                 Remark = Clean(RemarkBox.Text),
                 SourceFilePath = _filePath
             };
+            Reason = rs;
+            Supplement = sup;
             DialogResult = true;
         }
 

@@ -17,6 +17,8 @@ namespace FieldCommissioningLog.Services
         public bool IsRequired { get; set; }
         public int SortOrder { get; set; }
         public string DefaultRemark { get; set; }
+        /// <summary>§7.5 个人补充说明（可单独提交，不修改原字段）。</summary>
+        public string Supplement { get; set; }
     }
 
     /// <summary>
@@ -112,6 +114,7 @@ namespace FieldCommissioningLog.Services
                     CreatedAtUtc = credit.UtcText,
                     CreatedAtOffsetMin = credit.OffsetMinutes
                 };
+                item.OriginJson = ItemOrigin.FromManual(user, credit, item).ToJson();
                 ItemRepository.Insert(conn, tx, item);
                 EventRepository.Insert(conn, tx, new ItemEvent
                 {
@@ -140,6 +143,7 @@ namespace FieldCommissioningLog.Services
             if (fields == null) throw new ArgumentNullException(nameof(fields));
             string newName = (fields.ItemName ?? string.Empty).Trim();
             string newCode = (fields.CheckCode ?? string.Empty).Trim();
+            string supplement = (fields.Supplement ?? string.Empty).Trim();
             if (newName.Length == 0) throw new ArgumentException("检查项目名称不能为空。");
             if (newCode.Length == 0) throw new ArgumentException("检查编号不能为空。");
 
@@ -147,6 +151,8 @@ namespace FieldCommissioningLog.Services
             {
                 var item = ItemRepository.GetById(conn, tx, taskItemId);
                 if (item == null) throw new InvalidOperationException("检查条目不存在。");
+                if (!item.IsActive) throw new InvalidOperationException("该条目已撤销，不能修改。");
+                EnsureCanModifyPersonalItem(item, user);
 
                 var oldMap = new Dictionary<string, string>
                 {
@@ -182,9 +188,12 @@ namespace FieldCommissioningLog.Services
                         newChanged[k] = newMap[k];
                     }
                 }
-                if (changed.Count == 0) return false;
+                if (changed.Count == 0 && supplement.Length == 0) return false;
 
                 var credit = _time.CaptureForWrite(conn, tx);
+                string changeType = changed.Count > 0 ? ItemChangeTypes.Revision : ItemChangeTypes.Supplement;
+                string beforeJson = JsonHelper.Serialize(oldMap);
+                string afterJson = JsonHelper.Serialize(newMap);
                 item.CheckCode = newCode;
                 item.ItemName = newName;
                 item.Category = newMap["分类"];
@@ -199,15 +208,36 @@ namespace FieldCommissioningLog.Services
                 item.UpdatedAtOffsetMin = credit.OffsetMinutes;
                 ItemRepository.UpdateFields(conn, tx, item);
 
+                // §7.5 个人变更/补充记录：完整前后快照 + 原因 + 当前账号 + 时间；origin_json 与旧批次保持不变
+                ItemChangeRepository.Insert(conn, tx, new ItemChangeRecord
+                {
+                    ChangeId = Guid.NewGuid().ToString("D"),
+                    TaskId = item.TaskId,
+                    TaskItemId = taskItemId,
+                    ChangeType = changeType,
+                    BeforeJson = beforeJson,
+                    AfterJson = afterJson,
+                    ChangedFields = string.Join("、", changed.Keys),
+                    Supplement = supplement,
+                    Reason = reason ?? string.Empty,
+                    OperatorUserId = user.UserId,
+                    SessionId = sessionId,
+                    ChangedAtUtc = credit.UtcText,
+                    ChangedOffsetMin = credit.OffsetMinutes,
+                    VersionAfter = item.Version,
+                    IsTimeAnomaly = credit.IsAnomaly
+                });
+
+                string eventRemark = ComposeRemark(reason, supplement);
                 EventRepository.Insert(conn, tx, new ItemEvent
                 {
                     EventId = Guid.NewGuid().ToString("D"),
                     TaskId = item.TaskId,
                     TaskItemId = taskItemId,
                     EventType = ItemEventTypes.Edit,
-                    OldValue = JsonHelper.Serialize(oldChanged),
-                    NewValue = JsonHelper.Serialize(newChanged),
-                    Remark = reason ?? string.Empty,
+                    OldValue = changed.Count > 0 ? JsonHelper.Serialize(oldChanged) : string.Empty,
+                    NewValue = changed.Count > 0 ? JsonHelper.Serialize(newChanged) : string.Empty,
+                    Remark = eventRemark,
                     OperatorUserId = user.UserId,
                     SessionId = sessionId,
                     EventAtUtc = credit.UtcText,
@@ -215,7 +245,10 @@ namespace FieldCommissioningLog.Services
                     IsTimeAnomaly = credit.IsAnomaly
                 });
                 AuditRepository.Add(conn, tx, user.UserId, sessionId, "ItemEdit", "task_item", taskItemId, item.TaskId,
-                    "修改条目 v" + item.Version + ": " + string.Join("、", changed.Keys), JsonHelper.Serialize(oldChanged), JsonHelper.Serialize(newChanged), reason, credit);
+                    (changeType == ItemChangeTypes.Supplement ? "个人补充条目 v" : "个人修订条目 v") + item.Version + ": "
+                    + (changed.Count > 0 ? string.Join("、", changed.Keys) : "补充说明") + "（来源基线保持不变）",
+                    changed.Count > 0 ? JsonHelper.Serialize(oldChanged) : null,
+                    changed.Count > 0 ? JsonHelper.Serialize(newChanged) : null, eventRemark, credit);
                 return true;
             });
         }
@@ -229,6 +262,7 @@ namespace FieldCommissioningLog.Services
                 var item = ItemRepository.GetById(conn, tx, taskItemId);
                 if (item == null) throw new InvalidOperationException("检查条目不存在。");
                 if (!item.IsActive) return false;
+                EnsureCanModifyPersonalItem(item, user);
                 var credit = _time.CaptureForWrite(conn, tx);
                 string rm = string.IsNullOrWhiteSpace(reason) ? "撤销条目" : reason.Trim();
                 ItemRepository.Void(conn, tx, taskItemId, user.UserId, rm, credit.UtcText, credit.OffsetMinutes);
@@ -246,9 +280,26 @@ namespace FieldCommissioningLog.Services
                     IsTimeAnomaly = credit.IsAnomaly
                 });
                 AuditRepository.Add(conn, tx, user.UserId, sessionId, "ItemVoid", "task_item", taskItemId, item.TaskId,
-                    "撤销条目: " + item.CheckCode + " " + item.ItemName, "1", "0", rm, credit);
+                    "逻辑撤销条目（原始内容与来源基线保留，不物理删除）: " + item.CheckCode + " " + item.ItemName, "1", "0", rm, credit);
                 return true;
             });
+        }
+
+        /// <summary>§7.5 个人新增条目仅创建者本人账号可修改/撤销；导入条目由任意登录账号以个人变更记录修订。</summary>
+        private static void EnsureCanModifyPersonalItem(TaskItem item, User user)
+        {
+            if (item.Source == ItemSources.Manual && !string.Equals(item.CreatedBy, user.UserId, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("该条目为他人个人新增内容，仅创建者本人账号可修改或撤销；当前操作已拒绝。");
+            }
+        }
+
+        private static string ComposeRemark(string reason, string supplement)
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(reason)) parts.Add(reason.Trim());
+            if (!string.IsNullOrWhiteSpace(supplement)) parts.Add("补充：" + supplement.Trim());
+            return string.Join("；", parts);
         }
 
         /// <summary>独立复核记录（执行完成与验收/复核分离，不设二次输密）。</summary>

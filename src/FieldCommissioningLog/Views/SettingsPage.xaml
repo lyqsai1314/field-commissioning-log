@@ -94,7 +94,7 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="版本" Style="{StaticResource TextSecondary}" Margin="0,0,20,6" />
-                        <TextBlock Grid.Row="0" Grid.Column="1" Text="现场调试履历助手 V1.0（Field Commissioning Log）· x64 便携版" Style="{StaticResource TextBase}" Margin="0,0,0,6" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="现场调试台账 V1.0（FieldLog）· x64 便携版" Style="{StaticResource TextBase}" Margin="0,0,0,6" />
                         <TextBlock Grid.Row="1" Grid.Column="0" Text="运行环境" Style="{StaticResource TextSecondary}" Margin="0,0,20,6" />
                         <TextBlock Grid.Row="1" Grid.Column="1" Text=".NET Framework 4.8 · WPF · 单机离线运行" Style="{StaticResource TextBase}" Margin="0,0,0,6" />
                         <TextBlock Grid.Row="2" Grid.Column="0" Text="配置文件" Style="{StaticResource TextSecondary}" Margin="0,0,20,0" />

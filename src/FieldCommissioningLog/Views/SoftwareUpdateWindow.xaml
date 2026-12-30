@@ -75,9 +75,17 @@
                 </StackPanel>
             </Border>
 
+            <StackPanel x:Name="EditExtraPanel" Visibility="Collapsed">
+                <TextBlock Text="修改 / 补充原因（建议填写）" Style="{StaticResource FieldLabel}" />
+                <TextBox x:Name="ReasonBox" Style="{StaticResource InputBase}" MaxLength="300" />
+                <TextBlock Text="个人补充说明（可选，可单独提交；不修改上方字段）" Style="{StaticResource FieldLabel}" />
+                <TextBox x:Name="SupplementBox" Style="{StaticResource InputArea}" Height="44" AcceptsReturn="True" TextWrapping="Wrap"
+                         VerticalContentAlignment="Top" MaxLength="500" VerticalScrollBarVisibility="Auto" />
+            </StackPanel>
+
             <TextBlock x:Name="Msg" Style="{StaticResource MsgText}" MinHeight="16" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">
-                <Button Content="保存更新记录" Style="{StaticResource BtnPrimary}" MinWidth="110" Click="Ok_Click" IsDefault="True" />
+                <Button x:Name="SaveButton" Content="保存更新记录" Style="{StaticResource BtnPrimary}" MinWidth="110" Click="Ok_Click" IsDefault="True" />
                 <Button Content="取消" Style="{StaticResource BtnBase}" Width="80" Margin="0" Click="Cancel_Click" IsCancel="True" />
             </StackPanel>
         </StackPanel>

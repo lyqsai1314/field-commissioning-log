@@ -32,7 +32,50 @@ namespace FieldCommissioningLog.Services
             _paths = paths;
         }
 
+        /// <summary>测试钩子：临时 PDF 渲染完成之后调用（可抛异常模拟渲染/中断失败）。</summary>
+        public Action<string> FaultAfterRender { get; set; }
+        /// <summary>测试钩子：待完成记录写入之前调用。</summary>
+        public Action<string> FaultBeforePendingInsert { get; set; }
+        /// <summary>测试钩子：正式文件移动完成之后、标记完成事务之前调用（可抛异常模拟提交失败或进程中断）。</summary>
+        public Action<string> FaultAfterMove { get; set; }
+
+        /// <summary>
+        /// 导出完整任务 PDF。采用可恢复状态机：
+        /// 临时 PDF → 数据库 pending 记录 → 原子移动到正式路径 → 同目录 .sha256 校验文件 → 数据库标记 done（同事务写归档编号与审计）。
+        /// 任一步失败会清理临时文件/待完成记录；无法清理时保留 pending 记录，由 <see cref="RecoverPending"/> 在启动时恢复或清理。
+        /// </summary>
         public ReportExport Export(string taskId, User exporter, string archiveNo, string sessionId, out string pdfFullPath)
+        {
+            ReportData data;
+            return ExportCore(taskId, exporter, archiveNo, sessionId, null, null, out pdfFullPath, out data);
+        }
+
+        /// <summary>同 <see cref="Export"/>，同时返回本次生成所使用的报告数据快照（供 .fclogx 归档复用同一快照）。</summary>
+        public ReportExport Export(string taskId, User exporter, string archiveNo, string sessionId, out string pdfFullPath, out ReportData reportData)
+        {
+            return ExportCore(taskId, exporter, archiveNo, sessionId, null, null, out pdfFullPath, out reportData);
+        }
+
+        /// <summary>
+        /// 带现场手写签名导出：签名必须绑定预览时的数据快照摘要；若预览后业务数据变化则拒绝导出（抛出 <see cref="PreviewChangedException"/>）。
+        /// 签署人与签署时间取自当前登录用户（exporter）与写入时钟；每次成功导出生成新的报告版本与签名记录，不覆盖旧记录。
+        /// </summary>
+        public ReportExport ExportSigned(string taskId, User exporter, string archiveNo, string sessionId, byte[] signaturePng, string previewSnapshotSha256, out string pdfFullPath)
+        {
+            ReportData data;
+            return ExportSigned(taskId, exporter, archiveNo, sessionId, signaturePng, previewSnapshotSha256, out pdfFullPath, out data);
+        }
+
+        public ReportExport ExportSigned(string taskId, User exporter, string archiveNo, string sessionId, byte[] signaturePng, string previewSnapshotSha256, out string pdfFullPath, out ReportData reportData)
+        {
+            if (signaturePng == null || signaturePng.Length == 0)
+                throw new InvalidOperationException("签名为空：请先在报告预览末页手写签名，或选择“无签名导出”。");
+            if (string.IsNullOrEmpty(previewSnapshotSha256))
+                throw new InvalidOperationException("缺少预览数据摘要：请从报告预览页进入签署导出。");
+            return ExportCore(taskId, exporter, archiveNo, sessionId, signaturePng, previewSnapshotSha256, out pdfFullPath, out reportData);
+        }
+
+        private ReportExport ExportCore(string taskId, User exporter, string archiveNo, string sessionId, byte[] signaturePng, string previewSnapshotSha256, out string pdfFullPath, out ReportData reportData)
         {
             if (exporter == null) throw new ArgumentNullException(nameof(exporter));
             string exportId = Guid.NewGuid().ToString("D");
@@ -41,13 +84,37 @@ namespace FieldCommissioningLog.Services
 
             var data = BuildData(taskId, exporter, archive, credit, exportId);
 
+            // ---------- 预览摘要绑定 / 报告版本 / 签名信息（必须在计算报告内容 SHA-256 之前写入 data） ----------
+            string snapshot = ComputeSnapshotSha256(data);
+            data.SnapshotSha256 = snapshot;
+            int reportVersion = _db.Read(conn => ReportExportRepository.NextVersion(conn, null, taskId));
+            data.ReportVersion = reportVersion;
+            string signatureId = null;
+            if (signaturePng != null)
+            {
+                if (!string.Equals(snapshot, previewSnapshotSha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new PreviewChangedException("预览后业务数据已发生变化，不能签署与当前内容不一致的报告。请刷新预览并重新签名。");
+                }
+                signatureId = Guid.NewGuid().ToString("D");
+                data.IsSigned = true;
+                data.SignatureId = signatureId;
+                data.SignerName = exporter.Name;
+                data.SignerEmployeeNo = exporter.EmployeeNo;
+                data.SignedTimeText = TimeText.ToLocalDisplay(credit.UtcText);
+                data.SignaturePng = signaturePng;
+            }
+            data.ReportFields.Add(new KeyValuePair<string, string>("报告版本", "R" + reportVersion));
+            data.ReportFields.Add(new KeyValuePair<string, string>("签名状态", signaturePng != null ? "已签署（现场手写确认，非 CA / 法定电子签名）" : "未签署"));
+
             string dir = _paths.ReportsDir;
             Directory.CreateDirectory(dir);
             string stamp = credit.UtcNow.ToLocalTime().ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
             string baseName = SafeFileName(data.TaskNo) + "_" + stamp + "_完整报告";
             string fileName = baseName + ".pdf";
             int n = 2;
-            while (File.Exists(Path.Combine(dir, fileName)))
+            while (File.Exists(Path.Combine(dir, fileName)) || File.Exists(Path.Combine(dir, fileName + ".tmp"))
+                || _db.Read(conn => ReportExportRepository.FileNameExists(conn, null, fileName)))
             {
                 fileName = baseName + "_" + n + ".pdf";
                 n++;
@@ -59,23 +126,35 @@ namespace FieldCommissioningLog.Services
 
             string full = Path.Combine(dir, fileName);
             string temp = full + ".tmp";
+            string sidecar = full + ".sha256";
             if (File.Exists(temp)) File.Delete(temp);
 
+            // ① 临时 PDF：失败只清理临时文件，不产生任何数据库记录
             try
             {
                 PdfReportRenderer.Render(data, temp);
-                File.Move(temp, full);
+                if (FaultAfterRender != null) FaultAfterRender(temp);
             }
             catch
             {
-                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+                TryDeleteFile(temp);
                 throw;
             }
 
-            string fileSha = Sha256Helper.ComputeFile(full);
+            // ② 计算回执，写入“待完成”记录（pending 不进入界面列表）
+            string fileSha;
+            long size;
+            try
+            {
+                fileSha = Sha256Helper.ComputeFile(temp);
+                size = new FileInfo(temp).Length;
+            }
+            catch
+            {
+                TryDeleteFile(temp);
+                throw;
+            }
             data.FileSha256 = fileSha;
-            string sidecar = full + ".sha256";
-            File.WriteAllText(sidecar, fileSha + "  " + fileName + "\r\n", new UTF8Encoding(false));
 
             var export = new ReportExport
             {
@@ -84,25 +163,292 @@ namespace FieldCommissioningLog.Services
                 ArchiveNo = archive,
                 FileName = fileName,
                 RelativePath = "Reports/" + fileName,
-                FileSize = new FileInfo(full).Length,
+                FileSize = size,
                 PdfSha256 = fileSha,
                 ContentSha256 = data.ContentSha256,
                 ExportedBy = exporter.UserId,
                 ExportedAtUtc = credit.UtcText,
                 ExportedAtOffsetMin = credit.OffsetMinutes,
-                IsTimeAnomaly = credit.IsAnomaly
+                IsTimeAnomaly = credit.IsAnomaly,
+                Status = ReportExportRepository.StatusPending,
+                SignatureId = signatureId,
+                ReportVersion = reportVersion
             };
-            _db.Write((conn, tx) =>
+            try
             {
-                ReportExportRepository.Insert(conn, tx, export);
-                if (archive.Length > 0) TaskRepository.UpdateArchive(conn, tx, taskId, archive, credit.UtcText);
-                AuditRepository.Add(conn, tx, exporter.UserId, sessionId, "ExportPdf", "report_export", exportId, taskId,
-                    "导出完整任务 PDF：" + fileName + "（归档编号 " + archive + "，PDF SHA-256 " + fileSha + "）",
-                    null, fileSha, null, credit);
-            });
+                if (FaultBeforePendingInsert != null) FaultBeforePendingInsert(temp);
+                _db.Write((conn, tx) =>
+                {
+                    ReportExportRepository.Insert(conn, tx, export);
+                    if (signaturePng != null)
+                    {
+                        // 签名记录与待完成导出记录同一事务写入；导出最终完成前不进入正式列表（随 pending 一起被清理）
+                        ReportSignatureRepository.Insert(conn, tx, new ReportSignature
+                        {
+                            SignatureId = signatureId,
+                            TaskId = taskId,
+                            ReportExportId = exportId,
+                            UserId = exporter.UserId,
+                            SignerName = exporter.Name,
+                            SignerEmployeeNo = exporter.EmployeeNo,
+                            SnapshotSha256 = snapshot,
+                            SignedAtUtc = credit.UtcText,
+                            SignedAtOffsetMin = credit.OffsetMinutes,
+                            ReportVersion = reportVersion,
+                            Png = signaturePng,
+                            Note = string.Empty,
+                            IsTimeAnomaly = credit.IsAnomaly
+                        });
+                    }
+                });
+            }
+            catch
+            {
+                TryDeleteFile(temp);
+                throw;
+            }
 
+            // ③ 原子移动到正式路径（同目录改名）
+            try
+            {
+                File.Move(temp, full);
+            }
+            catch (Exception ex)
+            {
+                TryDeleteFile(temp);
+                TryDeletePendingRow(exportId);
+                throw new IOException("PDF 报告发布失败：无法将临时文件移动到正式路径 " + full + "。" + ex.Message, ex);
+            }
+
+            // ④ 写入同目录 SHA-256 校验文件，并在同一事务中标记完成、写归档编号与审计
+            try
+            {
+                if (FaultAfterMove != null) FaultAfterMove(full);
+                File.WriteAllText(sidecar, fileSha + "  " + fileName + "\r\n", new UTF8Encoding(false));
+                _db.Write((conn, tx) =>
+                {
+                    ReportExportRepository.SetStatus(conn, tx, exportId, ReportExportRepository.StatusDone, string.Empty);
+                    if (archive.Length > 0) TaskRepository.UpdateArchive(conn, tx, taskId, archive, credit.UtcText);
+                    AuditRepository.Add(conn, tx, exporter.UserId, sessionId, "ExportPdf", "report_export", exportId, taskId,
+                        "导出完整任务 PDF（报告版本 R" + reportVersion + "，" + (signaturePng != null ? "已签署，签名记录 " + signatureId : "未签署") +
+                        "）：" + fileName + "（归档编号 " + archive + "，PDF SHA-256 " + fileSha + "）",
+                        null, fileSha, null, credit);
+                });
+            }
+            catch (Exception ex)
+            {
+                // 补偿：删除正式文件与校验文件并清理待完成记录。清理不彻底时保留 pending 记录，启动时由 RecoverPending 处理。
+                bool cleaned = TryDeleteFile(full) && TryDeleteFile(sidecar) && TryDeletePendingRow(exportId);
+                if (!cleaned)
+                {
+                    throw new InvalidOperationException(
+                        "PDF 报告发布失败且自动清理未完全成功：已保留待完成记录（" + fileName + "），下次启动时将自动恢复或清理。原因：" + ex.Message, ex);
+                }
+                throw;
+            }
+
+            export.Status = ReportExportRepository.StatusDone;
             pdfFullPath = full;
+            reportData = data;
             return export;
+        }
+
+        /// <summary>
+        /// 报告预览（不写任何业务记录、不推进时间高水位）：基于当前真实数据构建报告数据与快照摘要。
+        /// 摘要只覆盖业务数据与归档编号，不含导出动作字段（导出记录 ID、导出时间等），因此预览与最终导出一致。
+        /// </summary>
+        public ReportPreview BuildPreview(string taskId, User exporter, string archiveNo)
+        {
+            if (exporter == null) throw new ArgumentNullException(nameof(exporter));
+            var credit = _time.CapturePreview();
+            string archive = (archiveNo ?? string.Empty).Trim();
+            var data = BuildData(taskId, exporter, archive, credit, "preview");
+            int version = _db.Read(conn => ReportExportRepository.NextVersion(conn, null, taskId));
+            data.ReportVersion = version;
+            data.ReportFields.Add(new KeyValuePair<string, string>("报告版本", "R" + version + "（生成时确定）"));
+            data.ReportFields.Add(new KeyValuePair<string, string>("签名状态", "未签署（预览）"));
+            data.SnapshotSha256 = ComputeSnapshotSha256(data);
+            return new ReportPreview
+            {
+                Data = data,
+                SnapshotSha256 = data.SnapshotSha256,
+                NextVersion = version,
+                IsTimeAnomaly = credit.IsAnomaly,
+                TaskId = taskId,
+                ArchiveNo = archive
+            };
+        }
+
+        /// <summary>业务数据 + 归档编号的确定性快照摘要（与导出动作无关）。</summary>
+        public static string ComputeSnapshotSha256(ReportData data)
+        {
+            if (data == null) throw new ArgumentNullException(nameof(data));
+            var snapshot = new
+            {
+                data.TaskNo,
+                data.TaskName,
+                data.ArchiveNo,
+                data.TaskFields,
+                data.Stats,
+                data.Batches,
+                data.Participants,
+                data.Sessions,
+                data.Items,
+                data.Events,
+                data.Reviews,
+                data.Updates,
+                data.Issues,
+                data.Attachments,
+                data.AnomalyLines,
+                data.BackfillLines
+            };
+            return Sha256Helper.ComputeText(JsonHelper.Serialize(snapshot));
+        }
+
+        private static bool TryDeleteFile(string path)
+        {
+            try
+            {
+                if (File.Exists(path)) File.Delete(path);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private bool TryDeletePendingRow(string exportId)
+        {
+            try
+            {
+                _db.Write((conn, tx) =>
+                {
+                    var row = ReportExportRepository.GetById(conn, tx, exportId);
+                    if (row != null && row.Status == ReportExportRepository.StatusPending)
+                    {
+                        ReportSignatureRepository.DeleteByExport(conn, tx, exportId);
+                        ReportExportRepository.DeleteById(conn, tx, exportId);
+                    }
+                });
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public sealed class ReportRecoveryResult
+        {
+            public int Finalized { get; set; }
+            public int Dropped { get; set; }
+            public int OrphansQuarantined { get; set; }
+            public int MissingMarkedFailed { get; set; }
+            public List<string> Messages { get; } = new List<string>();
+        }
+
+        /// <summary>
+        /// 启动恢复：处理上次中断遗留的 pending 导出、残留 .tmp 与孤儿 PDF。
+        /// - pending 且正式文件存在、大小与 SHA-256 一致 → 标记 done；
+        /// - pending 且文件缺失/内容不一致 → 移入 Reports/_quarantine 并删除 pending 记录；
+        /// - done 但文件缺失 → 标记 failed（保留可追踪记录，不再出现在正式列表）；
+        /// - 正式目录中无对应 done/pending 记录的孤儿 PDF → 移入 Reports/_quarantine。
+        /// </summary>
+        public ReportRecoveryResult RecoverPending()
+        {
+            var result = new ReportRecoveryResult();
+            string dir = _paths.ReportsDir;
+            if (!Directory.Exists(dir)) return result;
+
+            string quarantine = Path.Combine(dir, "_quarantine");
+
+            foreach (var tmp in Directory.GetFiles(dir, "*.tmp"))
+            {
+                if (TryDeleteFile(tmp)) result.Messages.Add("已清理残留临时文件：" + Path.GetFileName(tmp));
+            }
+
+            var pending = _db.Read(c => ReportExportRepository.ListByStatus(c, null, ReportExportRepository.StatusPending));
+            foreach (var e in pending)
+            {
+                string full = Path.Combine(_paths.DataDir, e.RelativePath.Replace('/', Path.DirectorySeparatorChar));
+                if (File.Exists(full))
+                {
+                    string sha = null;
+                    long size = 0;
+                    try
+                    {
+                        sha = Sha256Helper.ComputeFile(full);
+                        size = new FileInfo(full).Length;
+                    }
+                    catch
+                    {
+                    }
+                    if (sha != null && string.Equals(sha, e.PdfSha256, StringComparison.OrdinalIgnoreCase) && size == e.FileSize)
+                    {
+                        _db.Write((c, t) => ReportExportRepository.SetStatus(c, t, e.ExportId, ReportExportRepository.StatusDone, string.Empty));
+                        result.Finalized++;
+                        result.Messages.Add("已确认完整并补记完成：" + e.FileName);
+                        continue;
+                    }
+                    try
+                    {
+                        Directory.CreateDirectory(quarantine);
+                        string dest = Path.Combine(quarantine, DateTime.Now.ToString("yyyyMMdd_HHmmss_fff", CultureInfo.InvariantCulture) + "_" + e.FileName);
+                        File.Move(full, dest);
+                        result.Messages.Add("待完成记录的文件校验不一致，已隔离：" + dest);
+                    }
+                    catch
+                    {
+                    }
+                }
+                _db.Write((c, t) =>
+                {
+                    ReportSignatureRepository.DeleteByExport(c, t, e.ExportId);
+                    ReportExportRepository.DeleteById(c, t, e.ExportId);
+                });
+                result.Dropped++;
+                result.Messages.Add("已清理失效的待完成记录：" + e.FileName);
+            }
+
+            var all = _db.Read(c => ReportExportRepository.ListAll(c, null));
+            var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in all)
+            {
+                string full = Path.Combine(_paths.DataDir, e.RelativePath.Replace('/', Path.DirectorySeparatorChar));
+                if (e.Status == ReportExportRepository.StatusDone)
+                {
+                    known.Add(e.RelativePath);
+                    if (!File.Exists(full))
+                    {
+                        _db.Write((c, t) => ReportExportRepository.SetStatus(c, t, e.ExportId, ReportExportRepository.StatusFailed, "启动校验：报告文件缺失"));
+                        result.MissingMarkedFailed++;
+                        result.Messages.Add("报告文件缺失，已标记失败：" + e.FileName);
+                    }
+                }
+                else if (e.Status == ReportExportRepository.StatusPending)
+                {
+                    known.Add(e.RelativePath);
+                }
+            }
+
+            foreach (var pdf in Directory.GetFiles(dir, "*.pdf"))
+            {
+                string rel = "Reports/" + Path.GetFileName(pdf);
+                if (known.Contains(rel)) continue;
+                try
+                {
+                    Directory.CreateDirectory(quarantine);
+                    string dest = Path.Combine(quarantine, DateTime.Now.ToString("yyyyMMdd_HHmmss_fff", CultureInfo.InvariantCulture) + "_" + Path.GetFileName(pdf));
+                    File.Move(pdf, dest);
+                    result.OrphansQuarantined++;
+                    result.Messages.Add("发现无记录的孤儿 PDF，已隔离：" + dest);
+                }
+                catch
+                {
+                }
+            }
+            return result;
         }
 
         public ReportData BuildData(string taskId, User exporter, string archiveNo, TimeCredit credit, string exportId)
@@ -113,11 +459,13 @@ namespace FieldCommissioningLog.Services
             List<ItemReview> reviews = new List<ItemReview>();
             List<ImportBatch> batches = new List<ImportBatch>();
             List<SoftwareUpdate> updates = new List<SoftwareUpdate>();
+            List<SoftwareUpdateHistory> updateHistory = new List<SoftwareUpdateHistory>();
             List<IssueRecord> issues = new List<IssueRecord>();
             List<IssueLog> issueLogs = new List<IssueLog>();
             List<Attachment> attachments = new List<Attachment>();
             List<User> users = new List<User>();
             List<SessionRecord> sessions = new List<SessionRecord>();
+            List<ItemChangeRecord> itemChanges = new List<ItemChangeRecord>();
 
             using (var conn = _db.Open())
             {
@@ -128,19 +476,35 @@ namespace FieldCommissioningLog.Services
                 reviews = ReviewRepository.ListByTask(conn, null, taskId);
                 batches = ImportBatchRepository.ListByTask(conn, null, taskId);
                 updates = SoftwareUpdateRepository.ListByTask(conn, null, taskId);
+                updateHistory = SoftwareUpdateHistoryRepository.ListByTask(conn, null, taskId);
                 issues = IssueRepository.ListByTask(conn, null, taskId);
                 issueLogs = IssueLogRepository.ListByTask(conn, null, taskId);
                 attachments = AttachmentRepository.ListByTask(conn, null, taskId);
                 users = UserRepository.ListAll(conn, null);
                 sessions = SessionRepository.ListAll(conn, null);
+                itemChanges = ItemChangeRepository.ListByTask(conn, null, taskId);
             }
 
             var userMap = new Dictionary<string, User>(StringComparer.OrdinalIgnoreCase);
             foreach (var u in users) userMap[u.UserId] = u;
             var itemMap = new Dictionary<string, TaskItem>(StringComparer.OrdinalIgnoreCase);
             foreach (var it in items) itemMap[it.TaskItemId] = it;
+            var changesByItem = new Dictionary<string, List<ItemChangeRecord>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var ch in itemChanges)
+            {
+                List<ItemChangeRecord> list;
+                if (!changesByItem.TryGetValue(ch.TaskItemId, out list)) { list = new List<ItemChangeRecord>(); changesByItem[ch.TaskItemId] = list; }
+                list.Add(ch);
+            }
             var updateMap = new Dictionary<string, SoftwareUpdate>(StringComparer.OrdinalIgnoreCase);
             foreach (var u in updates) updateMap[u.UpdateId] = u;
+            var updateHistoryMap = new Dictionary<string, List<SoftwareUpdateHistory>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var h in updateHistory)
+            {
+                List<SoftwareUpdateHistory> list;
+                if (!updateHistoryMap.TryGetValue(h.UpdateId, out list)) { list = new List<SoftwareUpdateHistory>(); updateHistoryMap[h.UpdateId] = list; }
+                list.Add(h);
+            }
             var issueMap = new Dictionary<string, IssueRecord>(StringComparer.OrdinalIgnoreCase);
             foreach (var i in issues) issueMap[i.IssueId] = i;
 
@@ -208,7 +572,7 @@ namespace FieldCommissioningLog.Services
             stats.OpenIssueCount = issues.Count(i => !i.IsClosed);
             stats.AttachmentCount = attachments.Count;
             stats.BackfillCount = events.Count(e => e.IsBackfill) + reviews.Count(r => r.IsBackfill);
-            stats.AnomalyCount = events.Count(e => e.IsTimeAnomaly) + reviews.Count(r => r.IsTimeAnomaly) + (credit.IsAnomaly ? 1 : 0);
+            // AnomalyCount 在全部异常明细收集完成后统一赋值（见 BuildData 末尾），保证顶部统计严格等于明细行数。
             data.Stats = stats;
 
             // ---------- 导入批次 ----------
@@ -292,6 +656,9 @@ namespace FieldCommissioningLog.Services
             {
                 ItemReview rv;
                 latestReview.TryGetValue(it.TaskItemId, out rv);
+                List<ItemChangeRecord> ch;
+                changesByItem.TryGetValue(it.TaskItemId, out ch);
+                ItemOrigin origin = ItemOrigin.Parse(it.OriginJson);
                 string remark = it.LastRemark ?? string.Empty;
                 if (!it.IsActive && !string.IsNullOrEmpty(it.VoidReason))
                 {
@@ -308,6 +675,9 @@ namespace FieldCommissioningLog.Services
                     SourceText = ItemSources.Display(it.Source),
                     ActiveText = it.IsActive ? "有效" : "已撤销",
                     Remark = remark,
+                    OriginText = ItemContentFormatter.FormatOrigin(origin, userMap),
+                    ChangesText = ch != null && ch.Count > 0 ? ItemContentFormatter.FormatChanges(ch, userMap) : string.Empty,
+                    ChangeCount = ch != null ? ch.Count : 0,
                     IsActive = it.IsActive,
                     HasTimeAnomaly = anomalyItems.Contains(it.TaskItemId)
                 });
@@ -384,6 +754,13 @@ namespace FieldCommissioningLog.Services
                 if (u.SourceFileSize > 0) file.Append(" (").Append(FormatSize(u.SourceFileSize)).Append(')');
                 if (!string.IsNullOrEmpty(u.SourceFileSha256)) { if (file.Length > 0) file.Append('\n'); file.Append(u.SourceFileSha256); }
 
+                List<SoftwareUpdateHistory> uh;
+                updateHistoryMap.TryGetValue(u.UpdateId, out uh);
+                string updateRemark = u.Remark ?? string.Empty;
+                if (uh != null && uh.Count > 0)
+                {
+                    updateRemark += (updateRemark.Length > 0 ? "\n" : string.Empty) + "修改/补充历史：\n" + SoftwareUpdateHistoryFormatter.FormatAll(uh, userMap);
+                }
                 data.Updates.Add(new ReportUpdateRow
                 {
                     TimeText = TimeText.ToLocalDisplay(u.OperatedAtUtc),
@@ -394,7 +771,7 @@ namespace FieldCommissioningLog.Services
                     OperatorText = userWithNo(u.OperatorUserId),
                     ResultText = u.Result + (u.IsTimeAnomaly ? "  [时间异常]" : string.Empty),
                     FileText = file.ToString(),
-                    Remark = u.Remark,
+                    Remark = updateRemark,
                     IsTimeAnomaly = u.IsTimeAnomaly
                 });
                 if (u.IsTimeAnomaly)
@@ -479,6 +856,9 @@ namespace FieldCommissioningLog.Services
             {
                 data.AnomalyLines.Add("本次导出 · " + data.ExportTimeText + " · 导出时检测到系统时间早于库内最近事件时间，导出操作已标记“时间异常”。");
             }
+            // 所有异常来源（导入批次、条目事件、复核、软件更新、问题登记、问题处理、本次导出）均已收集完成：
+            // 顶部统计 = 实际异常明细行数；仅当没有任何异常时才写入占位说明行，且占位行不计入数量。
+            stats.AnomalyCount = data.AnomalyLines.Count;
             if (data.AnomalyLines.Count == 0) data.AnomalyLines.Add("未检测到时间异常事件。");
             if (data.BackfillLines.Count == 0) data.BackfillLines.Add("无补录记录。");
 

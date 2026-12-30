@@ -34,12 +34,12 @@ namespace FieldCommissioningLog.Tests
             string src = Path.Combine(root, "_seed_src");
             Directory.CreateDirectory(src);
 
-            var r1 = svc.Auth.Register("张伟", "E1001", "制造工程部", "调试工程师", "pass1234", "pass1234");
+            var r1 = svc.Auth.Register("张伟", "E1001", "制造工程部", "调试工程师", "123456", "123456");
             if (!r1.Success) throw new Exception(r1.Error);
-            var r2 = svc.Auth.Register("李娜", "E1002", "质量部", "质量工程师", "pass1234", "pass1234");
+            var r2 = svc.Auth.Register("李娜", "E1002", "质量部", "质量工程师", "123456", "123456");
             if (!r2.Success) throw new Exception(r2.Error);
 
-            var login1 = svc.Auth.Login("E1001", "pass1234");
+            var login1 = svc.Auth.Login("E1001", "123456");
             if (!login1.Success) throw new Exception(login1.Error);
             User u1 = login1.User;
             string sid = login1.SessionId;
@@ -135,7 +135,7 @@ namespace FieldCommissioningLog.Tests
             // ============ 软件更新履历 ============
             string pkg = Path.Combine(src, "VisionSuite_Setup_v2.1.0.zip");
             File.WriteAllText(pkg, "demo installer package for sha256 display (not a real installer)");
-            svc.Updates.Add(u1, sid, taskId, new SoftwareUpdate
+            var upd1 = svc.Updates.Add(u1, sid, taskId, new SoftwareUpdate
             {
                 SoftwareName = "VisionSuite 视觉软件",
                 OldVersion = "2.0.3",
@@ -194,7 +194,7 @@ namespace FieldCommissioningLog.Tests
             svc.Reports.Export(taskId, u1, "FL-2026-001", sid, out pdfPath);
 
             // ============ 任务 2：第二个任务（李娜） ============
-            var login2 = svc.Auth.Login("E1002", "pass1234");
+            var login2 = svc.Auth.Login("E1002", "123456");
             User u2 = login2.User;
             string sid2 = login2.SessionId;
             var rows3 = new List<string[]>
@@ -221,10 +221,24 @@ namespace FieldCommissioningLog.Tests
             svc.Session.StartSession(u1, sid);
             svc.Session.Logout("seed_done");
             svc.Session.StartSession(u2, sid2);
+            // §7.6 共享更新履历：李娜对张伟新增的软件更新记录做修订/补充（保留原操作人与变更历史）
+            svc.Updates.Update(u2, sid2, upd1.UpdateId, new SoftwareUpdate
+            {
+                SoftwareName = upd1.SoftwareName,
+                OldVersion = upd1.OldVersion,
+                NewVersion = "2.1.0",
+                UpdateContent = upd1.UpdateContent,
+                OldProductModel = upd1.OldProductModel,
+                NewProductModel = upd1.NewProductModel,
+                InstallPath = upd1.InstallPath,
+                BackupPath = upd1.BackupPath,
+                Result = upd1.Result,
+                Remark = "升级后重启并回读配方参数（质量复核确认）"
+            }, "质量复核：补充复核结论", "补充：复核截图已随附件归档");
             svc.Session.Logout("seed_done");
 
             Console.WriteLine("SEED OK dataDir=" + full);
-            Console.WriteLine("  users: 张伟 E1001 / 李娜 E1002 (pass1234)");
+            Console.WriteLine("  users: 张伟 E1001 / 李娜 E1002 (123456)");
             Console.WriteLine("  tasks: T-2026-001 (1号线视觉检测系统调试) / T-2026-002 (2号线 MPMES 追溯功能调试)");
             Console.WriteLine("  report: " + pdfPath);
             return 0;

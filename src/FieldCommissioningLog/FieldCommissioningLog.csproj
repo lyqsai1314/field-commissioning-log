@@ -13,6 +13,11 @@
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <FileVersion>1.0.0.0</FileVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\assets\FieldCommissioningLog.ico</ApplicationIcon>
+    <Product>现场调试台账</Product>
+    <AssemblyTitle>现场调试台账</AssemblyTitle>
+    <Company>Field Commissioning Log</Company>
+    <Description>现场调试台账（FieldLog）— 离线现场记录与归档工具</Description>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
     <Deterministic>true</Deterministic>
@@ -30,10 +35,15 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Resource Include="Assets\logo-128.png" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Configuration" />
     <Reference Include="System.Web.Extensions" />
     <Reference Include="System.Web" />
+    <Reference Include="System.IO.Compression" />
   </ItemGroup>
 
   <ItemGroup>

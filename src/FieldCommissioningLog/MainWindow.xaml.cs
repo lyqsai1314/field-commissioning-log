@@ -21,6 +21,8 @@ namespace FieldCommissioningLog
         private AppServices _svc;
         private bool _closing;
         private readonly DispatcherTimer _toastTimer;
+        private DispatcherTimer _unlockWaitTimer;
+        private int _unlockWaitRemain;
 
         public MainWindow()
         {
@@ -91,7 +93,7 @@ namespace FieldCommissioningLog
             catch (Exception ex)
             {
                 LogService.Error("加载工作台失败", ex);
-                MessageBox.Show(this, "加载工作台失败：" + ex.Message, "现场调试履历助手", MessageBoxButton.OK, MessageBoxImage.Error);
+                DialogService.Error(this, "现场调试台账", "加载工作台失败：" + ex.Message);
             }
         }
 
@@ -118,6 +120,62 @@ namespace FieldCommissioningLog
             AuthHost.Visibility = Visibility.Collapsed;
             LockLayer.Visibility = Visibility.Visible;
             UnlockPwdBox.Focus();
+            SyncUnlockWait();
+        }
+
+        /// <summary>按数据库中的真实节流状态恢复解锁等待倒计时。</summary>
+        private void SyncUnlockWait()
+        {
+            if (_svc == null || !_svc.Session.IsLoggedIn) { ClearUnlockWait(false); return; }
+            int remain = 0;
+            try { remain = _svc.Session.GetUnlockWaitSeconds(); }
+            catch (Exception ex) { LogService.Error("读取解锁等待状态失败", ex); }
+            if (remain > 0) BeginUnlockWait(remain);
+            else ClearUnlockWait(false);
+        }
+
+        private void BeginUnlockWait(int seconds)
+        {
+            _unlockWaitRemain = seconds;
+            UnlockBtn.IsEnabled = false;
+            UnlockPwdBox.IsEnabled = false;
+            UnlockPwdBox.Clear();
+            ShowUnlockWaitText();
+            if (_unlockWaitTimer == null)
+            {
+                _unlockWaitTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+                _unlockWaitTimer.Tick += UnlockWaitTimer_Tick;
+            }
+            _unlockWaitTimer.Start();
+        }
+
+        private void ShowUnlockWaitText()
+        {
+            UnlockMsg.Text = "请稍后重试，" + _unlockWaitRemain + " 秒后可再次解锁。";
+        }
+
+        private void UnlockWaitTimer_Tick(object sender, EventArgs e)
+        {
+            _unlockWaitRemain--;
+            if (_unlockWaitRemain <= 0)
+            {
+                ClearUnlockWait(true);
+                return;
+            }
+            ShowUnlockWaitText();
+        }
+
+        private void ClearUnlockWait(bool finished)
+        {
+            if (_unlockWaitTimer != null) _unlockWaitTimer.Stop();
+            _unlockWaitRemain = 0;
+            UnlockBtn.IsEnabled = true;
+            UnlockPwdBox.IsEnabled = true;
+            if (finished)
+            {
+                UnlockMsg.Text = "等待结束，可以重新解锁。";
+                UnlockPwdBox.Focus();
+            }
         }
 
         // ============ 会话事件 ============
@@ -174,16 +232,14 @@ namespace FieldCommissioningLog
             catch (Exception ex)
             {
                 LogService.Error("手动锁定失败", ex);
-                MessageBox.Show(this, "锁定失败：" + ex.Message, "锁定", MessageBoxButton.OK, MessageBoxImage.Warning);
+                DialogService.Warn(this, "锁定", "锁定失败：" + ex.Message);
             }
         }
 
         private void OnLogoutRequested()
         {
             if (_svc == null || !_svc.Session.IsLoggedIn) return;
-            var ans = MessageBox.Show(this, "确定退出登录吗？\n未提交的编辑内容会保存为您的草稿（仅您本人可见）。", "退出登录",
-                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
-            if (ans != MessageBoxResult.Yes) return;
+            if (!DialogService.Confirm(this, "退出登录", "确定退出登录吗？\n未提交的编辑内容会保存为您的草稿（仅您本人可见）。", "退出登录", "取消")) return;
             DoLogout("logout", "已退出登录。草稿已保存（仅原账号可见）。");
         }
 
@@ -245,13 +301,25 @@ namespace FieldCommissioningLog
         private void DoUnlock()
         {
             if (_svc == null || !_svc.Session.IsLoggedIn) return;
+            if (_unlockWaitRemain > 0)
+            {
+                ShowUnlockWaitText();
+                return;
+            }
             try
             {
                 string err;
-                if (_svc.Session.Unlock(UnlockPwdBox.Password, out err))
+                int retry;
+                if (_svc.Session.Unlock(UnlockPwdBox.Password, out err, out retry))
                 {
+                    ClearUnlockWait(false);
                     UnlockPwdBox.Clear();
                     return; // StateChanged → ShowWorkbench
+                }
+                if (retry > 0)
+                {
+                    BeginUnlockWait(retry);
+                    return;
                 }
                 UnlockMsg.Text = err ?? "解锁失败。";
                 UnlockPwdBox.SelectAll();
@@ -306,6 +374,7 @@ namespace FieldCommissioningLog
                 try { _svc.Session.StopTimer(); } catch { }
                 try { SystemEvents.PowerModeChanged -= OnPowerModeChanged; } catch { }
                 try { _toastTimer.Stop(); } catch { }
+                try { if (_unlockWaitTimer != null) _unlockWaitTimer.Stop(); } catch { }
             }
             base.OnClosing(e);
         }

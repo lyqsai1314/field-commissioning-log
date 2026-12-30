@@ -11,12 +11,18 @@ namespace FieldCommissioningLog.Services
         public string DataDir { get; set; }
         public int IdleTimeoutMinutes { get; set; }
         public int MaxSessionMinutes { get; set; }
+        /// <summary>归档签名证书指纹（仅公钥定位信息，绝不含私钥/口令）。为空表示未配置证书：仅哈希完整性。</summary>
+        public string ArchiveSigningThumbprint { get; set; }
+        /// <summary>签名证书所在 Windows 证书存储：CurrentUser 或 LocalMachine（私钥由证书存储/受控签名环境管理）。</summary>
+        public string ArchiveSigningStore { get; set; }
 
         public AppSettings()
         {
             DataDir = string.Empty;
             IdleTimeoutMinutes = 5;
             MaxSessionMinutes = 60;
+            ArchiveSigningThumbprint = string.Empty;
+            ArchiveSigningStore = "CurrentUser";
         }
     }
 
@@ -52,6 +58,8 @@ namespace FieldCommissioningLog.Services
                     if (k == "data_dir") s.DataDir = v;
                     else if (k == "idle_timeout_minutes") { int n; if (int.TryParse(v, out n)) s.IdleTimeoutMinutes = Clamp(n, MinIdleMinutes, MaxIdleMinutes); }
                     else if (k == "max_session_minutes") { int n; if (int.TryParse(v, out n)) s.MaxSessionMinutes = Clamp(n, MinSessionMinutes, MaxSessionMinutes); }
+                    else if (k == "archive_signing_thumbprint") s.ArchiveSigningThumbprint = v;
+                    else if (k == "archive_signing_store") s.ArchiveSigningStore = string.Equals(v, "LocalMachine", StringComparison.OrdinalIgnoreCase) ? "LocalMachine" : "CurrentUser";
                 }
             }
             catch { /* 配置损坏时使用默认值 */ }
@@ -70,6 +78,8 @@ namespace FieldCommissioningLog.Services
                 sb.AppendLine("data_dir=" + (s.DataDir ?? string.Empty));
                 sb.AppendLine("idle_timeout_minutes=" + Clamp(s.IdleTimeoutMinutes, MinIdleMinutes, MaxIdleMinutes));
                 sb.AppendLine("max_session_minutes=" + Clamp(s.MaxSessionMinutes, MinSessionMinutes, MaxSessionMinutes));
+                sb.AppendLine("archive_signing_thumbprint=" + (s.ArchiveSigningThumbprint ?? string.Empty));
+                sb.AppendLine("archive_signing_store=" + (string.Equals(s.ArchiveSigningStore, "LocalMachine", StringComparison.OrdinalIgnoreCase) ? "LocalMachine" : "CurrentUser"));
                 File.WriteAllText(ConfigPath, sb.ToString(), new UTF8Encoding(false));
             }
             catch
@@ -90,6 +100,8 @@ namespace FieldCommissioningLog.Services
         public string ReportsDir { get; set; }
         public string BackupsDir { get; set; }
         public string LogsDir { get; set; }
+        public string ArchivesDir { get; set; }
+        public string TrustedCertsDir { get; set; }
 
         public static AppPaths ForDataDir(string dataDir)
         {
@@ -101,13 +113,17 @@ namespace FieldCommissioningLog.Services
                 AttachmentsDir = Path.Combine(full, "Attachments"),
                 ReportsDir = Path.Combine(full, "Reports"),
                 BackupsDir = Path.Combine(full, "Backups"),
-                LogsDir = Path.Combine(full, "Logs")
+                LogsDir = Path.Combine(full, "Logs"),
+                ArchivesDir = Path.Combine(full, "Archives"),
+                TrustedCertsDir = Path.Combine(full, "TrustedCerts")
             };
             Directory.CreateDirectory(p.DataDir);
             Directory.CreateDirectory(p.AttachmentsDir);
             Directory.CreateDirectory(p.ReportsDir);
             Directory.CreateDirectory(p.BackupsDir);
             Directory.CreateDirectory(p.LogsDir);
+            Directory.CreateDirectory(p.ArchivesDir);
+            Directory.CreateDirectory(p.TrustedCertsDir);
             return p;
         }
     }

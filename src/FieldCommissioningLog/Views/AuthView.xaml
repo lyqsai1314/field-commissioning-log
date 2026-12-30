@@ -7,17 +7,16 @@
             <Grid>
                 <!-- 登录 -->
                 <StackPanel x:Name="LoginPanel">
-                    <Border Width="44" Height="44" CornerRadius="10" Background="{StaticResource BrushAccent}" HorizontalAlignment="Left">
-                        <TextBlock Text="履" FontSize="20" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <TextBlock Text="现场调试履历助手" Style="{StaticResource TextPageTitle}" FontSize="20" Margin="0,14,0,0" />
-                    <TextBlock Text="登录后开始记录与归档" Style="{StaticResource TextSecondary}" Margin="0,4,0,16" />
+                    <Image Source="/Assets/logo-128.png" Width="44" Height="44" Stretch="Uniform" HorizontalAlignment="Left"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
+                    <TextBlock Text="现场调试台账" Style="{StaticResource TextPageTitle}" FontSize="20" Margin="0,14,0,0" />
+                    <TextBlock Text="登录后开始记录与归档 · 本地 6 位数字密码仅用于日常访问隔离" Style="{StaticResource TextSecondary}" Margin="0,4,0,16" TextWrapping="Wrap" />
                     <TextBlock Text="工号" Style="{StaticResource FieldLabel}" Margin="0,0,0,4" />
                     <TextBox x:Name="LoginNoBox" Style="{StaticResource InputBase}" MaxLength="40" />
-                    <TextBlock Text="密码" Style="{StaticResource FieldLabel}" />
-                    <PasswordBox x:Name="LoginPwdBox" Style="{StaticResource InputPassword}" MaxLength="64" KeyDown="LoginPwdBox_KeyDown" />
+                    <TextBlock Text="密码（6 位数字）" Style="{StaticResource FieldLabel}" />
+                    <PasswordBox x:Name="LoginPwdBox" Style="{StaticResource InputPassword}" MaxLength="6" KeyDown="LoginPwdBox_KeyDown" />
                     <TextBlock x:Name="LoginMsg" Style="{StaticResource MsgText}" MinHeight="18" />
-                    <Button Content="登录" Style="{StaticResource BtnPrimary}" Height="38" Margin="0,2,0,0" Click="Login_Click" />
+                    <Button x:Name="LoginBtn" Content="登录" Style="{StaticResource BtnPrimary}" Height="38" Margin="0,2,0,0" Click="Login_Click" />
                     <Button Content="首次使用？注册新账号" Style="{StaticResource BtnLink}" HorizontalAlignment="Center" Margin="0,12,0,0" Click="ShowRegister_Click" />
                 </StackPanel>
 
@@ -53,12 +52,12 @@
                             <TextBox x:Name="RegPosBox" Style="{StaticResource InputBase}" MaxLength="60" />
                         </StackPanel>
                         <StackPanel Grid.Row="2" Grid.Column="0">
-                            <TextBlock Text="密码 *（至少 4 位）" Style="{StaticResource FieldLabel}" />
-                            <PasswordBox x:Name="RegPwdBox" Style="{StaticResource InputPassword}" MaxLength="64" />
+                            <TextBlock Text="密码 *（6 位数字）" Style="{StaticResource FieldLabel}" />
+                            <PasswordBox x:Name="RegPwdBox" Style="{StaticResource InputPassword}" MaxLength="6" />
                         </StackPanel>
                         <StackPanel Grid.Row="2" Grid.Column="2">
                             <TextBlock Text="确认密码 *" Style="{StaticResource FieldLabel}" />
-                            <PasswordBox x:Name="RegPwd2Box" Style="{StaticResource InputPassword}" MaxLength="64" KeyDown="RegPwd2Box_KeyDown" />
+                            <PasswordBox x:Name="RegPwd2Box" Style="{StaticResource InputPassword}" MaxLength="6" KeyDown="RegPwd2Box_KeyDown" />
                         </StackPanel>
                     </Grid>
                     <TextBlock x:Name="RegMsg" Style="{StaticResource MsgText}" MinHeight="18" />

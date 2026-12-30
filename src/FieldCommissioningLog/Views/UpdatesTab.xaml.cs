@@ -52,7 +52,20 @@ namespace FieldCommissioningLog.Views
             var svc = _ctx.Svc;
             var users = svc.Tasks.UserMap();
             var updates = svc.Tasks.ListUpdates(_ctx.Task.TaskId);
-            _rows = updates.Select(u => RowFactory.UpdateRow(u, users)).ToList();
+            var histories = svc.Tasks.ListUpdateHistory(_ctx.Task.TaskId);
+            var historyByUpdate = new Dictionary<string, List<FieldCommissioningLog.Models.SoftwareUpdateHistory>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var h in histories)
+            {
+                List<FieldCommissioningLog.Models.SoftwareUpdateHistory> list;
+                if (!historyByUpdate.TryGetValue(h.UpdateId, out list)) { list = new List<FieldCommissioningLog.Models.SoftwareUpdateHistory>(); historyByUpdate[h.UpdateId] = list; }
+                list.Add(h);
+            }
+            _rows = updates.Select(u =>
+            {
+                List<FieldCommissioningLog.Models.SoftwareUpdateHistory> hs;
+                historyByUpdate.TryGetValue(u.UpdateId, out hs);
+                return RowFactory.UpdateRow(u, users, hs);
+            }).ToList();
             _suppress = true;
             UpdateGrid.ItemsSource = _rows;
             UpdateGrid.SelectedItem = _rows.FirstOrDefault(r => r.UpdateId == selId);
@@ -66,6 +79,27 @@ namespace FieldCommissioningLog.Views
         {
             if (_suppress) return;
             ShowDetail(UpdateGrid.SelectedItem as UpdateRow);
+        }
+
+        /// <summary>点击遮罩（卡片以外区域）关闭详情；卡片内部点击由 DetailCard_Click 拦截。</summary>
+        private void DetailOverlay_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (ReferenceEquals(e.OriginalSource, DetailOverlay)) CloseDetail_Click(sender, e);
+            e.Handled = true;
+        }
+
+        private void DetailCard_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+        }
+
+        /// <summary>Esc 关闭详情（不干扰弹框内输入框的键盘操作）。</summary>
+        private void DetailOverlay_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key != System.Windows.Input.Key.Escape) return;
+            if (DetailOverlay.Visibility != Visibility.Visible) return;
+            CloseDetail_Click(sender, e);
+            e.Handled = true;
         }
 
         private void CloseDetail_Click(object sender, RoutedEventArgs e)
@@ -85,10 +119,10 @@ namespace FieldCommissioningLog.Views
         {
             if (row == null)
             {
-                DetailPanel.Visibility = Visibility.Collapsed;
+                DetailOverlay.Visibility = Visibility.Collapsed;
                 return;
             }
-            DetailPanel.Visibility = Visibility.Visible;
+            DetailOverlay.Visibility = Visibility.Visible;
             DetailHint.Text = string.Empty;
             DTitle.Text = row.SoftwareName;
             DSub.Text = "记录时间 " + Dash(row.TimeText) + " · 操作人 " + Dash(row.OperatorText);
@@ -103,6 +137,10 @@ namespace FieldCommissioningLog.Views
             DRemark.Text = Dash(row.Remark);
             DFlags.Visibility = string.IsNullOrEmpty(row.FlagsText) ? Visibility.Collapsed : Visibility.Visible;
             DFlags.Text = "审计标记：" + row.FlagsText;
+            bool hasHistory = row.ChangeCount > 0 && !string.IsNullOrEmpty(row.HistoryText);
+            DHistoryTitle.Visibility = hasHistory ? Visibility.Visible : Visibility.Collapsed;
+            DHistory.Visibility = hasHistory ? Visibility.Visible : Visibility.Collapsed;
+            DHistory.Text = hasHistory ? row.HistoryText : string.Empty;
             OpenDirBtn.IsEnabled = !string.IsNullOrEmpty(row.SourceFilePath);
             CopyPathBtn.IsEnabled = !string.IsNullOrEmpty(row.SourceFilePath) || !string.IsNullOrEmpty(row.InstallPath);
             CopyShaBtn.IsEnabled = !string.IsNullOrEmpty(row.Sha256);
@@ -181,6 +219,30 @@ namespace FieldCommissioningLog.Views
             if (row == null) return;
             if (string.IsNullOrEmpty(row.Sha256)) { SetHint("该记录未关联文件，没有 SHA-256。", true); return; }
             CopyToClipboard(row.Sha256, " SHA-256");
+        }
+
+        private void EditUpdate_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ctx == null || _ctx.Task == null) return;
+            var row = UpdateGrid.SelectedItem as UpdateRow;
+            if (row == null) return;
+            var rec = _ctx.Svc.Tasks.ListUpdates(_ctx.Task.TaskId).FirstOrDefault(x => x.UpdateId == row.UpdateId);
+            if (rec == null) { SetHint("该更新记录已不存在。", true); return; }
+            var w = new SoftwareUpdateWindow(rec) { Owner = Owner };
+            if (w.ShowDialog() != true) return;
+            try
+            {
+                bool changed = _ctx.Svc.Updates.Update(_ctx.User, _ctx.SessionId, rec.UpdateId, w.Input, w.Reason, w.Supplement);
+                if (!changed) { Toast("未修改任何字段，也未填写补充说明", false); return; }
+                _pendingSelectId = rec.UpdateId;
+                _ctx.NotifyChanged();
+                Toast("已保存修改/补充历史（原记录操作人与时间保留；本机所有账号可见）");
+            }
+            catch (Exception ex)
+            {
+                LogService.Error("保存软件更新履历修改失败", ex);
+                Toast("保存失败：" + ex.Message, true);
+            }
         }
 
         private void CopyToClipboard(string text, string what)

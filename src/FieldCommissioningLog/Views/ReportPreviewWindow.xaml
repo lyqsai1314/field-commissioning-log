@@ -1,0 +1,81 @@
+<Window x:Class="FieldCommissioningLog.Views.ReportPreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="报告预览与签名" Width="1200" Height="800" MinWidth="1040" MinHeight="680"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Style="{StaticResource ToolWindow}"
+        Background="{StaticResource BrushBg}" FontFamily="{StaticResource AppFont}"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
+        KeyDown="Window_KeyDown">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 顶栏：返回 / 报告名称与任务编号 / 快照状态 / 刷新预览 -->
+        <Border Grid.Row="0" Background="{StaticResource BrushSurface}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,0,1" Padding="16,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="BackBtn" Grid.Column="0" Content="← 返回" Style="{StaticResource BtnBase}" Height="34" Padding="12,0" Margin="0" Click="Back_Click" ToolTip="返回报告列表（不生成）" />
+                <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="TitleText" Style="{StaticResource TextSectionTitle}" Text="报告预览" />
+                    <TextBlock x:Name="MetaText" Style="{StaticResource TextCaption}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border x:Name="SnapshotBadge" Style="{StaticResource BadgeBorder}" Background="{StaticResource BrushAccentSoft}" ToolTip="预览数据快照摘要：签署与导出均绑定此摘要">
+                        <TextBlock x:Name="SnapshotBadgeText" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BrushAccent}" Text="数据快照已绑定" />
+                    </Border>
+                    <Button x:Name="RefreshBtn" Content="刷新预览" Style="{StaticResource BtnBase}" Height="34" Padding="12,0" Margin="8,0,0,0" Click="Refresh_Click" ToolTip="重新读取当前业务数据生成预览（会清除未确认的签名）" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 数据变化提示条 -->
+        <Border x:Name="StaleBanner" Grid.Row="1" Visibility="Collapsed" Background="{StaticResource BrushWarningBg}" BorderBrush="{StaticResource BrushWarningBorder}" BorderThickness="0,0,0,1" Padding="16,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Foreground="{StaticResource BrushTimeAnomaly}" FontSize="12.5" VerticalAlignment="Center" TextWrapping="Wrap"
+                           Text="检测到业务数据在预览后发生变化，当前预览已过期。已清空签名并暂停生成，请刷新预览后重新签署。" />
+                <Button Grid.Column="1" Content="立即刷新" Style="{StaticResource BtnPrimary}" Height="30" Padding="12,0" Margin="12,0,0,0" Click="Refresh_Click" />
+            </Grid>
+        </Border>
+
+        <!-- 分页预览区 -->
+        <ScrollViewer x:Name="PreviewScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                      ScrollChanged="PreviewScroll_ScrollChanged">
+            <StackPanel x:Name="PagesHost" HorizontalAlignment="Center" Margin="0,18,0,18" />
+        </ScrollViewer>
+
+        <!-- 底栏：页码导航 + 签名操作 + 生成 -->
+        <Border Grid.Row="3" Background="{StaticResource BrushSurface}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,1,0,0" Padding="16,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="PrevPageBtn" Content="上一页" Style="{StaticResource BtnBase}" Height="32" Padding="10,0" Margin="0" Click="PrevPage_Click" />
+                    <TextBlock x:Name="PageText" Style="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="12,0" MinWidth="76" TextAlignment="Center" Text="第 1 / 1 页" />
+                    <Button x:Name="NextPageBtn" Content="下一页" Style="{StaticResource BtnBase}" Height="32" Padding="10,0" Margin="0" Click="NextPage_Click" />
+                </StackPanel>
+                <TextBlock x:Name="BottomHint" Grid.Column="1" Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="18,0,12,0" TextTrimming="CharacterEllipsis"
+                           Text="末页签名区支持鼠标、触摸与手写笔；签名为软件内部现场确认，不等同于 CA/法定电子签名" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="ClearSignBtn" Content="清除重签" Style="{StaticResource BtnBase}" Height="34" Padding="12,0" Margin="0,0,8,0" Click="ClearSign_Click" />
+                    <Button x:Name="UnsignedBtn" Content="无签名导出" Style="{StaticResource BtnBase}" Height="34" Padding="12,0" Margin="0,0,8,0" Click="Unsigned_Click" ToolTip="不手写签名导出，报告与归档将明确标注“未签署”" />
+                    <Button x:Name="ConfirmBtn" Content="确认生成" Style="{StaticResource BtnPrimary}" Height="34" MinWidth="104" Margin="0" Click="Confirm_Click" ToolTip="生成最终 PDF 与 .fclogx 归档并校验保存位置" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

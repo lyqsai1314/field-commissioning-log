@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Excel 导入预览" Width="1180" Height="730" MinWidth="1020" MinHeight="620"
-        SizeToContent="Manual" ResizeMode="CanResize" WindowStartupLocation="CenterOwner"
+        SizeToContent="Manual" ResizeMode="CanResize" WindowStartupLocation="CenterOwner" Style="{StaticResource ToolWindow}"
         ShowInTaskbar="False" Background="{StaticResource BrushBg}" FontFamily="{StaticResource AppFont}"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
     <Grid Margin="16,14,16,14">
@@ -15,6 +15,9 @@
             <StackPanel>
                 <TextBlock x:Name="FileInfoText" Style="{StaticResource TextBase}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                 <TextBlock x:Name="FileShaText" Style="{StaticResource TextCaption}" FontFamily="{StaticResource MonoFont}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                <Button x:Name="UseExcelComBtn" Content="用 Excel 只读打开（公司加密文档）" Style="{StaticResource BtnLink}" Height="26" Padding="6,0" Margin="0,2,0,0"
+                        HorizontalAlignment="Left" Click="UseExcelCom_Click"
+                        ToolTip="通过当前 Windows 用户已授权的 Microsoft Excel 只读打开（由 Office/公司授权插件解密），不绕过权限、不执行宏、不刷新外部链接、不修改原文件" />
             </StackPanel>
         </Border>
 

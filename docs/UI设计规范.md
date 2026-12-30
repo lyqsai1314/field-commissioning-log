@@ -1,7 +1,7 @@
 # UI 设计规范（V1.0）
 
 > 状态：V1.0 UI 重设计基线  
-> 适用项目：现场调试履历助手（Field Commissioning Log）  
+> 适用项目：现场调试台账（FieldLog）  
 > 技术边界：Windows 10 x64 / C# WPF / .NET Framework 4.8  
 > 目标：保留桌面离线应用形态与全部业务能力，将现有传统表单式界面统一改造为现代 Web SaaS 风格的轻量工作台。
 

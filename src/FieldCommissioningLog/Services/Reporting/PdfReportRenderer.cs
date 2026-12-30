@@ -37,15 +37,15 @@ namespace FieldCommissioningLog.Services.Reporting
         private static PdfDocument BuildDocument(ReportData data, int totalPages)
         {
             var doc = new PdfDocument();
-            doc.Info.Title = "现场调试履历报告 - " + data.TaskNo;
+            doc.Info.Title = "现场调试台账报告 - " + data.TaskNo;
             doc.Info.Author = data.ExporterName + " (" + data.ExporterEmployeeNo + ")";
             doc.Info.Subject = data.TaskName;
-            doc.Info.Creator = "Field Commissioning Log V1.0";
+            doc.Info.Creator = "FieldLog V1.0";
 
             var w = new Writer(doc, data, totalPages);
             w.Begin();
 
-            w.Title("现场调试履历报告");
+            w.Title("现场调试台账报告");
             w.SubTitle("完整任务报告（V1.0 归档版） · 任务编号 " + data.TaskNo + " · 报告生成于 " + data.ExportTimeText);
             w.Space(4);
 
@@ -132,6 +132,19 @@ namespace FieldCommissioningLog.Services.Reporting
                 }
                 w.Table(new[] { "检查编号", "分类", "检查项目", "状态", "复核", "来源", "有效性", "备注" },
                     new[] { 46.0, 50.0, 122.0, 34.0, 34.0, 50.0, 42.0, 145.28 }, rows, 7.5);
+            }
+            var originRows = new List<string[]>();
+            foreach (var it in data.Items)
+            {
+                if (string.IsNullOrEmpty(it.OriginText) && string.IsNullOrEmpty(it.ChangesText)) continue;
+                originRows.Add(new[] { it.CheckCode, it.OriginText ?? string.Empty,
+                    string.IsNullOrEmpty(it.ChangesText) ? "无个人变更/补充记录" : it.ChangesText });
+            }
+            if (originRows.Count > 0)
+            {
+                w.SubHeading("导入原始内容与个人变更/补充记录（来源基线只读；个人修订以追加记录表达，不覆盖原文）");
+                w.Table(new[] { "检查编号", "来源基线（导入原文 / 个人新增初始值）", "个人变更/补充记录（时间 · 账号 · 前后版本 · 原因）" },
+                    new[] { 44.0, 190.0, 293.28 }, originRows, 7.2);
             }
 
             w.Section("七、条目完整变更历史（导入、状态、修改、撤销、补做、复核前记录）");
@@ -262,10 +275,34 @@ namespace FieldCommissioningLog.Services.Reporting
             foreach (var line in data.BackfillLines) w.Paragraph("· " + line, w.FontSmall);
 
             w.Section("十四、导出与校验");
-            w.Paragraph("本报告由“现场调试履历助手 V1.0”在本地离线生成。报告内容 SHA-256 用于标识报告内容快照；PDF 文件 SHA-256 在导出后写入同目录校验文件（" +
+            w.Paragraph("本报告由“现场调试台账 V1.0”在本地离线生成。报告内容 SHA-256 用于标识报告内容快照；PDF 文件 SHA-256 在导出后写入同目录校验文件（" +
                         data.SidecarFileName + "）并记入本机导出记录。SHA-256 用于检测文件变化，不构成防篡改证明。", w.FontSmall);
             w.Paragraph("导出人：" + data.ExporterName + "（" + data.ExporterEmployeeNo + "）　导出时间：" + data.ExportTimeText + "　归档编号：" +
                         (data.ArchiveNo.Length > 0 ? data.ArchiveNo : "（未填写）") + "　总页数：" + (totalPages > 0 ? totalPages.ToString() : "—") + " 页", w.FontSmall);
+
+            // ---------- 现场确认签名（最后一节，位于报告末页） ----------
+            w.Section("十五、现场确认签名");
+            w.Paragraph("报告版本：R" + data.ReportVersion + "　预览数据摘要：" + (data.SnapshotSha256 ?? string.Empty), w.FontSmall);
+            if (data.IsSigned && data.SignaturePng != null && data.SignaturePng.Length > 0)
+            {
+                if (!w.TryDrawImageBytes(data.SignaturePng, 210, 92, "现场手写签名（签署人：" + data.SignerName + "）"))
+                {
+                    w.Paragraph("签名图像无法嵌入（图像数据异常）。", w.FontSmall);
+                }
+                w.KeyValueTable(new List<KeyValuePair<string, string>>
+                {
+                    Kv("签名状态", "已签署（现场手写确认）"),
+                    Kv("签署人", (data.SignerName ?? string.Empty) + "（" + (data.SignerEmployeeNo ?? string.Empty) + "）"),
+                    Kv("签署时间", data.SignedTimeText ?? string.Empty),
+                    Kv("签名记录 ID", data.SignatureId ?? string.Empty),
+                    Kv("报告版本", "R" + data.ReportVersion)
+                });
+            }
+            else
+            {
+                w.Paragraph("未签署：本报告不含现场手写签名。", w.FontBody);
+            }
+            w.Paragraph("说明：手写签名属于软件内部现场确认记录，不等同于 CA 认证或法定电子签名，也不替代 .fclogx 归档的数字签名验证。", w.FontSmall);
             w.Paragraph("报告结束。", w.FontSmall);
 
             w.Finish();
@@ -314,6 +351,7 @@ namespace FieldCommissioningLog.Services.Reporting
             private readonly XBrush _waterBrush = new XSolidBrush(XColor.FromArgb(255, 202, 212, 223));
             private readonly XBrush _sectionBar = new XSolidBrush(XColor.FromArgb(255, 27, 94, 159));
             private readonly Dictionary<XFont, Dictionary<char, double>> _charWidths = new Dictionary<XFont, Dictionary<char, double>>();
+            private readonly List<Stream> _keepStreams = new List<Stream>();
 
             public XFont FontBody { get { return _fTableBody; } }
             public XFont FontSmall { get { return _fSmall; } }
@@ -373,7 +411,7 @@ namespace FieldCommissioningLog.Services.Reporting
                 _gfx.Restore(state);
 
                 // 页眉
-                _gfx.DrawString("现场调试履历报告", _fHeader, _mutedBrush, new XRect(ML, 24, 200, 12), XStringFormats.TopLeft);
+                _gfx.DrawString("现场调试台账报告", _fHeader, _mutedBrush, new XRect(ML, 24, 200, 12), XStringFormats.TopLeft);
                 _gfx.DrawString(_data.HeaderRightText ?? string.Empty, _fHeader, _mutedBrush, new XRect(PageW - MR - 260, 24, 260, 12), XStringFormats.TopRight);
                 _gfx.DrawLine(_linePen, ML, 42, PageW - MR, 42);
 
@@ -533,6 +571,38 @@ namespace FieldCommissioningLog.Services.Reporting
                         _gfx.DrawRectangle(_borderPen, ML, _y, dw, dh);
                         _y += dh + 2;
                         Paragraph(caption, _fSmall);
+                        _y += 4;
+                        return true;
+                    }
+                }
+                catch
+                {
+                    return false;
+                }
+            }
+
+            /// <summary>把内存中的 PNG（例如手写签名位图）画到当前页；流保持在文档保存前有效。</summary>
+            public bool TryDrawImageBytes(byte[] bytes, double maxW, double maxH, string caption)
+            {
+                if (bytes == null || bytes.Length == 0) return false;
+                try
+                {
+                    var ms = new MemoryStream(bytes);
+                    _keepStreams.Add(ms);
+                    using (var img = XImage.FromStream(ms))
+                    {
+                        double iw = img.PixelWidth;
+                        double ih = img.PixelHeight;
+                        if (iw <= 0 || ih <= 0) return false;
+                        double scale = Math.Min(maxW / iw, maxH / ih);
+                        if (scale > 1.0) scale = 1.0;
+                        double dw = iw * scale;
+                        double dh = ih * scale;
+                        EnsureSpace(dh + 26);
+                        _gfx.DrawImage(img, ML, _y, dw, dh);
+                        _gfx.DrawRectangle(_borderPen, ML, _y, dw, dh);
+                        _y += dh + 2;
+                        if (!string.IsNullOrEmpty(caption)) Paragraph(caption, _fSmall);
                         _y += 4;
                         return true;
                     }

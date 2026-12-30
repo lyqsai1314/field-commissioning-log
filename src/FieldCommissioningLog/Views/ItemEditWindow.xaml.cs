@@ -5,15 +5,20 @@ using FieldCommissioningLog.Services;
 
 namespace FieldCommissioningLog.Views
 {
-    /// <summary>编辑检查条目（字段 + 修改原因）；保存时由 ExecutionService 生成新版本与修改事件。</summary>
+    /// <summary>
+    /// §7.5 个人修订/补充检查条目（字段 + 原因 + 可选补充说明）。
+    /// 保存时由 ExecutionService 新增 item_changes 个人变更/补充记录、新版本与修改事件；来源基线不改写。
+    /// </summary>
     public partial class ItemEditWindow : Window
     {
         public ItemEditFields Fields { get; private set; }
         public string Reason { get; private set; }
+        private readonly TaskItem _orig;
 
-        public ItemEditWindow(TaskItem item)
+        public ItemEditWindow(TaskItem item, string originText = null, int changeCount = 0)
         {
             InitializeComponent();
+            _orig = item;
             CodeBox.Text = item.CheckCode ?? string.Empty;
             NameBox.Text = item.ItemName ?? string.Empty;
             CategoryBox.Text = item.Category ?? string.Empty;
@@ -22,7 +27,9 @@ namespace FieldCommissioningLog.Views
             DefaultRemarkBox.Text = item.DefaultRemark ?? string.Empty;
             SortBox.Text = item.SortOrder.ToString();
             RequiredCheck.IsChecked = item.IsRequired;
-            Loaded += delegate { ReasonBox.Focus(); };
+            OriginHint.Text = (string.IsNullOrEmpty(originText) ? "（无基线记录）" : originText)
+                              + (changeCount > 0 ? "\n已有个人变更/补充记录 " + changeCount + " 条，本次保存将追加第 " + (changeCount + 1) + " 条。" : string.Empty);
+            Loaded += delegate { NameBox.Focus(); };
         }
 
         private void Ok_Click(object sender, RoutedEventArgs e)
@@ -38,23 +45,39 @@ namespace FieldCommissioningLog.Views
                 SortBox.Focus();
                 return;
             }
+            string category = (CategoryBox.Text ?? string.Empty).Trim();
+            string post = (PostBox.Text ?? string.Empty).Trim();
+            string standard = (StandardBox.Text ?? string.Empty).Trim();
+            string defaultRemark = (DefaultRemarkBox.Text ?? string.Empty).Trim();
+            bool required = RequiredCheck.IsChecked == true;
+            string supplement = (SupplementBox.Text ?? string.Empty).Trim();
             string reason = (ReasonBox.Text ?? string.Empty).Trim();
-            if (reason.Length == 0)
+
+            bool fieldChanged = !string.Equals(code, _orig.CheckCode ?? string.Empty, StringComparison.Ordinal)
+                || !string.Equals(name, _orig.ItemName ?? string.Empty, StringComparison.Ordinal)
+                || !string.Equals(category, _orig.Category ?? string.Empty, StringComparison.Ordinal)
+                || !string.Equals(post, _orig.Post ?? string.Empty, StringComparison.Ordinal)
+                || !string.Equals(standard, _orig.CheckStandard ?? string.Empty, StringComparison.Ordinal)
+                || !string.Equals(defaultRemark, _orig.DefaultRemark ?? string.Empty, StringComparison.Ordinal)
+                || required != _orig.IsRequired
+                || sort != _orig.SortOrder;
+            if (!fieldChanged && supplement.Length == 0)
             {
-                Msg.Text = "请填写修改原因（将写入事件与审计记录）。";
-                ReasonBox.Focus();
+                Msg.Text = "未修改任何字段，请填写个人补充说明后再保存。";
+                SupplementBox.Focus();
                 return;
             }
             Fields = new ItemEditFields
             {
                 CheckCode = code,
                 ItemName = name,
-                Category = (CategoryBox.Text ?? string.Empty).Trim(),
-                Post = (PostBox.Text ?? string.Empty).Trim(),
-                CheckStandard = (StandardBox.Text ?? string.Empty).Trim(),
-                DefaultRemark = (DefaultRemarkBox.Text ?? string.Empty).Trim(),
+                Category = category,
+                Post = post,
+                CheckStandard = standard,
+                DefaultRemark = defaultRemark,
                 SortOrder = sort,
-                IsRequired = RequiredCheck.IsChecked == true
+                IsRequired = required,
+                Supplement = supplement
             };
             Reason = reason;
             DialogResult = true;

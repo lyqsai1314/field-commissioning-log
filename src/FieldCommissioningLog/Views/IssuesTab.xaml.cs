@@ -87,6 +87,27 @@ namespace FieldCommissioningLog.Views
             ShowSelected();
         }
 
+        /// <summary>点击遮罩（卡片以外区域）关闭详情；卡片内部点击由 DetailCard_Click 拦截。</summary>
+        private void DetailOverlay_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (ReferenceEquals(e.OriginalSource, DetailOverlay)) CloseDetail_Click(sender, e);
+            e.Handled = true;
+        }
+
+        private void DetailCard_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+        }
+
+        /// <summary>Esc 关闭详情（不干扰弹框内输入框的键盘操作）。</summary>
+        private void DetailOverlay_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key != System.Windows.Input.Key.Escape) return;
+            if (DetailOverlay.Visibility != Visibility.Visible) return;
+            CloseDetail_Click(sender, e);
+            e.Handled = true;
+        }
+
         private void CloseDetail_Click(object sender, RoutedEventArgs e)
         {
             _loading = true;
@@ -101,10 +122,10 @@ namespace FieldCommissioningLog.Views
             var row = IssueGrid.SelectedItem as IssueRow;
             if (row == null)
             {
-                DetailPanel.Visibility = Visibility.Collapsed;
+                DetailOverlay.Visibility = Visibility.Collapsed;
                 return;
             }
-            DetailPanel.Visibility = Visibility.Visible;
+            DetailOverlay.Visibility = Visibility.Visible;
             DetailHint.Text = string.Empty;
             _selectedIssueId = row.IssueId;
             var iss = row.Raw;
@@ -156,7 +177,7 @@ namespace FieldCommissioningLog.Views
             catch (Exception ex)
             {
                 LogService.Error("登记问题失败", ex);
-                MessageBox.Show(Owner, "登记问题失败：" + ex.Message, "问题整改", MessageBoxButton.OK, MessageBoxImage.Warning);
+                DialogService.Warn(Owner, "问题整改", "登记问题失败：" + ex.Message);
             }
         }
 
@@ -176,7 +197,7 @@ namespace FieldCommissioningLog.Views
             catch (Exception ex)
             {
                 LogService.Error("添加处理过程失败", ex);
-                MessageBox.Show(Owner, "添加处理过程失败：" + ex.Message, "问题整改", MessageBoxButton.OK, MessageBoxImage.Warning);
+                DialogService.Warn(Owner, "问题整改", "添加处理过程失败：" + ex.Message);
             }
         }
 
@@ -200,7 +221,7 @@ namespace FieldCommissioningLog.Views
             catch (Exception ex)
             {
                 LogService.Error("添加问题附件失败", ex);
-                MessageBox.Show(Owner, "添加附件失败：" + ex.Message, "问题整改", MessageBoxButton.OK, MessageBoxImage.Warning);
+                DialogService.Warn(Owner, "问题整改", "添加附件失败：" + ex.Message);
             }
         }
 
@@ -219,7 +240,7 @@ namespace FieldCommissioningLog.Views
             catch (Exception ex)
             {
                 LogService.Error("记录复测失败", ex);
-                MessageBox.Show(Owner, "记录复测失败：" + ex.Message, "问题整改", MessageBoxButton.OK, MessageBoxImage.Warning);
+                DialogService.Warn(Owner, "问题整改", "记录复测失败：" + ex.Message);
             }
         }
 
@@ -232,7 +253,7 @@ namespace FieldCommissioningLog.Views
             string ask = iss.RetestAtUtc == null
                 ? "该问题尚未记录复测。仍要直接关闭吗？\n\n关闭后不能再添加处理、附件或复测记录（历史与日志仍保留）。"
                 : "确定关闭该问题吗？\n\n关闭后不能再添加处理、附件或复测记录（历史与日志仍保留）。";
-            if (MessageBox.Show(Owner, ask, "关闭问题", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            if (!DialogService.Confirm(Owner, "关闭问题", ask, "关闭问题", "取消", true)) return;
             string detail = PromptWindow.Show(Owner, "关闭问题", "关闭说明（可选，例如：复测通过，问题关闭）：", null, true, false);
             if (detail == null) return;
             try
@@ -244,7 +265,7 @@ namespace FieldCommissioningLog.Views
             catch (Exception ex)
             {
                 LogService.Error("关闭问题失败", ex);
-                MessageBox.Show(Owner, "关闭问题失败：" + ex.Message, "问题整改", MessageBoxButton.OK, MessageBoxImage.Warning);
+                DialogService.Warn(Owner, "问题整改", "关闭问题失败：" + ex.Message);
             }
         }
     }

@@ -162,8 +162,7 @@ namespace FieldCommissioningLog.Views
             catch (Exception ex)
             {
                 LogService.Error("创建备份失败", ex);
-                Toast("备份失败：" + ex.Message, true);
-                MessageBox.Show(Window.GetWindow(this), "备份失败：" + ex.Message, "数据备份", MessageBoxButton.OK, MessageBoxImage.Error);
+                DialogService.Error(Window.GetWindow(this), "数据备份", "备份失败：" + ex.Message);
             }
             finally
             {
@@ -176,27 +175,42 @@ namespace FieldCommissioningLog.Views
             if (Svc == null) return;
             var row = BackupGrid.SelectedItem as BackupRow;
             if (row == null) return;
-            var confirm = MessageBox.Show(Window.GetWindow(this),
+            var owner = Window.GetWindow(this);
+            bool sure = DialogService.ConfirmDanger(owner, "恢复备份",
                 "将用以下备份覆盖当前数据库：\n" + row.FileName + "（修改时间 " + row.TimeText + "，" + row.SizeText + "）\n\n" +
                 "· 恢复前会校验备份完整性，并自动对当前数据库做保护性备份；\n" +
                 "· 恢复成功后需要重新登录；\n" +
                 "· Attachments/、Reports/ 中的文件不会回滚，仅数据库内容恢复。\n\n确定恢复吗？",
-                "恢复备份", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-            if (confirm != MessageBoxResult.Yes) return;
+                "确认恢复", "取消");
+            if (!sure) return;
             try
             {
                 Mouse.OverrideCursor = Cursors.Wait;
-                string protective = Svc.Backup.RestoreBackup(row.FilePath, Svc.Session.CurrentUser, Svc.Session.SessionId);
+                var res = Svc.Backup.RestoreBackupEx(row.FilePath, Svc.Session.CurrentUser, Svc.Session.SessionId);
                 Mouse.OverrideCursor = null;
-                MessageBox.Show(Window.GetWindow(this),
-                    "恢复成功并通过完整性校验。\n\n恢复前保护性备份：" + Path.GetFileName(protective) + "\n\n点击「确定」后将返回登录界面，请重新登录。",
-                    "恢复备份", MessageBoxButton.OK, MessageBoxImage.Information);
-                if (RestoreCompleted != null) RestoreCompleted();
+                if (res.Success)
+                {
+                    DialogService.Success(owner, "恢复备份",
+                        "恢复成功并通过完整性校验。\n\n恢复前保护性备份：" + Path.GetFileName(res.ProtectiveBackupPath) +
+                        "\n\n点击「确定」后将返回登录界面，请重新登录。");
+                    if (RestoreCompleted != null) RestoreCompleted();
+                }
+                else
+                {
+                    LogService.Error("恢复备份失败：" + res.ErrorMessage);
+                    if (!res.RollbackSucceeded && res.RollbackAttempted)
+                    {
+                        LogService.Error("回滚失败：" + res.RollbackError);
+                    }
+                    // 失败反馈包含：回滚结果、保护性备份路径、当前数据状态与手工恢复步骤（统一对话框支持复制内容）
+                    DialogService.Error(owner, "恢复备份", res.UserMessage);
+                    LoadBackups(row.FilePath);
+                }
             }
             catch (Exception ex)
             {
                 LogService.Error("恢复备份失败", ex);
-                MessageBox.Show(Window.GetWindow(this), "恢复失败：" + ex.Message, "恢复备份", MessageBoxButton.OK, MessageBoxImage.Error);
+                DialogService.Error(owner, "恢复备份", "恢复失败：" + ex.Message + "\n\n当前数据未受影响，请刷新备份列表后重试。");
                 LoadBackups(row.FilePath);
             }
             finally

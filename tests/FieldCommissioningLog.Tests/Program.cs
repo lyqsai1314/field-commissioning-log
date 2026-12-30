@@ -32,6 +32,26 @@ namespace FieldCommissioningLog.Tests
                 return 0;
             }
 
+            if (args.Length >= 2 && args[0] == "--probe-com")
+            {
+                try
+                {
+                    var svc = new FieldCommissioningLog.Services.ExcelImportService();
+                    var pp = svc.ParseFileWithExcelCom(args[1]);
+                    Console.WriteLine("PROBE-COM OK channel=" + pp.SourceChannel + " kind=" + pp.SourceKind + " rows=" + pp.Rows.Count +
+                                      " errors=" + pp.Errors.Count + (pp.Rows.Count > 0 ? " / first=" + pp.Rows[0].CheckCode + " " + pp.Rows[0].ItemName : ""));
+                }
+                catch (FieldCommissioningLog.Services.ExcelComException ex)
+                {
+                    Console.WriteLine("PROBE-COM ERROR kind=" + ex.Kind + " : " + ex.Message);
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("PROBE-COM ERROR: " + ex);
+                }
+                return 0;
+            }
+
             var tests = BuildTests();
 
             if (args.Length >= 2 && args[0] == "--one")
@@ -87,6 +107,8 @@ namespace FieldCommissioningLog.Tests
             ExecutionTests.Register(tests);
             ExportReportTests.Register(tests);
             BackupTests.Register(tests);
+            ArchiveTests.Register(tests);
+            OriginTests.Register(tests);
             return tests;
         }
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using ClosedXML.Excel;
 using FieldCommissioningLog.Models;
 using FieldCommissioningLog.Services;
@@ -18,6 +19,8 @@ namespace FieldCommissioningLog.Tests
             list.Add(new KeyValuePair<string, Action>("Excel 参考清单（docs 中 MPMES/MP视觉）：合并大类顺延、列映射、导入", Excel_ReferenceChecklists));
             list.Add(new KeyValuePair<string, Action>("Excel 导出：当前清单/模板 XLSX 可再次导入（往返）", Excel_TemplateExport_RoundTrip));
             list.Add(new KeyValuePair<string, Action>("Excel 导出：执行明细 XLSX 含状态、备注与状态变更历史", Excel_ExecutionDetailExport));
+            list.Add(new KeyValuePair<string, Action>("Excel COM 通道：未安装 Excel / COM 启动失败 分别给出可识别错误；普通 XLSX 通道不受影响", ExcelCom_NotInstalled_StartFailed));
+            list.Add(new KeyValuePair<string, Action>("Excel COM 通道：错误分类（无解密权限 / 文件损坏 / 公司插件拒绝 / 未安装）与提示信息区分", ExcelCom_ErrorClassification));
         }
 
         private static void Excel_StandardTemplate_Preview()
@@ -437,6 +440,102 @@ namespace FieldCommissioningLog.Tests
                     AssertEx.True(histRows.Any(r => r.Cell(4).GetString() == "状态记录" && r.Cell(6).GetString() == "异常" && r.Cell(7).GetString() == "发现异响"));
                 }
             }
+        }
+
+        private static void ExcelCom_NotInstalled_StartFailed()
+        {
+            var oldResolver = ExcelComWorkbookGrid.TypeResolver;
+            var oldFactory = ExcelComWorkbookGrid.InstanceFactory;
+            try
+            {
+                string xlsx = Path.Combine(Path.GetTempPath(), "fieldlog_com_test_" + Guid.NewGuid().ToString("N") + ".xlsx");
+                TestExcelFactory.WriteStandardTemplate(xlsx, "COM-001", "COM 通道测试", "V1", new[]
+                {
+                    new[] { "C-001", "电工", "软件", "确认软件版本", "与清单一致", "是", "1", "" },
+                    new[] { "C-002", "电工", "软件", "确认 PLC 通讯", "无报警", "是", "2", "" }
+                });
+                try
+                {
+                    var svc = new ExcelImportService();
+
+                    // 1) Excel 未安装
+                    ExcelComWorkbookGrid.TypeResolver = delegate { return null; };
+                    bool threw = false;
+                    try { svc.ParseFileWithExcelCom(xlsx); }
+                    catch (ExcelComException ex)
+                    {
+                        threw = ex.Kind == ExcelComErrorKind.ExcelNotInstalled;
+                        AssertEx.Contains("未检测到 Microsoft Excel", ex.Message);
+                    }
+                    AssertEx.True(threw, "Excel 未安装应抛出 ExcelNotInstalled");
+                    AssertEx.False(ExcelComWorkbookGrid.IsExcelInstalled());
+
+                    // 普通 XLSX 通道（ClosedXML）不受影响
+                    var p = svc.ParseFile(xlsx);
+                    AssertEx.Equal("Standard", p.SourceKind);
+                    AssertEx.Equal(ExcelImportService.SourceChannelClosedXml, p.SourceChannel);
+                    AssertEx.Equal(2, p.Rows.Count);
+
+                    // 2) COM 启动失败（CO_E_SERVER_EXEC_FAILURE）
+                    ExcelComWorkbookGrid.TypeResolver = delegate { return typeof(object); };
+                    ExcelComWorkbookGrid.InstanceFactory = delegate(Type t) { throw new COMException("server execution failed", unchecked((int)0x80080005)); };
+                    threw = false;
+                    try { svc.ParseFileWithExcelCom(xlsx); }
+                    catch (ExcelComException ex)
+                    {
+                        threw = ex.Kind == ExcelComErrorKind.StartFailed;
+                        AssertEx.Contains("无法启动 Excel COM", ex.Message);
+                    }
+                    AssertEx.True(threw, "COM 启动失败应抛出 StartFailed");
+
+                    // 3) 文件不存在 / 无效文件（普通通道解析失败 → 引导切换 Excel COM）
+                    AssertEx.Throws<ExcelComException>(() => svc.ParseFileWithExcelCom(Path.Combine(Path.GetTempPath(), "no_such_fieldlog.xlsx")));
+                    string junk = Path.Combine(Path.GetTempPath(), "fieldlog_junk_" + Guid.NewGuid().ToString("N") + ".xlsx");
+                    File.WriteAllText(junk, "not a zip");
+                    AssertEx.Throws<Exception>(() => svc.ParseFile(junk));
+                    try { File.Delete(junk); } catch { }
+                    AssertEx.True(!svc.ParseFile(xlsx).HasBlockingErrors, "普通通道回归正常");
+                }
+                finally
+                {
+                    try { File.Delete(xlsx); } catch { }
+                }
+            }
+            finally
+            {
+                ExcelComWorkbookGrid.TypeResolver = oldResolver;
+                ExcelComWorkbookGrid.InstanceFactory = oldFactory;
+            }
+        }
+
+        private static void ExcelCom_ErrorClassification()
+        {
+            // 未安装 / 启动失败
+            AssertEx.Equal(ExcelComErrorKind.ExcelNotInstalled, ExcelComErrors.Classify(new COMException("Retrieving the COM class factory for component with CLSID ... 80040154", unchecked((int)0x80040154))));
+            AssertEx.Equal(ExcelComErrorKind.StartFailed, ExcelComErrors.Classify(new COMException("The server execution failed", unchecked((int)0x80080005))));
+            // 无解密权限 / 受密码/IRM 保护
+            AssertEx.Equal(ExcelComErrorKind.DecryptPermissionDenied, ExcelComErrors.Classify(new COMException("无法打开文件，因为文件受密码保护或已加密。", unchecked((int)0x800A03EC))));
+            AssertEx.Equal(ExcelComErrorKind.DecryptPermissionDenied, ExcelComErrors.Classify(new COMException("该工作簿受信息权限管理(IRM)保护，当前用户没有权限。", unchecked((int)0x800A03EC))));
+            AssertEx.Equal(ExcelComErrorKind.DecryptPermissionDenied, ExcelComErrors.Classify(new UnauthorizedAccessException("Access is denied.")));
+            // 公司插件 / 安全策略拒绝
+            AssertEx.Equal(ExcelComErrorKind.PolicyOrPluginDenied, ExcelComErrors.Classify(new COMException("公司文档安全插件（DRM）拒绝了本次访问：外发受控。", unchecked((int)0x800A03EC))));
+            AssertEx.Equal(ExcelComErrorKind.PolicyOrPluginDenied, ExcelComErrors.Classify(new COMException("Excel 加载项安全策略阻止打开该文档。", unchecked((int)0x800A03EC))));
+            // 文件损坏 / 格式不符
+            AssertEx.Equal(ExcelComErrorKind.FileCorrupted, ExcelComErrors.Classify(new COMException("Excel 无法打开文件“a.xlsx”。文件格式无效或已损坏，扩展名与内容格式不符。", unchecked((int)0x800A03EC))));
+            AssertEx.Equal(ExcelComErrorKind.FileNotFound, ExcelComErrors.Classify(new FileNotFoundException("x.xlsx")));
+
+            var seen = new HashSet<string>();
+            foreach (ExcelComErrorKind k in Enum.GetValues(typeof(ExcelComErrorKind)))
+            {
+                string d = ExcelComErrors.Describe(k, "detail");
+                AssertEx.True(!string.IsNullOrEmpty(d), "错误提示不能为空：" + k);
+                if (k != ExcelComErrorKind.OpenFailed && k != ExcelComErrorKind.ReadFailed)
+                {
+                    AssertEx.True(seen.Add(d), "各类错误提示应可区分：" + k);
+                }
+            }
+            AssertEx.Contains("不绕过任何权限", ExcelComErrors.Describe(ExcelComErrorKind.DecryptPermissionDenied, "x"));
+            AssertEx.Contains("不绕过", ExcelComErrors.Describe(ExcelComErrorKind.PolicyOrPluginDenied, "x"));
         }
     }
 }

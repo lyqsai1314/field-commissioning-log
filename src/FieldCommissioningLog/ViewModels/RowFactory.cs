@@ -84,11 +84,16 @@ namespace FieldCommissioningLog.ViewModels
             };
         }
 
-        public static ItemRow ItemRow(TaskItem it, Dictionary<string, User> users, ItemReview latestReview, bool hasDraft, bool anomaly)
+        public static ItemRow ItemRow(TaskItem it, Dictionary<string, User> users, ItemReview latestReview, bool hasDraft, bool anomaly,
+            ItemOrigin origin = null, IList<ItemChangeRecord> changes = null, string currentUserId = null)
         {
             var flags = new List<string>();
             if (hasDraft) flags.Add("草稿");
             if (anomaly) flags.Add("时间异常");
+            int changeCount = changes != null ? changes.Count : 0;
+            string sourceLabel = it.Source == ItemSources.Manual ? "个人新增" : "Excel 导入";
+            bool canModify = it.IsActive && !(it.Source == ItemSources.Manual
+                && !string.Equals(it.CreatedBy, currentUserId, StringComparison.OrdinalIgnoreCase));
             return new ItemRow
             {
                 TaskItemId = it.TaskItemId,
@@ -103,7 +108,12 @@ namespace FieldCommissioningLog.ViewModels
                 StatusBg = StatusPalette.Background(it.CurrentStatus),
                 ReviewText = latestReview == null ? "未复核" : ReviewResults.Display(latestReview.ReviewResult),
                 ReviewFg = latestReview == null ? UiBrushes.Muted : (latestReview.ReviewResult == ReviewResults.Pass ? UiBrushes.SuccessFg : UiBrushes.DangerFg),
-                SourceText = it.Source == ItemSources.Manual ? "手动新增" : "Excel 导入",
+                SourceText = sourceLabel,
+                OriginBadgeText = changeCount > 0 ? sourceLabel + " · 已修订" + changeCount : sourceLabel,
+                OriginText = ItemContentFormatter.FormatOrigin(origin, users),
+                ChangesText = changeCount > 0 ? ItemContentFormatter.FormatChanges(changes, users) : string.Empty,
+                ChangeCount = changeCount,
+                CanModify = canModify,
                 ActiveText = it.IsActive ? "有效" : "已撤销",
                 ActiveFg = it.IsActive ? UiBrushes.SuccessFg : UiBrushes.NeutralFg,
                 ActiveBg = it.IsActive ? UiBrushes.SuccessBg : UiBrushes.NeutralBg,
@@ -174,13 +184,15 @@ namespace FieldCommissioningLog.ViewModels
             };
         }
 
-        public static UpdateRow UpdateRow(SoftwareUpdate u, Dictionary<string, User> users)
+        public static UpdateRow UpdateRow(SoftwareUpdate u, Dictionary<string, User> users, IList<SoftwareUpdateHistory> history = null)
         {
             string file = string.Empty;
             if (!string.IsNullOrEmpty(u.SourceFileName)) file = u.SourceFileName;
             if (u.SourceFileSize > 0) file += "（" + Size(u.SourceFileSize) + "）";
             var flags = new List<string>();
             if (u.IsTimeAnomaly) flags.Add("时间异常");
+            int changeCount = history != null ? history.Count : 0;
+            if (changeCount > 0) flags.Add("修改/补充" + changeCount);
             return new UpdateRow
             {
                 UpdateId = u.UpdateId,
@@ -197,6 +209,8 @@ namespace FieldCommissioningLog.ViewModels
                 SourceFilePath = u.SourceFilePath,
                 Content = u.UpdateContent,
                 Remark = u.Remark,
+                ChangeCount = changeCount,
+                HistoryText = changeCount > 0 ? SoftwareUpdateHistoryFormatter.FormatAll(history, users) : string.Empty,
                 FlagsText = string.Join("、", flags),
                 FlagsFg = UiBrushes.AnomalyFg
             };
@@ -293,7 +307,7 @@ namespace FieldCommissioningLog.ViewModels
             };
         }
 
-        public static ExportRow ExportRow(ReportExport e, string absolutePath, Dictionary<string, User> users)
+        public static ExportRow ExportRow(ReportExport e, string absolutePath, Dictionary<string, User> users, ReportSignature sig = null)
         {
             bool exists = !string.IsNullOrEmpty(absolutePath) && File.Exists(absolutePath);
             string verify = "未校验";
@@ -323,7 +337,12 @@ namespace FieldCommissioningLog.ViewModels
                 AbsolutePath = absolutePath,
                 VerifyText = verify,
                 VerifyFg = fg,
-                FlagsText = e.IsTimeAnomaly ? "时间异常" : string.Empty
+                FlagsText = e.IsTimeAnomaly ? "时间异常" : string.Empty,
+                VersionText = e.ReportVersion > 0 ? "R" + e.ReportVersion : "—",
+                SignatureText = !string.IsNullOrEmpty(e.SignatureId) ? "已签署" : "未签署",
+                SignerText = !string.IsNullOrEmpty(e.SignatureId)
+                    ? (sig != null ? sig.SignerName + "（" + sig.SignerEmployeeNo + "）" : "已签署")
+                    : "未签署"
             };
         }
     }

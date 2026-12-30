@@ -13,10 +13,10 @@
         <Border Grid.Row="0" Background="{StaticResource BrushSurface}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,0,1" Padding="20,0">
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Width="32" Height="32" CornerRadius="8" Background="{StaticResource BrushAccent}">
-                        <TextBlock Text="履" FontSize="15" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <TextBlock Text="现场调试履历助手" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource BrushText}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                    <Image Source="/Assets/logo-128.png" Width="32" Height="32" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center" />
+                    <TextBlock Text="现场调试台账" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource BrushText}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                    <Button x:Name="OpenArchiveBtn" Content="打开归档" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="18,0,0,0" Click="OpenArchive_Click"
+                            ToolTip="只读查看 .fclogx 归档（先验证完整性哈希与可信来源签名）" />
                 </StackPanel>
 
                 <!-- 用户入口（头像 + 姓名菜单） -->

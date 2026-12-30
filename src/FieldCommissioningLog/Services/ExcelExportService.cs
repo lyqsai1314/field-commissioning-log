@@ -98,7 +98,7 @@ namespace FieldCommissioningLog.Services
                 note.Cell(2, 1).Value = "TemplateVersion";
                 note.Cell(2, 2).Value = TemplateVersion;
                 note.Cell(3, 1).Value = "说明";
-                note.Cell(3, 2).Value = "本文件由 现场调试履历助手 V1.0 导出，可修改后再次导入（标准模板：任务信息 + 检查清单）。";
+                note.Cell(3, 2).Value = "本文件由 现场调试台账 V1.0 导出，可修改后再次导入（标准模板：任务信息 + 检查清单）。";
                 note.Cell(4, 1).Value = "来源任务编号";
                 note.Cell(4, 2).Value = task.TaskNo;
                 note.Cell(5, 1).Value = "导出人";
@@ -121,6 +121,7 @@ namespace FieldCommissioningLog.Services
             List<ItemReview> reviews = new List<ItemReview>();
             List<ImportBatch> batches = new List<ImportBatch>();
             Dictionary<string, User> users = new Dictionary<string, User>();
+            List<ItemChangeRecord> changes = new List<ItemChangeRecord>();
             _db.Read(conn =>
             {
                 task = TaskRepository.GetById(conn, null, taskId);
@@ -129,12 +130,20 @@ namespace FieldCommissioningLog.Services
                 events = EventRepository.ListByTask(conn, null, taskId);
                 reviews = ReviewRepository.ListByTask(conn, null, taskId);
                 batches = ImportBatchRepository.ListByTask(conn, null, taskId);
+                changes = ItemChangeRepository.ListByTask(conn, null, taskId);
                 users = new Dictionary<string, User>(StringComparer.OrdinalIgnoreCase);
                 foreach (var u in UserRepository.ListAll(conn, null)) users[u.UserId] = u;
                 return 0;
             });
 
             var itemMap = items.ToDictionary(i => i.TaskItemId, i => i);
+            var changesByItem = new Dictionary<string, List<ItemChangeRecord>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var ch in changes)
+            {
+                List<ItemChangeRecord> list;
+                if (!changesByItem.TryGetValue(ch.TaskItemId, out list)) { list = new List<ItemChangeRecord>(); changesByItem[ch.TaskItemId] = list; }
+                list.Add(ch);
+            }
             var now = _time.PeekNow();
 
             using (var wb = new XLWorkbook())
@@ -171,7 +180,7 @@ namespace FieldCommissioningLog.Services
 
                 // 2) 检查明细
                 var detail = wb.AddWorksheet("检查明细");
-                string[] dHeaders = { "检查编号", "分类", "岗位", "检查项目", "检查标准", "是否必做", "排序", "当前状态", "备注", "最近复核", "来源", "是否有效", "版本", "条目UUID", "最后操作人", "最后操作时间" };
+                string[] dHeaders = { "检查编号", "分类", "岗位", "检查项目", "检查标准", "是否必做", "排序", "当前状态", "备注", "最近复核", "来源", "是否有效", "版本", "条目UUID", "最后操作人", "最后操作时间", "来源基线（导入原文 / 个人新增初始值）", "个人变更/补充记录" };
                 WriteHeader(detail, 1, dHeaders);
                 int row = 2;
                 var latestReview = new Dictionary<string, ItemReview>(StringComparer.OrdinalIgnoreCase);
@@ -195,9 +204,13 @@ namespace FieldCommissioningLog.Services
                     detail.Cell(row, 14).Value = it.TaskItemId;
                     detail.Cell(row, 15).Value = UserDisplay(users, it.LastOperatorUserId);
                     detail.Cell(row, 16).Value = it.LastStatusAtUtc == null ? string.Empty : TimeText.ToLocalDisplay(it.LastStatusAtUtc);
+                    detail.Cell(row, 17).Value = ItemContentFormatter.FormatOrigin(ItemOrigin.Parse(it.OriginJson), users);
+                    List<ItemChangeRecord> itemCh;
+                    changesByItem.TryGetValue(it.TaskItemId, out itemCh);
+                    detail.Cell(row, 18).Value = itemCh != null && itemCh.Count > 0 ? ItemContentFormatter.FormatChanges(itemCh, users) : "无个人变更/补充记录";
                     row++;
                 }
-                SetWidths(detail, new[] { 13.0, 16.0, 10.0, 42.0, 36.0, 9.0, 6.0, 10.0, 30.0, 10.0, 12.0, 9.0, 6.0, 38.0, 12.0, 20.0 });
+                SetWidths(detail, new[] { 13.0, 16.0, 10.0, 42.0, 36.0, 9.0, 6.0, 10.0, 30.0, 10.0, 12.0, 9.0, 6.0, 38.0, 12.0, 20.0, 70.0, 70.0 });
                 if (items.Count > 0) detail.Range(1, 1, row - 1, dHeaders.Length).SetAutoFilter();
                 detail.SheetView.FreezeRows(1);
 
@@ -267,6 +280,34 @@ namespace FieldCommissioningLog.Services
                     row++;
                 }
                 SetWidths(bSheet, new[] { 20.0, 11.0, 34.0, 12.0, 68.0, 10.0, 36.0, 10.0 });
+
+                // 6) §7.5 个人变更/补充记录（完整前后版本；与界面/PDF 同口径）
+                var cSheet = wb.AddWorksheet("个人变更记录");
+                string[] cHeaders = { "时间", "检查编号", "当前检查项目", "变更类型", "变更字段", "变更前完整快照", "变更后完整快照", "个人补充说明", "原因", "操作人", "操作人工号", "变更后版本", "时间异常" };
+                WriteHeader(cSheet, 1, cHeaders);
+                row = 2;
+                foreach (var ch in changes)
+                {
+                    TaskItem it;
+                    itemMap.TryGetValue(ch.TaskItemId, out it);
+                    cSheet.Cell(row, 1).Value = TimeText.ToLocalDisplay(ch.ChangedAtUtc);
+                    cSheet.Cell(row, 2).Value = it != null ? it.CheckCode : string.Empty;
+                    cSheet.Cell(row, 3).Value = it != null ? it.ItemName : string.Empty;
+                    cSheet.Cell(row, 4).Value = ItemChangeTypes.Display(ch.ChangeType);
+                    cSheet.Cell(row, 5).Value = ch.ChangedFields;
+                    cSheet.Cell(row, 6).Value = ItemContentFormatter.DescribeSnapshotJson(ch.BeforeJson);
+                    cSheet.Cell(row, 7).Value = ItemContentFormatter.DescribeSnapshotJson(ch.AfterJson);
+                    cSheet.Cell(row, 8).Value = ch.Supplement;
+                    cSheet.Cell(row, 9).Value = ch.Reason;
+                    cSheet.Cell(row, 10).Value = UserName(users, ch.OperatorUserId);
+                    cSheet.Cell(row, 11).Value = UserEmployeeNo(users, ch.OperatorUserId);
+                    cSheet.Cell(row, 12).Value = ch.VersionAfter;
+                    cSheet.Cell(row, 13).Value = ch.IsTimeAnomaly ? "时间异常" : string.Empty;
+                    row++;
+                }
+                SetWidths(cSheet, new[] { 20.0, 12.0, 32.0, 10.0, 20.0, 60.0, 60.0, 36.0, 28.0, 10.0, 10.0, 8.0, 10.0 });
+                if (changes.Count > 0) cSheet.Range(1, 1, row - 1, cHeaders.Length).SetAutoFilter();
+                cSheet.SheetView.FreezeRows(1);
 
                 SaveAtomic(wb, outputPath);
             }

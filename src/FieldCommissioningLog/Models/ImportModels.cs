@@ -75,6 +75,8 @@ namespace FieldCommissioningLog.Models
         public string Sha256 { get; set; }
         /// <summary>Standard（标准模板）/ Reference（参考清单单表）。</summary>
         public string SourceKind { get; set; }
+        /// <summary>读取通道：ClosedXML（普通 XLSX）/ ExcelCOM（当前授权 Windows 用户 Excel 只读打开，如公司加密文档）。</summary>
+        public string SourceChannel { get; set; }
         public string TemplateVersion { get; set; }
         /// <summary>参考清单没有任务信息工作表时为 false，需要在预览窗口补填任务编号/名称。</summary>
         public bool TaskInfoFromFile { get; set; }

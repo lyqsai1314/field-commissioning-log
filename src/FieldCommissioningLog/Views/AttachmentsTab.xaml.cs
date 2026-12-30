@@ -86,6 +86,27 @@ namespace FieldCommissioningLog.Views
             ShowDetail(AttGrid.SelectedItem as AttachmentRow);
         }
 
+        /// <summary>点击遮罩（卡片以外区域）关闭详情；卡片内部点击由 DetailCard_Click 拦截。</summary>
+        private void DetailOverlay_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (ReferenceEquals(e.OriginalSource, DetailOverlay)) CloseDetail_Click(sender, e);
+            e.Handled = true;
+        }
+
+        private void DetailCard_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+        }
+
+        /// <summary>Esc 关闭详情（不干扰弹框内输入框的键盘操作）。</summary>
+        private void DetailOverlay_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key != System.Windows.Input.Key.Escape) return;
+            if (DetailOverlay.Visibility != Visibility.Visible) return;
+            CloseDetail_Click(sender, e);
+            e.Handled = true;
+        }
+
         private void CloseDetail_Click(object sender, RoutedEventArgs e)
         {
             _suppress = true;
@@ -103,10 +124,10 @@ namespace FieldCommissioningLog.Views
         {
             if (row == null)
             {
-                DetailPanel.Visibility = Visibility.Collapsed;
+                DetailOverlay.Visibility = Visibility.Collapsed;
                 return;
             }
-            DetailPanel.Visibility = Visibility.Visible;
+            DetailOverlay.Visibility = Visibility.Visible;
             DetailHint.Text = string.Empty;
             DTitle.Text = row.FileName;
             DStatusBadge.Background = row.StatusBg;
@@ -161,8 +182,7 @@ namespace FieldCommissioningLog.Views
             }
             if (errs.Count > 0)
             {
-                MessageBox.Show(Owner, "成功添加 " + ok + " 个附件；以下 " + errs.Count + " 个文件未添加：\n" + string.Join("\n", errs.Take(10)),
-                    "添加附件", MessageBoxButton.OK, MessageBoxImage.Warning);
+                DialogService.Warn(Owner, "添加附件", "成功添加 " + ok + " 个附件；以下 " + errs.Count + " 个文件未添加：\n" + string.Join("\n", errs.Take(10)));
             }
             if (ok > 0)
             {
@@ -184,9 +204,7 @@ namespace FieldCommissioningLog.Views
             if (string.IsNullOrEmpty(full) || !File.Exists(full))
             {
                 SetHint("附件文件缺失：" + row.RelativePath + "（记录与 SHA-256 仍保留，不会删除记录）。", true);
-                MessageBox.Show(Owner,
-                    "附件文件缺失：\n" + row.RelativePath + "\n\n可能已被移动或删除。原始附件记录与 SHA-256 仍保留，可从备份恢复 Attachments 目录中的对应文件。",
-                    "附件缺失", MessageBoxButton.OK, MessageBoxImage.Warning);
+                DialogService.Warn(Owner, "附件缺失", "附件文件缺失：\n" + row.RelativePath + "\n\n可能已被移动或删除。原始附件记录与 SHA-256 仍保留，可从备份恢复 Attachments 目录中的对应文件。");
                 Reload();
                 return;
             }
@@ -239,22 +257,19 @@ namespace FieldCommissioningLog.Views
             {
                 msg = "校验结果：文件缺失（" + (r.Error ?? string.Empty) + "）。记录仍保留。";
                 error = true;
-                MessageBox.Show(Owner, "校验结果：附件文件缺失。\n" + row.RelativePath + "\n\n" + (r.Error ?? string.Empty),
-                    "校验 SHA-256", MessageBoxButton.OK, MessageBoxImage.Warning);
+                DialogService.Warn(Owner, "校验 SHA-256", "校验结果：附件文件缺失。\n" + row.RelativePath + "\n\n" + (r.Error ?? string.Empty));
             }
             else if (r.ShaMatches)
             {
                 msg = "校验结果：一致，文件 SHA-256 与记录一致。";
                 error = false;
-                MessageBox.Show(Owner, "校验一致：文件内容与记录的 SHA-256 完全一致。\n\n记录值：" + row.Sha256 + "\n实际值：" + r.ActualSha256,
-                    "校验 SHA-256", MessageBoxButton.OK, MessageBoxImage.Information);
+                DialogService.Info(Owner, "校验 SHA-256", "校验一致：文件内容与记录的 SHA-256 完全一致。\n\n记录值：" + row.Sha256 + "\n实际值：" + r.ActualSha256);
             }
             else
             {
                 msg = "校验结果：不一致！文件内容已被修改或替换。";
                 error = true;
-                MessageBox.Show(Owner, "校验不一致：文件内容与记录的 SHA-256 不同！\n\n记录值：" + row.Sha256 + "\n实际值：" + r.ActualSha256,
-                    "校验 SHA-256", MessageBoxButton.OK, MessageBoxImage.Warning);
+                DialogService.Warn(Owner, "校验 SHA-256", "校验不一致：文件内容与记录的 SHA-256 不同！\n\n记录值：" + row.Sha256 + "\n实际值：" + r.ActualSha256);
             }
             Reload();
             SetHint(msg, error);

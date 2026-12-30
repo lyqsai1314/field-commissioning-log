@@ -14,8 +14,8 @@ namespace FieldCommissioningLog.Views
 {
     /// <summary>
     /// 检查清单页签：筛选、四态记录（完成/未完成/异常/不适用）、备注、补做/补录标记、
-    /// 手动新增条目、编辑（新版本）、撤销（软撤销）、独立复核；点击条目在右侧抽屉查看与记录。
-    /// 草稿严格绑定当前 user_id（自动保存、切换即存）。
+    /// 手动新增条目、编辑（新版本）、撤销（软撤销）、独立复核；点击条目在居中弹框中查看与记录，
+    /// 点击弹框外的遮罩或按 Esc 关闭。草稿严格绑定当前 user_id（自动保存、切换即存）。
     /// </summary>
     public partial class ChecklistTab : UserControl, ITaskTab
     {
@@ -102,6 +102,14 @@ namespace FieldCommissioningLog.Views
             var reviews = svc.Tasks.ListReviews(taskId);
             var events = svc.Tasks.ListEvents(taskId);
             var drafts = svc.Drafts.ListDrafts(userId, taskId);
+            var changes = svc.Tasks.ListItemChanges(taskId);
+            var changesByItem = new Dictionary<string, List<ItemChangeRecord>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var c in changes)
+            {
+                List<ItemChangeRecord> list;
+                if (!changesByItem.TryGetValue(c.TaskItemId, out list)) { list = new List<ItemChangeRecord>(); changesByItem[c.TaskItemId] = list; }
+                list.Add(c);
+            }
 
             _draftItemIds = new HashSet<string>(drafts.Where(d => d.Context == DraftContexts.ItemStatus && d.TaskItemId != null).Select(d => d.TaskItemId));
             _anomalyItemIds = new HashSet<string>(events.Where(e => e.IsTimeAnomaly).Select(e => e.TaskItemId));
@@ -119,7 +127,10 @@ namespace FieldCommissioningLog.Views
             {
                 ItemReview rv;
                 latestReview.TryGetValue(it.TaskItemId, out rv);
-                rows.Add(RowFactory.ItemRow(it, users, rv, _draftItemIds.Contains(it.TaskItemId), _anomalyItemIds.Contains(it.TaskItemId)));
+                List<ItemChangeRecord> ch;
+                changesByItem.TryGetValue(it.TaskItemId, out ch);
+                rows.Add(RowFactory.ItemRow(it, users, rv, _draftItemIds.Contains(it.TaskItemId), _anomalyItemIds.Contains(it.TaskItemId),
+                    ItemOrigin.Parse(it.OriginJson), ch, userId));
             }
             _allRows = rows;
             ApplyFilter(_pendingSelectId ?? _editorItemId ?? _selectedItemId);
@@ -142,7 +153,8 @@ namespace FieldCommissioningLog.Views
             if (kw.Length > 0)
             {
                 q = q.Where(r => Contains(r.CheckCode, kw) || Contains(r.ItemName, kw) || Contains(r.Category, kw) || Contains(r.Post, kw)
-                                 || Contains(r.CheckStandard, kw) || Contains(r.Remark, kw) || Contains(r.Raw.DefaultRemark, kw));
+                                 || Contains(r.CheckStandard, kw) || Contains(r.Remark, kw) || Contains(r.Raw.DefaultRemark, kw)
+                                 || Contains(r.OriginText, kw) || Contains(r.ChangesText, kw));
             }
             _rows = q.ToList();
 
@@ -233,6 +245,32 @@ namespace FieldCommissioningLog.Views
 
         private void CloseDetail_Click(object sender, RoutedEventArgs e)
         {
+            CloseDetail();
+        }
+
+        /// <summary>点击遮罩（卡片以外区域）关闭详情；卡片内部的点击由 DetailCard_Click 拦截。</summary>
+        private void DetailOverlay_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (ReferenceEquals(e.OriginalSource, DetailOverlay)) CloseDetail();
+            e.Handled = true;
+        }
+
+        private void DetailCard_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+        }
+
+        /// <summary>Esc 关闭详情。挂在 UserControl 上，避免影响弹框内 TextBox 的键盘输入。</summary>
+        private void DetailOverlay_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key != System.Windows.Input.Key.Escape) return;
+            if (DetailOverlay.Visibility != Visibility.Visible) return;
+            CloseDetail();
+            e.Handled = true;
+        }
+
+        private void CloseDetail()
+        {
             _draftTimer.Stop();
             SaveDraftIfDirty();
             _suppressGridEvent = true;
@@ -275,7 +313,7 @@ namespace FieldCommissioningLog.Views
                 _editorDirty = false;
                 EditorTitle.Text = string.Empty;
                 EditorMeta.Text = string.Empty;
-                EditorInfo.Text = string.Empty;
+                DetailInfoPanel.Children.Clear();
                 RemarkBox.Text = string.Empty;
                 BackfillCheck.IsChecked = false;
                 EditorHint.Text = string.Empty;
@@ -288,7 +326,7 @@ namespace FieldCommissioningLog.Views
                 ReviewBtn.IsEnabled = false;
                 EditBtn.IsEnabled = false;
                 VoidBtn.IsEnabled = false;
-                DetailPanel.Visibility = Visibility.Collapsed;
+                DetailOverlay.Visibility = Visibility.Collapsed;
             }
             finally
             {
@@ -309,22 +347,49 @@ namespace FieldCommissioningLog.Views
                 var it = row.Raw;
                 _editorItemId = it.TaskItemId;
                 _editorTaskId = it.TaskId;
-                DetailPanel.Visibility = Visibility.Visible;
+                DetailOverlay.Visibility = Visibility.Visible;
 
                 EditorTitle.Text = it.ItemName;
-                EditorMeta.Text = it.CheckCode + " · v" + it.Version + " · " + ItemSources.Display(it.Source) + (it.IsActive ? string.Empty : " · 已撤销");
+                EditorMeta.Text = it.CheckCode + " · v" + it.Version + " · " + ItemSources.Display(it.Source)
+                                  + (row.ChangeCount > 0 ? " · 个人变更 " + row.ChangeCount + " 条" : string.Empty)
+                                  + (it.IsActive ? string.Empty : " · 已撤销");
 
                 var info = new List<string>();
                 var tags = new List<string>();
                 if (!string.IsNullOrEmpty(it.Category)) tags.Add("分类 " + it.Category);
                 if (!string.IsNullOrEmpty(it.Post)) tags.Add("岗位 " + it.Post);
                 tags.Add(it.IsRequired ? "必做" : "非必做");
-                info.Add(string.Join(" ｜ ", tags));
-                if (!string.IsNullOrEmpty(it.CheckStandard)) info.Add("检查标准：" + it.CheckStandard);
-                if (!string.IsNullOrEmpty(it.DefaultRemark)) info.Add("默认备注：" + it.DefaultRemark);
-                if (!it.IsActive) info.Add("已撤销（" + RowFactory.LocalTime(it.VoidedAtUtc) + "）：" + (string.IsNullOrEmpty(it.VoidReason) ? "—" : it.VoidReason));
-                else if (!string.IsNullOrEmpty(row.TimeText)) info.Add("最近记录：" + row.OperatorText + " · " + row.TimeText + " · " + row.StatusText + (string.IsNullOrEmpty(row.Remark) ? string.Empty : " · " + row.Remark));
-                EditorInfo.Text = string.Join("\n", info);
+
+                // 结构化键值行，避免把多段内容挤进一个文本块
+                var rows2 = new List<KeyValuePair<string, string>>();
+                rows2.Add(new KeyValuePair<string, string>("分类 / 岗位", string.Join(" · ", tags)));
+                if (!string.IsNullOrEmpty(it.CheckStandard))
+                    rows2.Add(new KeyValuePair<string, string>("检查标准", it.CheckStandard));
+                if (!string.IsNullOrEmpty(it.DefaultRemark))
+                    rows2.Add(new KeyValuePair<string, string>("默认备注", it.DefaultRemark));
+                rows2.Add(new KeyValuePair<string, string>("来源", row.OriginText));
+                if (row.ChangeCount > 0)
+                    rows2.Add(new KeyValuePair<string, string>("个人变更", row.ChangeCount + " 条（完整前后版本已留档，来源基线不变）"));
+                if (!it.IsActive)
+                    rows2.Add(new KeyValuePair<string, string>("撤销",
+                        RowFactory.LocalTime(it.VoidedAtUtc) + " · " + (string.IsNullOrEmpty(it.VoidReason) ? "—" : it.VoidReason)));
+                else if (!string.IsNullOrEmpty(row.TimeText))
+                    rows2.Add(new KeyValuePair<string, string>("最近记录",
+                        row.OperatorText + " · " + row.TimeText + " · " + row.StatusText
+                        + (string.IsNullOrEmpty(row.Remark) ? string.Empty : "\n" + row.Remark)));
+                DetailInfoPanel.Children.Clear();
+                foreach (var kv in rows2) DetailInfoPanel.Children.Add(BuildDetailRow(kv.Key, kv.Value));
+                if (row.ChangeCount > 0)
+                {
+                    DetailInfoPanel.Children.Add(new TextBlock
+                    {
+                        Text = row.ChangesText,
+                        Style = (Style)FindResource("TextSecondary"),
+                        TextWrapping = TextWrapping.Wrap,
+                        LineHeight = 20,
+                        Margin = new Thickness(0, 2, 0, 14)
+                    });
+                }
 
                 SetStatusChips(it.CurrentStatus);
                 RemarkBox.Text = it.LastRemark ?? string.Empty;
@@ -343,7 +408,12 @@ namespace FieldCommissioningLog.Views
                 else if (it.IsActive)
                 {
                     EditorHint.Foreground = UiBrushes.Muted;
-                    EditorHint.Text = "选择状态即可记录；需要时填写备注并勾选补做/补录。每次保存生成新事件，历史保留。";
+                    if (it.Source == ItemSources.Manual && !row.CanModify)
+                        EditorHint.Text = "该条目为他人个人新增内容，仅创建者本人账号可修改或撤销；您仍可记录状态与复核。";
+                    else if (it.Source == ItemSources.Manual)
+                        EditorHint.Text = "个人新增内容（仅创建者本人账号可修改/撤销）；每次修改新增个人变更记录并保留前后版本。";
+                    else
+                        EditorHint.Text = "选择状态即可记录；「编辑条目」将新增个人修订/补充记录，不改写导入来源基线。";
                 }
                 else
                 {
@@ -358,6 +428,36 @@ namespace FieldCommissioningLog.Views
             }
         }
 
+        /// <summary>详情弹框里的一行「标签 + 取值」，行距放宽以免堆叠过密。</summary>
+        private static FrameworkElement BuildDetailRow(string key, string value)
+        {
+            var grid = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(88) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            var k = new TextBlock
+            {
+                Text = key,
+                FontSize = 12,
+                Style = (Style)Application.Current.TryFindResource("TextSecondary"),
+                VerticalAlignment = VerticalAlignment.Top
+            };
+            Grid.SetColumn(k, 0);
+            grid.Children.Add(k);
+
+            var v = new TextBlock
+            {
+                Text = string.IsNullOrEmpty(value) ? "—" : value,
+                FontSize = 13,
+                Foreground = (Brush)Application.Current.TryFindResource("BrushText"),
+                TextWrapping = TextWrapping.Wrap,
+                LineHeight = 21
+            };
+            Grid.SetColumn(v, 1);
+            grid.Children.Add(v);
+            return grid;
+        }
+
         private void ApplyEditorEnabled(ItemRow row)
         {
             bool active = row != null && row.IsActive;
@@ -366,8 +466,10 @@ namespace FieldCommissioningLog.Views
             BackfillCheck.IsEnabled = active;
             SaveBtn.IsEnabled = active;
             ReviewBtn.IsEnabled = active;
-            EditBtn.IsEnabled = active;
-            VoidBtn.IsEnabled = active;
+            EditBtn.IsEnabled = active && row.CanModify;
+            VoidBtn.IsEnabled = active && row.CanModify;
+            EditBtn.ToolTip = row != null && active && !row.CanModify ? "他人个人新增内容：仅创建者本人账号可修改" : null;
+            VoidBtn.ToolTip = row != null && active && !row.CanModify ? "他人个人新增内容：仅创建者本人账号可撤销" : null;
             DiscardDraftBtn.IsEnabled = row != null && (_loadedDraft != null || _editorDirty);
         }
 
@@ -573,9 +675,7 @@ namespace FieldCommissioningLog.Views
         {
             if (_editorItemId == null) return;
             if (_loadedDraft == null && !_editorDirty) return;
-            var ans = MessageBox.Show(Owner, "确定丢弃该条目由您保存的草稿内容吗？\n（仅丢弃未提交的草稿，不影响已保存的状态记录）",
-                "丢弃草稿", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
-            if (ans != MessageBoxResult.Yes) return;
+            if (!DialogService.Confirm(Owner, "丢弃草稿", "确定丢弃该条目由您保存的草稿内容吗？\n（仅丢弃未提交的草稿，不影响已保存的状态记录）", "丢弃草稿", "取消", true)) return;
             _draftTimer.Stop();
             try
             {
@@ -615,7 +715,7 @@ namespace FieldCommissioningLog.Views
             catch (Exception ex)
             {
                 LogService.Error("手动新增条目失败", ex);
-                MessageBox.Show(Owner, "新增失败：" + ex.Message, "新增检查项", MessageBoxButton.OK, MessageBoxImage.Warning);
+                DialogService.Warn(Owner, "新增检查项", "新增失败：" + ex.Message);
             }
         }
 
@@ -623,24 +723,29 @@ namespace FieldCommissioningLog.Views
         {
             var row = ItemGrid.SelectedItem as ItemRow;
             if (row == null || !row.IsActive) return;
-            var w = new ItemEditWindow(row.Raw) { Owner = Owner };
+            if (!row.CanModify)
+            {
+                DialogService.Warn(Owner, "编辑条目", "该条目为他人个人新增内容，仅创建者本人账号可修改。");
+                return;
+            }
+            var w = new ItemEditWindow(row.Raw, row.OriginText, row.ChangeCount) { Owner = Owner };
             if (w.ShowDialog() != true) return;
             try
             {
                 bool changed = Svc.Execution.UpdateItem(Me, Sid, row.TaskItemId, w.Fields, w.Reason);
                 if (!changed)
                 {
-                    ManagerToast("未修改任何字段", false);
+                    ManagerToast("未修改任何字段，也未填写补充说明", false);
                     return;
                 }
                 _editorDirty = false;
                 _ctx.NotifyChanged();
-                ManagerToast("条目已修改并生成新版本，旧值保留在变更历史中");
+                ManagerToast("已新增个人变更/补充记录，来源基线与旧版本均已保留");
             }
             catch (Exception ex)
             {
                 LogService.Error("编辑条目失败", ex);
-                MessageBox.Show(Owner, "保存修改失败：" + ex.Message, "编辑条目", MessageBoxButton.OK, MessageBoxImage.Warning);
+                DialogService.Warn(Owner, "编辑条目", "保存修改失败：" + ex.Message);
             }
         }
 
@@ -648,10 +753,14 @@ namespace FieldCommissioningLog.Views
         {
             var row = ItemGrid.SelectedItem as ItemRow;
             if (row == null || !row.IsActive) return;
-            var confirm = MessageBox.Show(Owner,
-                "确定撤销以下检查项吗？\n" + row.CheckCode + " · " + row.ItemName + "\n\n撤销后该条目变为「已撤销」，不再参与执行与统计；历史记录与事件仍会保留。",
-                "撤销条目", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-            if (confirm != MessageBoxResult.Yes) return;
+            if (!row.CanModify)
+            {
+                DialogService.Warn(Owner, "撤销条目", "该条目为他人个人新增内容，仅创建者本人账号可撤销。");
+                return;
+            }
+            if (!DialogService.ConfirmDanger(Owner, "撤销条目",
+                "确定撤销以下检查项吗？\n" + row.CheckCode + " · " + row.ItemName + "\n\n撤销后该条目变为「已撤销」，不再参与执行与统计；原始内容、来源基线与历史事件仍会完整保留（逻辑撤销，非删除）。",
+                "确认撤销", "取消")) return;
             string reason = PromptWindow.Show(Owner, "撤销条目", "撤销原因（必填）：", null, false, true);
             if (reason == null) return;
             try
@@ -665,7 +774,7 @@ namespace FieldCommissioningLog.Views
             catch (Exception ex)
             {
                 LogService.Error("撤销条目失败", ex);
-                MessageBox.Show(Owner, "撤销失败：" + ex.Message, "撤销条目", MessageBoxButton.OK, MessageBoxImage.Warning);
+                DialogService.Warn(Owner, "撤销条目", "撤销失败：" + ex.Message);
             }
         }
 
@@ -684,7 +793,7 @@ namespace FieldCommissioningLog.Views
             catch (Exception ex)
             {
                 LogService.Error("记录复核失败", ex);
-                MessageBox.Show(Owner, "保存复核记录失败：" + ex.Message, "记录复核", MessageBoxButton.OK, MessageBoxImage.Warning);
+                DialogService.Warn(Owner, "记录复核", "保存复核记录失败：" + ex.Message);
             }
         }
     }

@@ -47,6 +47,8 @@ namespace FieldCommissioningLog.Views
         private readonly string _mode;
         private readonly CommissioningTask _targetTask;
         private ImportPreview _preview;
+        private string _filePath;
+        private bool _viaExcelCom;
 
         /// <summary>确认导入成功后的结果。</summary>
         public ImportResult Result { get; private set; }
@@ -60,9 +62,10 @@ namespace FieldCommissioningLog.Views
             _sessionId = sessionId;
             _targetTask = targetTask;
             _mode = mode;
+            _filePath = filePath;
             Title = "Excel 导入预览 — " + ImportModes.Display(mode);
             ConfigureModeUi();
-            LoadPreview(filePath);
+            LoadPreview(filePath, false);
         }
 
         private void ConfigureModeUi()
@@ -105,28 +108,47 @@ namespace FieldCommissioningLog.Views
             }
         }
 
-        private void ShowParseError(string filePath, string message)
+        private void ShowParseError(string filePath, string message, string hint = null)
         {
             FileInfoText.Text = "无法读取文件：" + Path.GetFileName(filePath);
             FileShaText.Text = filePath;
             ConfirmBtn.IsEnabled = false;
             ErrorPanel.Visibility = Visibility.Visible;
-            ErrorsText.Text = message + "\n提示：如该文件在 Excel 中设置了打开密码，请先在 Excel 中打开并「另存为」未加密的 .xlsx 后再导入；本程序不读取宏、不解析外部链接。";
+            ErrorsText.Text = message + "\n提示：" + (hint ??
+                "如该文件受公司加密系统保护，请点击上方「用 Excel 只读打开（公司加密文档）」（需要当前 Windows 用户已授权的 Excel 正常打开该文件）。本程序不绕过任何 DRM/权限，不执行宏、不刷新外部链接、不修改原文件。");
         }
 
-        private void LoadPreview(string filePath)
+        private void UseExcelCom_Click(object sender, RoutedEventArgs e)
         {
+            if (string.IsNullOrEmpty(_filePath)) return;
+            LoadPreview(_filePath, true);
+        }
+
+        private void LoadPreview(string filePath, bool viaExcelCom)
+        {
+            _filePath = filePath;
+            _viaExcelCom = viaExcelCom;
+            ErrorPanel.Visibility = Visibility.Collapsed;
             try
             {
                 Mouse.OverrideCursor = Cursors.Wait;
-                _preview = _svc.ExcelImport.ParseFile(filePath);
+                _preview = viaExcelCom ? _svc.ExcelImport.ParseFileWithExcelCom(filePath) : _svc.ExcelImport.ParseFile(filePath);
+            }
+            catch (ExcelComException ex)
+            {
+                Mouse.OverrideCursor = null;
+                LogService.Error("Excel COM 读取失败（" + ex.Kind + "）", ex);
+                _preview = null;
+                ShowParseError(filePath, "Excel COM 读取失败：" + ex.Message, "请确认本机已安装并激活 Microsoft Excel，当前 Windows 用户有权在 Excel 中正常打开该文件；本程序不绕过任何权限或加密策略，不执行宏、不刷新外部链接。");
+                return;
             }
             catch (Exception ex)
             {
                 Mouse.OverrideCursor = null;
                 LogService.Error("Excel 解析失败", ex);
                 _preview = null;
-                ShowParseError(filePath, "解析失败：" + ex.Message);
+                ShowParseError(filePath, "普通 XLSX 解析失败：" + ex.Message,
+                    "如该文件受公司加密系统保护（普通解析无法直接读取），请点击上方「用 Excel 只读打开（公司加密文档）」；普通密码保护文件请先在 Excel 中另存为未加密 .xlsx。本程序不读取宏、不解析外部链接。");
                 return;
             }
             finally
@@ -154,7 +176,8 @@ namespace FieldCommissioningLog.Views
                 : "未知格式";
             FileInfoText.Text = "文件：" + p.FileName + "（" + RowFactory.Size(p.FileSize) + "） ｜ " + kindText
                                 + (string.IsNullOrEmpty(p.TemplateVersion) ? "" : " · 模板版本 " + p.TemplateVersion)
-                                + " ｜ 工作表：" + string.Join("、", p.SheetNames);
+                                + " ｜ 工作表：" + string.Join("、", p.SheetNames)
+                                + (p.SourceChannel == ExcelImportService.SourceChannelExcelCom ? " ｜ 读取通道：Excel COM 只读（当前授权 Excel 解密）" : " ｜ 读取通道：普通 XLSX");
             FileInfoText.ToolTip = p.FileName + "\n" + filePath;
             FileShaText.Text = "文件 SHA-256：" + p.Sha256;
 
@@ -357,10 +380,8 @@ namespace FieldCommissioningLog.Views
                     var existing = _svc.Tasks.ListTasks().FirstOrDefault(t => string.Equals(t.TaskNo, no, StringComparison.OrdinalIgnoreCase));
                     if (existing != null)
                     {
-                        var ans = MessageBox.Show(this,
-                            "任务编号 " + no + " 已存在（" + existing.TaskName + "）。\n\n继续将以同一编号新建另一个任务（不会覆盖已有任务）。确定继续吗？",
-                            "重复的任务编号", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-                        if (ans != MessageBoxResult.Yes) return;
+                        if (!DialogService.Confirm(this, "重复的任务编号",
+                            "任务编号 " + no + " 已存在（" + existing.TaskName + "）。\n\n继续将以同一编号新建另一个任务（不会覆盖已有任务）。确定继续吗？", "继续导入", "取消", true)) return;
                     }
                 }
                 catch (Exception ex)
@@ -384,8 +405,7 @@ namespace FieldCommissioningLog.Views
             {
                 LogService.Error("导入提交失败", ex);
                 Msg.Text = "导入失败（已完整回滚，未写入任何数据）：" + ex.Message;
-                MessageBox.Show(this, "导入失败：\n" + ex.Message + "\n\n本次导入已在同一事务中完整回滚，数据未发生部分写入。", "导入失败",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                DialogService.Error(this, "导入失败", "导入失败：\n" + ex.Message + "\n\n本次导入已在同一事务中完整回滚，数据未发生部分写入。");
             }
             finally
             {

@@ -64,7 +64,17 @@ namespace FieldCommissioningLog.Views
             _pendingSelectName = null;
             var users = svc.Tasks.UserMap();
             var exports = svc.Tasks.ListExports(taskId);
-            _exports = exports.Select(e => RowFactory.ExportRow(e, svc.Attachments.GetFullPath(e.RelativePath), users)).ToList();
+            var sigMap = new Dictionary<string, ReportSignature>(StringComparer.OrdinalIgnoreCase);
+            foreach (var sg in svc.Tasks.ListSignatures(taskId))
+            {
+                if (!string.IsNullOrEmpty(sg.ReportExportId) && !sigMap.ContainsKey(sg.ReportExportId)) sigMap[sg.ReportExportId] = sg;
+            }
+            _exports = exports.Select(e =>
+            {
+                ReportSignature sg;
+                sigMap.TryGetValue(e.ExportId, out sg);
+                return RowFactory.ExportRow(e, svc.Attachments.GetFullPath(e.RelativePath), users, sg);
+            }).ToList();
             _suppress = true;
             ExportGrid.ItemsSource = _exports;
             ExportGrid.SelectedItem = _exports.FirstOrDefault(r => r.FileName == selName);
@@ -83,6 +93,27 @@ namespace FieldCommissioningLog.Views
         {
             if (_suppress) return;
             ShowDetail(ExportGrid.SelectedItem as ExportRow);
+        }
+
+        /// <summary>点击遮罩（卡片以外区域）关闭详情；卡片内部点击由 DetailCard_Click 拦截。</summary>
+        private void DetailOverlay_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (ReferenceEquals(e.OriginalSource, DetailOverlay)) CloseDetail_Click(sender, e);
+            e.Handled = true;
+        }
+
+        private void DetailCard_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+        }
+
+        /// <summary>Esc 关闭详情（不干扰弹框内输入框的键盘操作）。</summary>
+        private void DetailOverlay_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key != System.Windows.Input.Key.Escape) return;
+            if (DetailOverlay.Visibility != Visibility.Visible) return;
+            CloseDetail_Click(sender, e);
+            e.Handled = true;
         }
 
         private void CloseDetail_Click(object sender, RoutedEventArgs e)
@@ -109,10 +140,10 @@ namespace FieldCommissioningLog.Views
         {
             if (row == null)
             {
-                DetailPanel.Visibility = Visibility.Collapsed;
+                DetailOverlay.Visibility = Visibility.Collapsed;
                 return;
             }
-            DetailPanel.Visibility = Visibility.Visible;
+            DetailOverlay.Visibility = Visibility.Visible;
             DetailHint.Text = string.Empty;
             DTitle.Text = row.FileName;
             DStatusBadge.Background = VerifyBg(row.VerifyText);
@@ -128,6 +159,8 @@ namespace FieldCommissioningLog.Views
             DContentSha.Text = Dash(row.ContentSha256);
             DFlags.Visibility = string.IsNullOrEmpty(row.FlagsText) ? Visibility.Collapsed : Visibility.Visible;
             DFlags.Text = "审计标记：" + row.FlagsText;
+            DVersion.Text = Dash(row.VersionText);
+            DSignature.Text = row.SignatureText == "已签署" ? "已签署（" + Dash(row.SignerText) + "，现场手写确认）" : "未签署（报告明确标注“未签署”）";
             CopyShaBtn.IsEnabled = !string.IsNullOrEmpty(row.PdfSha256);
         }
 
@@ -143,26 +176,30 @@ namespace FieldCommissioningLog.Views
             string archive = (ArchiveBox.Text ?? string.Empty).Trim();
             if (archive.Length == 0)
             {
-                var ans = MessageBox.Show(Owner, "尚未填写归档编号。\n\n不填归档编号也可以导出，报告中的“归档编号”将为空。仍要导出吗？",
-                    "生成任务 PDF", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
-                if (ans != MessageBoxResult.Yes) return;
+                if (!DialogService.Confirm(Owner, "生成任务 PDF", "尚未填写归档编号。\n\n不填归档编号也可以导出，报告中的“归档编号”将为空。仍要导出吗？", "仍要导出", "取消")) return;
             }
             try
             {
                 Mouse.OverrideCursor = Cursors.Wait;
-                string pdfPath;
-                var export = _ctx.Svc.Reports.Export(_ctx.Task.TaskId, _ctx.User, archive, _ctx.SessionId, out pdfPath);
+                Mouse.OverrideCursor = null;
+                // §6 真实数据预览 → 浏览报告 → 末页手写签名 → 确认生成 → 最终 PDF 与 .fclogx
+                var w = new ReportPreviewWindow(_ctx.Svc, _ctx.Task.TaskId, _ctx.User, _ctx.SessionId, archive) { Owner = Owner };
+                if (w.ShowDialog() != true || w.ResultExport == null) return;
+                var export = w.ResultExport;
                 Mouse.OverrideCursor = null;
                 _pendingSelectName = export.FileName;
                 _ctx.NotifyChanged();
-                SetHint("导出成功：" + export.FileName + "（" + RowFactory.Size(export.FileSize) + "）已保存到 Reports/ 目录。", false, true);
-                Toast("PDF 报告已生成：" + export.FileName);
+                string msg = "报告已生成并校验通过：R" + export.ReportVersion + "（" + (string.IsNullOrEmpty(export.SignatureId) ? "未签署" : "已签署") + "）· " +
+                             export.FileName + "（" + RowFactory.Size(export.FileSize) + "）";
+                if (!string.IsNullOrEmpty(w.ResultArchivePath)) msg += " · 归档 Archives\\" + Path.GetFileName(w.ResultArchivePath);
+                SetHint(msg + " · 保存位置：" + _ctx.Svc.Paths.ReportsDir, false, true);
+                Toast("报告已生成：R" + export.ReportVersion + " · " + export.FileName);
             }
             catch (Exception ex)
             {
                 LogService.Error("导出 PDF 失败", ex);
                 SetHint("导出 PDF 失败：" + ex.Message, true);
-                MessageBox.Show(Owner, "导出 PDF 失败：" + ex.Message, "生成任务 PDF", MessageBoxButton.OK, MessageBoxImage.Error);
+                DialogService.Error(Owner, "生成任务 PDF", "导出 PDF 失败：" + ex.Message);
             }
             finally
             {
@@ -176,7 +213,7 @@ namespace FieldCommissioningLog.Views
             if (row == null) return;
             if (string.IsNullOrEmpty(row.AbsolutePath) || !File.Exists(row.AbsolutePath))
             {
-                MessageBox.Show(Owner, "报告文件缺失：\n" + row.RelativePath + "\n\n导出记录仍保留，可点击「重新校验」刷新状态。", "打开 PDF", MessageBoxButton.OK, MessageBoxImage.Warning);
+                DialogService.Warn(Owner, "打开 PDF", "报告文件缺失：\n" + row.RelativePath + "\n\n导出记录仍保留，可点击「重新校验」刷新状态。");
                 Reload();
                 SetHint("报告文件缺失：" + row.RelativePath + "（导出记录仍保留；可检查 Reports/ 目录或备份）。", true);
                 return;

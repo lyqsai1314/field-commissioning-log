@@ -17,6 +17,10 @@ namespace FieldCommissioningLog.Tests
             list.Add(new KeyValuePair<string, Action>("会话：锁屏/解锁仅当前用户密码可用，记录锁定解锁登出时间", Session_LockUnlock));
             list.Add(new KeyValuePair<string, Action>("会话双超时：5 分钟空闲锁屏 + 60 分钟最长会话强制重登", Session_Timeouts));
             list.Add(new KeyValuePair<string, Action>("会话：休眠唤醒后按间隔重新计算空闲超时", Session_PowerResume));
+            list.Add(new KeyValuePair<string, Action>("密码策略：仅接受 6 位数字（注册/登录/解锁一致），非数字或长度不符被拒绝", Auth_PinPolicy_SixDigits));
+            list.Add(new KeyValuePair<string, Action>("登录节流：连续失败等待 30 秒起翻倍封顶 300 秒，倒计时取真实持久化状态，重开窗口不可绕过", Auth_Throttle_Login));
+            list.Add(new KeyValuePair<string, Action>("解锁节流：解锁连续失败进入等待期并返回剩余秒数，成功清零，与登录节流互相隔离", Session_UnlockThrottle));
+            list.Add(new KeyValuePair<string, Action>("单调会话：休眠不延长会话，短休眠不锁屏，跨休眠达到最长会话强制重登", Session_PowerResume_LongSleepForcesLogout));
             list.Add(new KeyValuePair<string, Action>("草稿隔离：草稿严格绑定 user_id，其他用户不可见/不可提交", Draft_Isolation));
             list.Add(new KeyValuePair<string, Action>("时间回拨：回拨时事件标记“时间异常”但不阻断现场操作", TimeRollback_FlagsAnomaly));
             list.Add(new KeyValuePair<string, Action>("时间回拨：启动检查检测当前 UTC 早于库内最近事件", TimeRollback_StartupCheck));
@@ -29,35 +33,35 @@ namespace FieldCommissioningLog.Tests
             AssertEx.Equal("PBKDF2-HMAC-SHA256", PasswordHasher.AlgorithmName);
             AssertEx.Equal(100000, PasswordHasher.DefaultIterations);
 
-            var h1 = PasswordHasher.Hash("Abc12345", 2000);
-            var h2 = PasswordHasher.Hash("Abc12345", 2000);
+            var h1 = PasswordHasher.Hash("123456", 2000);
+            var h2 = PasswordHasher.Hash("123456", 2000);
             AssertEx.Equal("PBKDF2-HMAC-SHA256", h1.Algorithm);
             AssertEx.Equal(16, Convert.FromBase64String(h1.SaltBase64).Length, "盐长度应为 16 字节");
             AssertEx.Equal(32, Convert.FromBase64String(h1.HashBase64).Length, "派生结果应为 32 字节");
             AssertEx.NotEqual(h1.SaltBase64, h2.SaltBase64, "两次哈希必须使用独立随机盐");
             AssertEx.NotEqual(h1.HashBase64, h2.HashBase64, "不同盐应产生不同派生结果");
-            AssertEx.False(h1.HashBase64.Contains("Abc12345"), "哈希结果不能包含明文");
-            AssertEx.True(PasswordHasher.Verify("Abc12345", h1.SaltBase64, h1.HashBase64, h1.Iterations));
-            AssertEx.False(PasswordHasher.Verify("Abc12346", h1.SaltBase64, h1.HashBase64, h1.Iterations));
+            AssertEx.False(h1.HashBase64.Contains("123456"), "哈希结果不能包含明文");
+            AssertEx.True(PasswordHasher.Verify("123456", h1.SaltBase64, h1.HashBase64, h1.Iterations));
+            AssertEx.False(PasswordHasher.Verify("654321", h1.SaltBase64, h1.HashBase64, h1.Iterations));
         }
 
         private static void Auth_DuplicateEmployeeNo()
         {
             using (var env = new TestEnv())
             {
-                var r1 = env.S.Auth.Register("张三", "E1001", "工程部", "调试员", "pass1234", "pass1234");
+                var r1 = env.S.Auth.Register("张三", "E1001", "工程部", "调试员", "123456", "123456");
                 AssertEx.True(r1.Success, r1.Error);
-                var r2 = env.S.Auth.Register("冒名者", "E1001", "其他部", "其他", "other999", "other999");
+                var r2 = env.S.Auth.Register("冒名者", "E1001", "其他部", "其他", "654321", "654321");
                 AssertEx.False(r2.Success);
                 AssertEx.True(r2.EmployeeNoExists, "重复工号应提示已存在并引导登录");
                 AssertEx.Contains("已存在", r2.Error);
 
                 // 原账号未被覆盖：原密码仍可登录，姓名/部门保持原值
-                var loginOld = env.S.Auth.Login("E1001", "pass1234");
+                var loginOld = env.S.Auth.Login("E1001", "123456");
                 AssertEx.True(loginOld.Success, "原账号密码应仍然有效");
                 AssertEx.Equal("张三", loginOld.User.Name);
                 AssertEx.Equal("工程部", loginOld.User.Department);
-                var loginNew = env.S.Auth.Login("E1001", "other999");
+                var loginNew = env.S.Auth.Login("E1001", "654321");
                 AssertEx.False(loginNew.Success, "重复注册的密码不得生效");
             }
         }
@@ -66,19 +70,19 @@ namespace FieldCommissioningLog.Tests
         {
             using (var env = new TestEnv())
             {
-                var reg = env.S.Auth.Register("李四", "E1002", "质量部", "检验员", "Secret#9", "Secret#9");
+                var reg = env.S.Auth.Register("李四", "E1002", "质量部", "检验员", "246810", "246810");
                 AssertEx.True(reg.Success, reg.Error);
 
                 // 数据库中不得出现明文密码
                 var stored = env.S.Db.Read(c => UserRepository.GetByEmployeeNo(c, null, "E1002"));
-                AssertEx.NotEqual("Secret#9", stored.PasswordHash);
-                AssertEx.NotEqual("Secret#9", stored.PasswordSalt);
+                AssertEx.NotEqual("246810", stored.PasswordHash);
+                AssertEx.NotEqual("246810", stored.PasswordSalt);
                 AssertEx.Equal(100000, stored.Pbkdf2Iterations);
                 AssertEx.Equal("PBKDF2-HMAC-SHA256", stored.Pbkdf2Algorithm);
 
-                AssertEx.False(env.S.Auth.Login("E1002", "wrong-pass").Success);
-                AssertEx.False(env.S.Auth.Login("NOT-EXIST", "x").Success);
-                var ok = env.S.Auth.Login("E1002", "Secret#9");
+                AssertEx.False(env.S.Auth.Login("E1002", "000000").Success);
+                AssertEx.False(env.S.Auth.Login("NOT-EXIST", "123456").Success);
+                var ok = env.S.Auth.Login("E1002", "246810");
                 AssertEx.True(ok.Success, ok.Error);
                 AssertEx.False(string.IsNullOrEmpty(ok.SessionId));
             }
@@ -88,18 +92,18 @@ namespace FieldCommissioningLog.Tests
         {
             using (var env = new TestEnv())
             {
-                var (user, sid) = env.NewUserAndLogin("王五", "E1003", "工程部", "调试工程师", "pass1234");
+                var (user, sid) = env.NewUserAndLogin("王五", "E1003", "工程部", "调试工程师", "123456");
                 env.S.Session.StartSession(user, sid);
 
                 env.S.Session.Lock("手动锁屏");
                 AssertEx.True(env.S.Session.IsLocked);
 
                 string err;
-                AssertEx.False(env.S.Session.Unlock("bad-password", out err), "错误密码不能解锁");
+                AssertEx.False(env.S.Session.Unlock("000000", out err), "错误密码不能解锁");
                 AssertEx.True(err != null && err.Contains("密码错误"));
                 AssertEx.True(env.S.Session.IsLocked, "解锁失败后仍保持锁定");
 
-                AssertEx.True(env.S.Session.Unlock("pass1234", out err), "当前用户密码应可解锁");
+                AssertEx.True(env.S.Session.Unlock("123456", out err), "当前用户密码应可解锁");
                 AssertEx.False(env.S.Session.IsLocked);
 
                 env.S.Session.Logout("logout");
@@ -125,23 +129,28 @@ namespace FieldCommissioningLog.Tests
                 env.S.Session.StartSession(user, sid);
                 var t0 = env.Clock.UtcNow;
 
-                AssertEx.Equal<string>(null, env.S.Session.EvaluateTimeout(t0.AddMinutes(4), 4 * 60000u), "4 分钟不应超时");
-                AssertEx.Equal("idle", env.S.Session.EvaluateTimeout(t0.AddMinutes(1), 5 * 60000u), "空闲满 5 分钟应判定 idle");
-                AssertEx.Equal("max_session", env.S.Session.EvaluateTimeout(t0.AddMinutes(60), 0u), "满 60 分钟应判定 max_session");
+                AssertEx.Equal<string>(null, env.S.Session.EvaluateTimeout(4 * 60000u), "4 分钟空闲不应超时");
+                AssertEx.Equal("idle", env.S.Session.EvaluateTimeout(5 * 60000u), "空闲满 5 分钟应判定 idle");
+                AssertEx.Equal<string>(null, env.S.Session.EvaluateTimeout(0u), "未满 60 分钟不应判定 max_session");
+
+                // 系统时间前拨不能缩短最长会话
+                env.Clock.UtcNow = t0.AddHours(5);
+                AssertEx.Equal<string>(null, env.S.Session.EvaluateTimeout(0u), "系统时间前拨不应影响单调会话计时");
 
                 // 空闲超时自动锁屏
-                env.S.Session.CheckTimeouts(t0.AddMinutes(5), 5 * 60000u);
+                env.S.Session.CheckTimeouts(5 * 60000u);
                 AssertEx.True(env.S.Session.IsLocked, "空闲超时应自动锁屏");
                 AssertEx.Contains("空闲", env.S.Session.LockReason);
 
-                // 解锁后推进到 60 分钟 → 强制重登（结束会话）
+                // 解锁后把系统时间回拨 6 小时，再推进单调时钟到 60 分钟 → 强制重登
                 string err;
-                AssertEx.True(env.S.Session.Unlock("pass1234", out err), err);
-                env.Clock.UtcNow = t0.AddMinutes(60);
+                AssertEx.True(env.S.Session.Unlock("123456", out err), err);
+                env.Clock.UtcNow = t0.AddHours(-6);
+                env.S.Session.AdvanceMonotonic(TimeSpan.FromMinutes(60));
                 bool forced = false;
                 env.S.Session.ForcedLogout += msg => { forced = true; };
-                env.S.Session.CheckTimeouts(t0.AddMinutes(60), 0u);
-                AssertEx.True(forced, "最长会话超时应触发强制重登");
+                env.S.Session.CheckTimeouts(0u);
+                AssertEx.True(forced, "最大会话时间按单调时钟计算，系统时间回拨不能延长");
                 AssertEx.False(env.S.Session.IsLoggedIn, "强制重登后会话应结束");
 
                 var sessions = env.S.Db.Read(c => SessionRepository.ListAll(c, null));
@@ -157,11 +166,222 @@ namespace FieldCommissioningLog.Tests
                 env.S.Session.StartSession(user, sid);
                 var t0 = env.Clock.UtcNow;
                 env.S.Session.Tick(t0, 0u);
-                // 模拟休眠 10 分钟后唤醒
+                // 模拟休眠 10 分钟后唤醒（按单调时钟推进）
                 env.S.Session.OnPowerSuspend();
+                env.S.Session.AdvanceMonotonic(TimeSpan.FromMinutes(10));
                 env.S.Session.OnPowerResume(t0.AddMinutes(10));
                 AssertEx.True(env.S.Session.IsLocked, "休眠间隔超过空闲阈值，唤醒后应立即锁定");
                 AssertEx.Contains("休眠", env.S.Session.LockReason);
+            }
+        }
+
+        private static void Auth_PinPolicy_SixDigits()
+        {
+            using (var env = new TestEnv())
+            {
+                AssertEx.Equal(6, PasswordPolicy.PinLength);
+                AssertEx.True(PasswordPolicy.IsValidPin("012345"), "允许前导 0");
+                AssertEx.True(PasswordPolicy.IsValidPin("999999"));
+                string[] bad = { "", "12345", "1234567", "abcdef", "12345a", "12 345", "-12345", "12345\n", "１２３４５６" };
+                foreach (var p in bad)
+                {
+                    AssertEx.False(PasswordPolicy.IsValidPin(p), "非 6 位半角数字不应通过：" + p);
+                }
+                foreach (var p in bad)
+                {
+                    var r = env.S.Auth.Register("张三", "E1010", "工程部", "调试工程师", p, p);
+                    AssertEx.False(r.Success, "注册应拒绝非法密码：" + p);
+                    AssertEx.Contains("6 位数字", r.Error);
+                }
+                var mismatch = env.S.Auth.Register("张三", "E1010", "工程部", "调试工程师", "012345", "123456");
+                AssertEx.False(mismatch.Success, "两次输入不一致应被拒绝");
+                var ok = env.S.Auth.Register("张三", "E1010", "工程部", "调试工程师", "012345", "012345");
+                AssertEx.True(ok.Success, ok.Error);
+
+                // 登录：非 6 位数字直接拒绝且不计入失败次数
+                var badLogin = env.S.Auth.Login("E1010", "12345");
+                AssertEx.False(badLogin.Success);
+                AssertEx.Contains("6 位数字", badLogin.Error);
+                AssertEx.False(badLogin.Throttled);
+                AssertEx.Equal(0, env.S.Auth.GetLoginWaitSeconds("E1010"), "非法格式密码不增加失败计数");
+
+                var good = env.S.Auth.Login("E1010", "012345");
+                AssertEx.True(good.Success, good.Error);
+
+                // 解锁：同样只接受 6 位数字
+                env.S.Session.StartSession(good.User, good.SessionId);
+                env.S.Session.Lock("手动锁定");
+                string err;
+                AssertEx.False(env.S.Session.Unlock("12ab56", out err), "解锁也要求 6 位数字");
+                AssertEx.Contains("6 位数字", err);
+                AssertEx.Equal(0, env.S.Session.GetUnlockWaitSeconds(), "格式错误不计入解锁失败次数");
+                AssertEx.True(env.S.Session.Unlock("012345", out err), err);
+            }
+        }
+
+        private static void Auth_Throttle_Login()
+        {
+            using (var env = new TestEnv())
+            {
+                var reg = env.S.Auth.Register("钱九", "E1020", "工程部", "调试工程师", "111111", "111111");
+                AssertEx.True(reg.Success, reg.Error);
+
+                // 前 4 次失败：仅提示密码错误，不等待
+                for (int i = 1; i <= 4; i++)
+                {
+                    env.Clock.Advance(TimeSpan.FromSeconds(5));
+                    var r = env.S.Auth.Login("E1020", "000000");
+                    AssertEx.False(r.Success);
+                    AssertEx.False(r.Throttled, "第 " + i + " 次失败不应节流");
+                    AssertEx.Equal(0, r.RetryAfterSeconds);
+                    AssertEx.Contains("密码错误", r.Error);
+                    AssertEx.Equal(0, env.S.Auth.GetLoginWaitSeconds("E1020"));
+                }
+
+                // 第 5 次失败：进入 30 秒等待
+                env.Clock.Advance(TimeSpan.FromSeconds(5));
+                var fifth = env.S.Auth.Login("E1020", "000000");
+                AssertEx.False(fifth.Success);
+                AssertEx.True(fifth.Throttled, "第 5 次失败应进入等待期");
+                AssertEx.Equal(30, fifth.RetryAfterSeconds);
+                AssertEx.Contains("30 秒", fifth.Error);
+                AssertEx.Equal(30, env.S.Auth.GetLoginWaitSeconds("E1020"));
+
+                // 等待期内即使密码正确也被拒绝，且不重置/不累加失败计数
+                env.Clock.Advance(TimeSpan.FromSeconds(10));
+                var during = env.S.Auth.Login("E1020", "111111");
+                AssertEx.False(during.Success, "等待期内正确密码也不放行");
+                AssertEx.True(during.Throttled);
+                AssertEx.Equal(20, during.RetryAfterSeconds);
+                AssertEx.Contains("20 秒后可再次登录", during.Error);
+                AssertEx.Equal(20, env.S.Auth.GetLoginWaitSeconds("E1020"), "倒计时取真实持久化状态");
+
+                // 重新构造 AuthService（模拟关闭窗口/重开程序）：节流仍生效，无法绕过
+                var auth2 = new AuthService(env.S.Db, env.S.Time);
+                AssertEx.Equal(20, auth2.GetLoginWaitSeconds("E1020"));
+                var reopen = auth2.Login("E1020", "111111");
+                AssertEx.False(reopen.Success);
+                AssertEx.True(reopen.Throttled);
+                AssertEx.Equal(20, reopen.RetryAfterSeconds);
+
+                // 等待结束自动恢复：可再次尝试
+                env.Clock.Advance(TimeSpan.FromSeconds(20));
+                AssertEx.Equal(0, auth2.GetLoginWaitSeconds("E1020"));
+                // 第 6 次失败：等待翻倍为 60 秒
+                var sixth = auth2.Login("E1020", "000000");
+                AssertEx.True(sixth.Throttled);
+                AssertEx.Equal(60, sixth.RetryAfterSeconds, "失败次数延续：30 → 60 秒");
+                // 不等待而直接再试：仍返回当前剩余秒数
+                var again = auth2.Login("E1020", "000000");
+                AssertEx.True(again.Throttled);
+                AssertEx.Equal(60, again.RetryAfterSeconds);
+                env.Clock.Advance(TimeSpan.FromSeconds(60));
+                var seventh = auth2.Login("E1020", "000000");
+                AssertEx.Equal(120, seventh.RetryAfterSeconds);
+                env.Clock.Advance(TimeSpan.FromSeconds(120));
+                var eighth = auth2.Login("E1020", "000000");
+                AssertEx.Equal(240, eighth.RetryAfterSeconds);
+                env.Clock.Advance(TimeSpan.FromSeconds(240));
+                var ninth = auth2.Login("E1020", "000000");
+                AssertEx.Equal(300, ninth.RetryAfterSeconds, "等待封顶 300 秒");
+                env.Clock.Advance(TimeSpan.FromSeconds(300));
+                var tenth = auth2.Login("E1020", "000000");
+                AssertEx.Equal(300, tenth.RetryAfterSeconds, "超过上限仍按 300 秒");
+
+                // 等待结束并成功登录：节流清零
+                env.Clock.Advance(TimeSpan.FromSeconds(300));
+                AssertEx.Equal(0, auth2.GetLoginWaitSeconds("E1020"));
+                var ok = auth2.Login("E1020", "111111");
+                AssertEx.True(ok.Success, ok.Error);
+                AssertEx.Equal(0, auth2.GetLoginWaitSeconds("E1020"));
+
+                // 清零后重新计数：4 次失败不等待
+                for (int i = 1; i <= 4; i++)
+                {
+                    env.Clock.Advance(TimeSpan.FromSeconds(3));
+                    var r = auth2.Login("E1020", "000000");
+                    AssertEx.False(r.Throttled, "清零后第 " + i + " 次失败不应节流");
+                }
+            }
+        }
+
+        private static void Session_UnlockThrottle()
+        {
+            using (var env = new TestEnv())
+            {
+                var (user, sid) = env.NewUserAndLogin("吴十", "E1030", "工程部", "调试工程师", "246810");
+                env.S.Session.StartSession(user, sid);
+                env.S.Session.Lock("手动锁屏");
+
+                string err;
+                int retry;
+                for (int i = 1; i <= 4; i++)
+                {
+                    AssertEx.False(env.S.Session.Unlock("000000", out err, out retry));
+                    AssertEx.Equal(0, retry, "第 " + i + " 次解锁失败不应等待");
+                    AssertEx.Contains("密码错误", err);
+                }
+                AssertEx.False(env.S.Session.Unlock("000000", out err, out retry));
+                AssertEx.Equal(30, retry, "第 5 次解锁失败进入 30 秒等待");
+                AssertEx.Contains("30 秒", err);
+                AssertEx.Equal(30, env.S.Session.GetUnlockWaitSeconds());
+                AssertEx.True(env.S.Session.IsLocked);
+
+                // 等待期内正确密码也不可解锁
+                env.Clock.Advance(TimeSpan.FromSeconds(12));
+                AssertEx.False(env.S.Session.Unlock("246810", out err, out retry));
+                AssertEx.Equal(18, retry);
+                AssertEx.Contains("18 秒", err);
+                AssertEx.True(env.S.Session.IsLocked);
+                AssertEx.Equal(18, env.S.Session.GetUnlockWaitSeconds());
+
+                // 解锁节流与登录节流相互隔离
+                AssertEx.Equal(0, env.S.Auth.GetLoginWaitSeconds("E1030"), "解锁失败不得影响登录节流");
+
+                // 等待结束后正确密码可解锁，节流清零
+                env.Clock.Advance(TimeSpan.FromSeconds(18));
+                AssertEx.Equal(0, env.S.Session.GetUnlockWaitSeconds());
+                AssertEx.True(env.S.Session.Unlock("246810", out err, out retry), err);
+                AssertEx.Equal(0, retry);
+                AssertEx.False(env.S.Session.IsLocked);
+                AssertEx.Equal(0, env.S.Session.GetUnlockWaitSeconds());
+                AssertEx.Equal(0L, env.S.Db.Read(c => Sql.Long(c, null, "SELECT COUNT(*) FROM auth_throttle WHERE scope LIKE 'unlock:%';")), "解锁成功后节流记录应清除");
+            }
+        }
+
+        private static void Session_PowerResume_LongSleepForcesLogout()
+        {
+            using (var env = new TestEnv())
+            {
+                var (user, sid) = env.NewUserAndLogin("郑十一", "E1040");
+                env.S.Session.StartSession(user, sid);
+                var t0 = env.Clock.UtcNow;
+                env.S.Session.Tick(t0, 0u);
+
+                // 短休眠 2 分钟（未达 5 分钟空闲阈值）→ 唤醒后不锁屏
+                env.S.Session.OnPowerSuspend();
+                env.S.Session.AdvanceMonotonic(TimeSpan.FromMinutes(2));
+                env.S.Session.OnPowerResume(t0.AddMinutes(2));
+                AssertEx.False(env.S.Session.IsLocked, "短时间休眠唤醒不应锁屏");
+                AssertEx.True(env.S.Session.IsLoggedIn);
+
+                // 系统时间回拨 3 小时不能延长会话
+                env.Clock.UtcNow = t0.AddHours(-3);
+                env.S.Session.Tick(env.Clock.UtcNow, 0u);
+                AssertEx.False(env.S.Session.IsLocked);
+                AssertEx.True(env.S.Session.IsLoggedIn, "回拨系统时间不应结束会话");
+
+                // 再休眠 58 分钟：单调总时长达到 60 分钟 → 唤醒后强制重登（休眠不暂停最长会话）
+                env.S.Session.OnPowerSuspend();
+                env.S.Session.AdvanceMonotonic(TimeSpan.FromMinutes(58));
+                bool forced = false;
+                env.S.Session.ForcedLogout += m => { forced = true; };
+                env.S.Session.OnPowerResume(env.Clock.UtcNow.AddMinutes(58));
+                AssertEx.True(forced, "跨休眠达到最长会话必须强制重登");
+                AssertEx.False(env.S.Session.IsLoggedIn);
+                AssertEx.False(env.S.Session.IsLocked);
+                var sessions = env.S.Db.Read(c => SessionRepository.ListAll(c, null));
+                AssertEx.Equal("timeout", sessions[0].EndReason);
             }
         }
 

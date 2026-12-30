@@ -71,6 +71,10 @@ namespace FieldCommissioningLog.Models
         public string SourceText { get; set; }
         public string ActiveText { get; set; }
         public string Remark { get; set; }
+        /// <summary>§7.5 来源基线（导入原文/个人新增初始值）与个人变更/补充记录（与界面/XLSX 同口径）。</summary>
+        public string OriginText { get; set; }
+        public string ChangesText { get; set; }
+        public int ChangeCount { get; set; }
         public bool IsActive { get; set; }
         public bool HasTimeAnomaly { get; set; }
     }
@@ -186,6 +190,15 @@ namespace FieldCommissioningLog.Models
         public string FooterLeftText { get; set; }
         public string SidecarFileName { get; set; }
         public string FileSha256 { get; set; }
+        /// <summary>预览数据快照摘要（业务数据 + 归档编号；不含导出动作字段）。签署与此摘要绑定。</summary>
+        public string SnapshotSha256 { get; set; }
+        public int ReportVersion { get; set; }
+        public bool IsSigned { get; set; }
+        public string SignatureId { get; set; }
+        public string SignerName { get; set; }
+        public string SignerEmployeeNo { get; set; }
+        public string SignedTimeText { get; set; }
+        public byte[] SignaturePng { get; set; }
 
         public ReportData()
         {

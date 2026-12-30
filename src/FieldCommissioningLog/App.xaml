@@ -1,6 +1,7 @@
 <Application x:Class="FieldCommissioningLog.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:FieldCommissioningLog.Views"
              ShutdownMode="OnMainWindowClose">
     <Application.Resources>
         <ResourceDictionary>
@@ -9,6 +10,9 @@
                 <ResourceDictionary Source="Resources/Controls.xaml" />
                 <ResourceDictionary Source="Resources/Components.xaml" />
             </ResourceDictionary.MergedDictionaries>
+
+            <!-- 居中弹框：卡片最大高度 = 遮罩高度 - 上下留白（由布局引擎驱动，避免裁切） -->
+            <views:SubtractConverter x:Key="DetailCardMaxHeight" Amount="40" Minimum="240" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>
