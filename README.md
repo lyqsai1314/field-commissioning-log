@@ -162,6 +162,7 @@ publish\FieldCommissioningLog.exe --self-test %TEMP%\stage0.txt
 - [开发约定](docs/开发约定.md)
 - [UI 设计规范](docs/UI设计规范.md)
 - [UI 设计参考与长期规范](docs/UI设计参考与长期规范.md)：Fluent 2、WPF 控件库、桌面设计案例及现场工具视觉验收要求。
+- [UI 结构整改方案与代码审查](docs/UI结构整改方案与代码审查.md)：2026-12-30 最新页面审查、各页面结构示意、表格列精简、弹窗折叠/固定操作区及静态代码问题清单；本轮重构按此执行。
 - [界面截图](docs/screenshots/README.md)：登录、工作台、5 个页签列表与居中详情弹框的实际运行截图。
 - [依赖清单与许可证](docs/依赖清单与许可证.md)
 - [构建与发布说明](docs/构建与发布说明.md)
