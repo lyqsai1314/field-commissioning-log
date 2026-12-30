@@ -1,0 +1,14 @@
+<Window x:Class="FieldCommissioningLog.Views.PromptWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="输入" Width="480" WindowStartupLocation="CenterOwner" Style="{StaticResource DialogWindow}">
+    <StackPanel Margin="20,16,20,18">
+        <TextBlock x:Name="PromptText" Style="{StaticResource TextBase}" TextWrapping="Wrap" Margin="0,0,0,6" />
+        <TextBox x:Name="InputBox" Style="{StaticResource InputBase}" MaxLength="2000" />
+        <TextBlock x:Name="Msg" Style="{StaticResource MsgText}" MinHeight="16" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">
+            <Button Content="确定" Style="{StaticResource BtnPrimary}" MinWidth="88" Click="Ok_Click" IsDefault="True" />
+            <Button Content="取消" Style="{StaticResource BtnBase}" Width="80" Margin="0" Click="Cancel_Click" IsCancel="True" />
+        </StackPanel>
+    </StackPanel>
+</Window>

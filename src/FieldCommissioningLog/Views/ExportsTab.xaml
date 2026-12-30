@@ -1,0 +1,61 @@
+<UserControl x:Class="FieldCommissioningLog.Views.ExportsTab"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             SizeChanged="OnLayoutChanged">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+            <TextBlock Text="导出" Style="{StaticResource TextSectionTitle}" />
+            <TextBlock x:Name="ContextText" Style="{StaticResource TextSecondary}" Margin="0,6,0,16" />
+
+            <Grid x:Name="CardsGrid">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="ColA" Width="*" />
+                    <ColumnDefinition x:Name="ColB" Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Border x:Name="CardTemplate" Grid.Row="0" Grid.Column="0" Style="{StaticResource PanelCard}" Padding="18">
+                    <StackPanel>
+                        <Border Width="40" Height="40" CornerRadius="10" Background="{StaticResource BrushAccentSoft}" HorizontalAlignment="Left">
+                            <Path Data="{StaticResource IconTable}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushAccent}" Width="18" Height="18" />
+                        </Border>
+                        <TextBlock Text="清单模板" Style="{StaticResource TextCardTitle}" FontSize="15" Margin="0,12,0,0" />
+                        <TextBlock Style="{StaticResource TextSecondary}" Margin="0,4,0,14" TextWrapping="Wrap" Text="导出当前检查清单，供编辑和复用" />
+                        <Button Content="导出 XLSX" Style="{StaticResource BtnPrimary}" HorizontalAlignment="Left" Click="ExportTemplate_Click" />
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="CardDetail" Grid.Row="0" Grid.Column="1" Style="{StaticResource PanelCard}" Padding="18" Margin="16,0,0,0">
+                    <StackPanel>
+                        <Border Width="40" Height="40" CornerRadius="10" Background="{StaticResource BrushAccentSoft}" HorizontalAlignment="Left">
+                            <Path Data="{StaticResource IconList}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushAccent}" Width="18" Height="18" />
+                        </Border>
+                        <TextBlock Text="执行明细" Style="{StaticResource TextCardTitle}" FontSize="15" Margin="0,12,0,0" />
+                        <TextBlock Style="{StaticResource TextSecondary}" Margin="0,4,0,14" TextWrapping="Wrap" Text="导出状态、备注和操作历史" />
+                        <Button Content="导出 XLSX" Style="{StaticResource BtnPrimary}" HorizontalAlignment="Left" Click="ExportDetail_Click" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <Border x:Name="ResultBar" Style="{StaticResource PanelCard}" Padding="16,12" Margin="0,16,0,0" Visibility="Collapsed">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="ResultTitle" Style="{StaticResource TextBase}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="ResultPath" Style="{StaticResource TextCaption}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="打开文件" Style="{StaticResource BtnBase}" Click="OpenFile_Click" />
+                        <Button Content="打开目录" Style="{StaticResource BtnBase}" Margin="0" Click="OpenDir_Click" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

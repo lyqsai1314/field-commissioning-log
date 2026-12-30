@@ -1,0 +1,691 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using FieldCommissioningLog.Helpers;
+using FieldCommissioningLog.Models;
+using FieldCommissioningLog.Services;
+using FieldCommissioningLog.ViewModels;
+
+namespace FieldCommissioningLog.Views
+{
+    /// <summary>
+    /// 检查清单页签：筛选、四态记录（完成/未完成/异常/不适用）、备注、补做/补录标记、
+    /// 手动新增条目、编辑（新版本）、撤销（软撤销）、独立复核；点击条目在右侧抽屉查看与记录。
+    /// 草稿严格绑定当前 user_id（自动保存、切换即存）。
+    /// </summary>
+    public partial class ChecklistTab : UserControl, ITaskTab
+    {
+        private WorkContext _ctx;
+        private List<ItemRow> _allRows = new List<ItemRow>();
+        private List<ItemRow> _rows = new List<ItemRow>();
+        private HashSet<string> _draftItemIds = new HashSet<string>();
+        private HashSet<string> _anomalyItemIds = new HashSet<string>();
+        private string _selectedItemId;
+        private string _pendingSelectId;
+        private string _editorItemId;
+        private string _editorTaskId;
+        private string _editorStatus;
+        private bool _editorDirty;
+        private bool _loadingEditor;
+        private bool _suppressGridEvent;
+        private bool _loadingFilter;
+        private Draft _loadedDraft;
+        private readonly DispatcherTimer _draftTimer;
+
+        public ChecklistTab()
+        {
+            InitializeComponent();
+            _draftTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1200) };
+            _draftTimer.Tick += delegate { _draftTimer.Stop(); SaveDraftIfDirty(); };
+
+            _loadingFilter = true;
+            FilterStatus.Items.Add(new ComboBoxItem { Content = "全部状态", Tag = "ALL" });
+            FilterStatus.Items.Add(new ComboBoxItem { Content = "未记录", Tag = "NONE" });
+            foreach (var s in ItemStatus.All) FilterStatus.Items.Add(new ComboBoxItem { Content = ItemStatus.Display(s), Tag = s });
+            FilterStatus.SelectedIndex = 0;
+
+            FilterActive.Items.Add(new ComboBoxItem { Content = "有效条目", Tag = "ACTIVE" });
+            FilterActive.Items.Add(new ComboBoxItem { Content = "已撤销", Tag = "VOID" });
+            FilterActive.Items.Add(new ComboBoxItem { Content = "全部条目", Tag = "ALL" });
+            FilterActive.SelectedIndex = 0;
+            _loadingFilter = false;
+            ClearEditor();
+        }
+
+        public void Initialize(WorkContext ctx)
+        {
+            _ctx = ctx;
+        }
+
+        private AppServices Svc { get { return _ctx == null ? null : _ctx.Svc; } }
+        private User Me { get { return _ctx == null ? null : _ctx.User; } }
+        private string Sid { get { return _ctx == null ? null : _ctx.SessionId; } }
+
+        /// <summary>把当前编辑区未提交的更改立即写入草稿（锁屏/切换用户/切换任务/关闭前调用）。</summary>
+        public void FlushDrafts()
+        {
+            _draftTimer.Stop();
+            SaveDraftIfDirty();
+        }
+
+        public void Reload()
+        {
+            if (_ctx == null || _ctx.Svc == null) return;
+            if (_ctx.Task == null || _ctx.User == null)
+            {
+                _draftTimer.Stop();
+                _allRows = new List<ItemRow>();
+                _rows = new List<ItemRow>();
+                _selectedItemId = null;
+                _pendingSelectId = null;
+                _draftItemIds.Clear();
+                _anomalyItemIds.Clear();
+                _suppressGridEvent = true;
+                ItemGrid.ItemsSource = null;
+                _suppressGridEvent = false;
+                StatsText.Text = string.Empty;
+                EmptyHint.Visibility = Visibility.Collapsed;
+                ClearEditor();
+                return;
+            }
+            SaveDraftIfDirty();
+
+            var svc = Svc;
+            string taskId = _ctx.Task.TaskId;
+            string userId = Me.UserId;
+            var items = svc.Tasks.ListItems(taskId);
+            var users = svc.Tasks.UserMap();
+            var reviews = svc.Tasks.ListReviews(taskId);
+            var events = svc.Tasks.ListEvents(taskId);
+            var drafts = svc.Drafts.ListDrafts(userId, taskId);
+
+            _draftItemIds = new HashSet<string>(drafts.Where(d => d.Context == DraftContexts.ItemStatus && d.TaskItemId != null).Select(d => d.TaskItemId));
+            _anomalyItemIds = new HashSet<string>(events.Where(e => e.IsTimeAnomaly).Select(e => e.TaskItemId));
+
+            var latestReview = new Dictionary<string, ItemReview>();
+            foreach (var rv in reviews)
+            {
+                ItemReview cur;
+                if (!latestReview.TryGetValue(rv.TaskItemId, out cur) || string.CompareOrdinal(rv.ReviewedAtUtc, cur.ReviewedAtUtc) >= 0)
+                    latestReview[rv.TaskItemId] = rv;
+            }
+
+            var rows = new List<ItemRow>();
+            foreach (var it in items)
+            {
+                ItemReview rv;
+                latestReview.TryGetValue(it.TaskItemId, out rv);
+                rows.Add(RowFactory.ItemRow(it, users, rv, _draftItemIds.Contains(it.TaskItemId), _anomalyItemIds.Contains(it.TaskItemId)));
+            }
+            _allRows = rows;
+            ApplyFilter(_pendingSelectId ?? _editorItemId ?? _selectedItemId);
+            _pendingSelectId = null;
+        }
+
+        private void ApplyFilter(string preferItemId)
+        {
+            SaveDraftIfDirty();
+
+            string statusTag = FilterStatus.SelectedItem is ComboBoxItem ? (string)((ComboBoxItem)FilterStatus.SelectedItem).Tag : "ALL";
+            string activeTag = FilterActive.SelectedItem is ComboBoxItem ? (string)((ComboBoxItem)FilterActive.SelectedItem).Tag : "ACTIVE";
+            string kw = (FilterKeyword.Text ?? string.Empty).Trim();
+
+            IEnumerable<ItemRow> q = _allRows;
+            if (activeTag == "ACTIVE") q = q.Where(r => r.IsActive);
+            else if (activeTag == "VOID") q = q.Where(r => !r.IsActive);
+            if (statusTag == "NONE") q = q.Where(r => string.IsNullOrEmpty(r.Raw.CurrentStatus));
+            else if (statusTag != "ALL") q = q.Where(r => r.Raw.CurrentStatus == statusTag);
+            if (kw.Length > 0)
+            {
+                q = q.Where(r => Contains(r.CheckCode, kw) || Contains(r.ItemName, kw) || Contains(r.Category, kw) || Contains(r.Post, kw)
+                                 || Contains(r.CheckStandard, kw) || Contains(r.Remark, kw) || Contains(r.Raw.DefaultRemark, kw));
+            }
+            _rows = q.ToList();
+
+            _suppressGridEvent = true;
+            ItemGrid.ItemsSource = _rows;
+            // 详情抽屉关闭时默认不选中任何行；仅在保持当前详情或指定选中项（如新增检查项）时选中
+            ItemRow sel = _rows.FirstOrDefault(r => r.TaskItemId == preferItemId);
+            ItemGrid.SelectedItem = sel;
+            _suppressGridEvent = false;
+
+            if (_rows.Count == 0)
+            {
+                EmptyHint.Text = _allRows.Count == 0 ? "还没有检查项，点击右上角「新增检查项」，或从左侧「导入」添加" : "没有符合筛选条件的检查项";
+                EmptyHint.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                EmptyHint.Visibility = Visibility.Collapsed;
+            }
+
+            UpdateStats();
+
+            if (sel != null)
+            {
+                _selectedItemId = sel.TaskItemId;
+                if (sel.TaskItemId == _editorItemId)
+                {
+                    if (!_editorDirty) LoadEditor(sel);
+                }
+                else
+                {
+                    _editorDirty = false;
+                    LoadEditor(sel);
+                }
+            }
+            else
+            {
+                _selectedItemId = null;
+                ClearEditor();
+            }
+        }
+
+        private static bool Contains(string source, string kw)
+        {
+            return !string.IsNullOrEmpty(source) && source.IndexOf(kw, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private void UpdateStats()
+        {
+            int voided = _allRows.Count(r => !r.IsActive);
+            var act = _allRows.Where(r => r.IsActive).ToList();
+            Func<string, int> cnt = s => act.Count(r => (r.Raw.CurrentStatus ?? string.Empty) == s);
+            int none = act.Count(r => string.IsNullOrEmpty(r.Raw.CurrentStatus));
+            string text = "有效 " + act.Count + " · 完成 " + cnt(ItemStatus.Completed) + " · 未完成 " + cnt(ItemStatus.NotCompleted)
+                          + " · 异常 " + cnt(ItemStatus.Abnormal) + " · 不适用 " + cnt(ItemStatus.NotApplicable) + " · 未记录 " + none
+                          + (voided > 0 ? " · 已撤销 " + voided : string.Empty);
+            if (_rows.Count != act.Count) text += " · 当前显示 " + _rows.Count;
+            StatsText.Text = text;
+            StatsText.ToolTip = text;
+        }
+
+        private void Filter_Changed(object sender, RoutedEventArgs e)
+        {
+            KeywordHint.Visibility = string.IsNullOrEmpty(FilterKeyword.Text) ? Visibility.Visible : Visibility.Collapsed;
+            if (_loadingFilter || _ctx == null || _ctx.Task == null) return;
+            ApplyFilter(_editorItemId ?? _selectedItemId);
+        }
+
+        private void ClearFilter_Click(object sender, RoutedEventArgs e)
+        {
+            _loadingFilter = true;
+            FilterStatus.SelectedIndex = 0;
+            FilterActive.SelectedIndex = 0;
+            FilterKeyword.Text = string.Empty;
+            _loadingFilter = false;
+            if (_ctx != null && _ctx.Task != null) ApplyFilter(_editorItemId ?? _selectedItemId);
+        }
+
+        private void RowView_Click(object sender, RoutedEventArgs e)
+        {
+            var fe = sender as FrameworkElement;
+            var row = fe != null ? fe.DataContext as ItemRow : null;
+            if (row == null) return;
+            if (ItemGrid.SelectedItem == row) return;
+            ItemGrid.SelectedItem = row;
+            ItemGrid.ScrollIntoView(row);
+        }
+
+        private void CloseDetail_Click(object sender, RoutedEventArgs e)
+        {
+            _draftTimer.Stop();
+            SaveDraftIfDirty();
+            _suppressGridEvent = true;
+            ItemGrid.SelectedItem = null;
+            _suppressGridEvent = false;
+            _selectedItemId = null;
+            ClearEditor();
+        }
+
+        private void ItemGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_suppressGridEvent || _ctx == null) return;
+            var row = ItemGrid.SelectedItem as ItemRow;
+            string newId = row == null ? null : row.TaskItemId;
+            if (newId == _editorItemId)
+            {
+                _selectedItemId = newId;
+                return;
+            }
+            SaveDraftIfDirty();
+            _selectedItemId = newId;
+            _editorDirty = false;
+            LoadEditor(row);
+        }
+
+        private RadioButton[] StatusChips
+        {
+            get { return new[] { StatusCompleted, StatusNotCompleted, StatusAbnormal, StatusNotApplicable }; }
+        }
+
+        private void ClearEditor()
+        {
+            _loadingEditor = true;
+            try
+            {
+                _editorItemId = null;
+                _editorTaskId = null;
+                _editorStatus = null;
+                _loadedDraft = null;
+                _editorDirty = false;
+                EditorTitle.Text = string.Empty;
+                EditorMeta.Text = string.Empty;
+                EditorInfo.Text = string.Empty;
+                RemarkBox.Text = string.Empty;
+                BackfillCheck.IsChecked = false;
+                EditorHint.Text = string.Empty;
+                foreach (var rb in StatusChips) rb.IsChecked = false;
+                foreach (var rb in StatusChips) rb.IsEnabled = false;
+                RemarkBox.IsEnabled = false;
+                BackfillCheck.IsEnabled = false;
+                SaveBtn.IsEnabled = false;
+                DiscardDraftBtn.IsEnabled = false;
+                ReviewBtn.IsEnabled = false;
+                EditBtn.IsEnabled = false;
+                VoidBtn.IsEnabled = false;
+                DetailPanel.Visibility = Visibility.Collapsed;
+            }
+            finally
+            {
+                _loadingEditor = false;
+            }
+        }
+
+        private void LoadEditor(ItemRow row)
+        {
+            if (row == null)
+            {
+                ClearEditor();
+                return;
+            }
+            _loadingEditor = true;
+            try
+            {
+                var it = row.Raw;
+                _editorItemId = it.TaskItemId;
+                _editorTaskId = it.TaskId;
+                DetailPanel.Visibility = Visibility.Visible;
+
+                EditorTitle.Text = it.ItemName;
+                EditorMeta.Text = it.CheckCode + " · v" + it.Version + " · " + ItemSources.Display(it.Source) + (it.IsActive ? string.Empty : " · 已撤销");
+
+                var info = new List<string>();
+                var tags = new List<string>();
+                if (!string.IsNullOrEmpty(it.Category)) tags.Add("分类 " + it.Category);
+                if (!string.IsNullOrEmpty(it.Post)) tags.Add("岗位 " + it.Post);
+                tags.Add(it.IsRequired ? "必做" : "非必做");
+                info.Add(string.Join(" ｜ ", tags));
+                if (!string.IsNullOrEmpty(it.CheckStandard)) info.Add("检查标准：" + it.CheckStandard);
+                if (!string.IsNullOrEmpty(it.DefaultRemark)) info.Add("默认备注：" + it.DefaultRemark);
+                if (!it.IsActive) info.Add("已撤销（" + RowFactory.LocalTime(it.VoidedAtUtc) + "）：" + (string.IsNullOrEmpty(it.VoidReason) ? "—" : it.VoidReason));
+                else if (!string.IsNullOrEmpty(row.TimeText)) info.Add("最近记录：" + row.OperatorText + " · " + row.TimeText + " · " + row.StatusText + (string.IsNullOrEmpty(row.Remark) ? string.Empty : " · " + row.Remark));
+                EditorInfo.Text = string.Join("\n", info);
+
+                SetStatusChips(it.CurrentStatus);
+                RemarkBox.Text = it.LastRemark ?? string.Empty;
+                BackfillCheck.IsChecked = false;
+                _loadedDraft = null;
+                _editorDirty = false;
+
+                Draft draft = Svc.Drafts.GetDraft(Me.UserId, it.TaskId, it.TaskItemId, DraftContexts.ItemStatus);
+                if (draft != null)
+                {
+                    _loadedDraft = draft;
+                    ApplyPayload(draft.Payload);
+                    EditorHint.Foreground = UiBrushes.DraftFg;
+                    EditorHint.Text = "已载入您本人的草稿（" + TimeText.ToLocalDisplay(draft.UpdatedAtUtc) + "，仅本人可见）；保存记录后自动清除。";
+                }
+                else if (it.IsActive)
+                {
+                    EditorHint.Foreground = UiBrushes.Muted;
+                    EditorHint.Text = "选择状态即可记录；需要时填写备注并勾选补做/补录。每次保存生成新事件，历史保留。";
+                }
+                else
+                {
+                    EditorHint.Foreground = UiBrushes.Muted;
+                    EditorHint.Text = "该条目已撤销，仅可查看历史，不能继续记录或复核。";
+                }
+                ApplyEditorEnabled(row);
+            }
+            finally
+            {
+                _loadingEditor = false;
+            }
+        }
+
+        private void ApplyEditorEnabled(ItemRow row)
+        {
+            bool active = row != null && row.IsActive;
+            foreach (var rb in StatusChips) rb.IsEnabled = active;
+            RemarkBox.IsEnabled = active;
+            BackfillCheck.IsEnabled = active;
+            SaveBtn.IsEnabled = active;
+            ReviewBtn.IsEnabled = active;
+            EditBtn.IsEnabled = active;
+            VoidBtn.IsEnabled = active;
+            DiscardDraftBtn.IsEnabled = row != null && (_loadedDraft != null || _editorDirty);
+        }
+
+        private void SetStatusChips(string status)
+        {
+            _editorStatus = ItemStatus.IsValid(status) ? status : null;
+            foreach (var rb in StatusChips)
+            {
+                rb.IsChecked = _editorStatus != null && string.Equals((string)rb.Tag, _editorStatus, StringComparison.Ordinal);
+            }
+        }
+
+        private string SelectedStatus()
+        {
+            return _editorStatus;
+        }
+
+        private string BuildPayload()
+        {
+            var map = new Dictionary<string, string>
+            {
+                { "status", SelectedStatus() ?? string.Empty },
+                { "remark", RemarkBox.Text ?? string.Empty },
+                { "isBackfill", BackfillCheck.IsChecked == true ? "1" : "0" }
+            };
+            return JsonHelper.Serialize(map);
+        }
+
+        private void ApplyPayload(string payload)
+        {
+            Dictionary<string, object> map;
+            try { map = JsonHelper.DeserializeDict(payload); }
+            catch { return; }
+            if (map == null) return;
+            bool old = _loadingEditor;
+            _loadingEditor = true;
+            try
+            {
+                object v;
+                if (map.TryGetValue("status", out v))
+                {
+                    string st = Convert.ToString(v);
+                    foreach (var rb in StatusChips) rb.IsChecked = ItemStatus.IsValid(st) && string.Equals((string)rb.Tag, st, StringComparison.Ordinal);
+                    _editorStatus = ItemStatus.IsValid(st) ? st : null;
+                }
+                if (map.TryGetValue("remark", out v)) RemarkBox.Text = Convert.ToString(v) ?? string.Empty;
+                if (map.TryGetValue("isBackfill", out v)) BackfillCheck.IsChecked = Convert.ToString(v) == "1";
+            }
+            finally
+            {
+                _loadingEditor = old;
+            }
+        }
+
+        private bool IsEditorEmpty()
+        {
+            return SelectedStatus() == null && string.IsNullOrEmpty(RemarkBox.Text) && BackfillCheck.IsChecked != true;
+        }
+
+        private void MarkDirty()
+        {
+            if (_loadingEditor || _editorItemId == null) return;
+            _editorDirty = true;
+            DiscardDraftBtn.IsEnabled = true;
+            EditorHint.Foreground = UiBrushes.DraftFg;
+            EditorHint.Text = "未提交的更改正在保存为草稿（仅 " + Me.Name + " 本人可见）…";
+            _draftTimer.Stop();
+            _draftTimer.Start();
+        }
+
+        private void StatusChip_Checked(object sender, RoutedEventArgs e)
+        {
+            if (_loadingEditor) return;
+            var rb = sender as RadioButton;
+            if (rb == null) return;
+            _editorStatus = rb.Tag as string;
+            MarkDirty();
+        }
+
+        private void Editor_Changed(object sender, RoutedEventArgs e)
+        {
+            MarkDirty();
+        }
+
+        private void SaveDraftIfDirty()
+        {
+            if (!_editorDirty || _editorItemId == null || _editorTaskId == null || _ctx == null || Me == null) return;
+            _draftTimer.Stop();
+            try
+            {
+                if (IsEditorEmpty())
+                {
+                    if (_loadedDraft != null)
+                    {
+                        Svc.Drafts.SubmitAndDeleteDraft(Me.UserId, _loadedDraft.DraftId);
+                        _loadedDraft = null;
+                        UpdateDraftFlag(_editorItemId, false);
+                    }
+                    _editorDirty = false;
+                    DiscardDraftBtn.IsEnabled = false;
+                    EditorHint.Foreground = UiBrushes.Muted;
+                    EditorHint.Text = "编辑内容已清空，草稿已移除。";
+                    return;
+                }
+                string payload = BuildPayload();
+                Draft d = Svc.Drafts.SaveDraft(Me.UserId, _editorTaskId, _editorItemId, DraftContexts.ItemStatus, payload);
+                _loadedDraft = d;
+                _editorDirty = false;
+                UpdateDraftFlag(_editorItemId, true);
+                DiscardDraftBtn.IsEnabled = true;
+                EditorHint.Foreground = UiBrushes.DraftFg;
+                EditorHint.Text = "草稿已自动保存（" + TimeText.ToLocalDisplay(d.UpdatedAtUtc) + "，仅 " + Me.Name + " 本人可见）。";
+            }
+            catch (Exception ex)
+            {
+                LogService.Error("保存草稿失败", ex);
+                EditorHint.Foreground = UiBrushes.DangerFg;
+                EditorHint.Text = "草稿保存失败：" + ex.Message;
+            }
+        }
+
+        private void UpdateDraftFlag(string itemId, bool hasDraft)
+        {
+            if (hasDraft) _draftItemIds.Add(itemId); else _draftItemIds.Remove(itemId);
+            bool anomaly = _anomalyItemIds.Contains(itemId);
+            bool changed = false;
+            foreach (var row in _allRows.Where(r => r.TaskItemId == itemId))
+            {
+                row.HasDraft = hasDraft;
+                var flags = new List<string>();
+                if (hasDraft) flags.Add("草稿");
+                if (anomaly) flags.Add("时间异常");
+                row.FlagsText = string.Join("、", flags);
+                row.FlagsFg = hasDraft ? (anomaly ? UiBrushes.AnomalyFg : UiBrushes.DraftFg) : UiBrushes.AnomalyFg;
+                changed = true;
+            }
+            if (changed)
+            {
+                bool old = _suppressGridEvent;
+                _suppressGridEvent = true;
+                try { ItemGrid.Items.Refresh(); }
+                finally { _suppressGridEvent = old; }
+            }
+        }
+
+        private Window Owner { get { return Window.GetWindow(this); } }
+
+        private void Save_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ctx == null || _ctx.Task == null) return;
+            var row = ItemGrid.SelectedItem as ItemRow;
+            if (row == null)
+            {
+                ManagerToast("请先在清单中选择一条检查项。", true);
+                return;
+            }
+            if (!row.IsActive)
+            {
+                EditorHint.Foreground = UiBrushes.DangerFg;
+                EditorHint.Text = "该条目已撤销，不能继续记录状态。";
+                return;
+            }
+            string status = SelectedStatus();
+            if (status == null)
+            {
+                EditorHint.Foreground = UiBrushes.DangerFg;
+                EditorHint.Text = "请先选择检查状态：完成 / 未完成 / 异常 / 不适用。";
+                return;
+            }
+            string remark = (RemarkBox.Text ?? string.Empty).Trim();
+            bool backfill = BackfillCheck.IsChecked == true;
+            _draftTimer.Stop();
+            try
+            {
+                Svc.Execution.SetStatus(Me, Sid, row.TaskItemId, status, remark, backfill);
+                var draft = _loadedDraft;
+                if (draft != null)
+                {
+                    try { Svc.Drafts.SubmitAndDeleteDraft(Me.UserId, draft.DraftId); }
+                    catch (Exception ex) { LogService.Error("提交后清理草稿失败", ex); }
+                }
+                _loadedDraft = null;
+                _editorDirty = false;
+                _ctx.NotifyChanged();
+                ManagerToast("已保存：" + row.CheckCode + " → " + ItemStatus.Display(status) + (backfill ? "（补录）" : string.Empty));
+            }
+            catch (Exception ex)
+            {
+                LogService.Error("保存状态记录失败", ex);
+                EditorHint.Foreground = UiBrushes.DangerFg;
+                EditorHint.Text = "保存失败：" + ex.Message;
+                ManagerToast("保存失败：" + ex.Message, true);
+            }
+        }
+
+        private void ManagerToast(string text, bool error = false)
+        {
+            var mw = Owner as MainWindow;
+            if (mw != null) mw.ShowToast(text, error);
+        }
+
+        private void DiscardDraft_Click(object sender, RoutedEventArgs e)
+        {
+            if (_editorItemId == null) return;
+            if (_loadedDraft == null && !_editorDirty) return;
+            var ans = MessageBox.Show(Owner, "确定丢弃该条目由您保存的草稿内容吗？\n（仅丢弃未提交的草稿，不影响已保存的状态记录）",
+                "丢弃草稿", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+            if (ans != MessageBoxResult.Yes) return;
+            _draftTimer.Stop();
+            try
+            {
+                if (_loadedDraft != null)
+                {
+                    Svc.Drafts.SubmitAndDeleteDraft(Me.UserId, _loadedDraft.DraftId);
+                    UpdateDraftFlag(_editorItemId, false);
+                }
+            }
+            catch (Exception ex)
+            {
+                LogService.Error("丢弃草稿失败", ex);
+                ManagerToast("丢弃草稿失败：" + ex.Message, true);
+                return;
+            }
+            _loadedDraft = null;
+            _editorDirty = false;
+            var row = ItemGrid.SelectedItem as ItemRow;
+            LoadEditor(row);
+            if (row != null) ManagerToast("草稿已丢弃");
+        }
+
+        private void AddManual_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ctx == null || _ctx.Task == null) return;
+            var w = new ManualItemWindow { Owner = Owner };
+            if (w.ShowDialog() != true) return;
+            try
+            {
+                var item = Svc.Execution.AddManualItem(Me, Sid, _ctx.Task.TaskId, w.ItemName, w.Category, w.Post,
+                    w.CheckStandard, w.IsRequired, w.DefaultRemark, w.RemarkNote);
+                _pendingSelectId = item.TaskItemId;
+                _editorDirty = false;
+                _ctx.NotifyChanged();
+                ManagerToast("已新增检查项 " + item.CheckCode + " · " + item.ItemName);
+            }
+            catch (Exception ex)
+            {
+                LogService.Error("手动新增条目失败", ex);
+                MessageBox.Show(Owner, "新增失败：" + ex.Message, "新增检查项", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void Edit_Click(object sender, RoutedEventArgs e)
+        {
+            var row = ItemGrid.SelectedItem as ItemRow;
+            if (row == null || !row.IsActive) return;
+            var w = new ItemEditWindow(row.Raw) { Owner = Owner };
+            if (w.ShowDialog() != true) return;
+            try
+            {
+                bool changed = Svc.Execution.UpdateItem(Me, Sid, row.TaskItemId, w.Fields, w.Reason);
+                if (!changed)
+                {
+                    ManagerToast("未修改任何字段", false);
+                    return;
+                }
+                _editorDirty = false;
+                _ctx.NotifyChanged();
+                ManagerToast("条目已修改并生成新版本，旧值保留在变更历史中");
+            }
+            catch (Exception ex)
+            {
+                LogService.Error("编辑条目失败", ex);
+                MessageBox.Show(Owner, "保存修改失败：" + ex.Message, "编辑条目", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void Void_Click(object sender, RoutedEventArgs e)
+        {
+            var row = ItemGrid.SelectedItem as ItemRow;
+            if (row == null || !row.IsActive) return;
+            var confirm = MessageBox.Show(Owner,
+                "确定撤销以下检查项吗？\n" + row.CheckCode + " · " + row.ItemName + "\n\n撤销后该条目变为「已撤销」，不再参与执行与统计；历史记录与事件仍会保留。",
+                "撤销条目", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            if (confirm != MessageBoxResult.Yes) return;
+            string reason = PromptWindow.Show(Owner, "撤销条目", "撤销原因（必填）：", null, false, true);
+            if (reason == null) return;
+            try
+            {
+                bool ok = Svc.Execution.VoidItem(Me, Sid, row.TaskItemId, reason);
+                if (!ok) { ManagerToast("该条目已经是撤销状态"); return; }
+                _editorDirty = false;
+                _ctx.NotifyChanged();
+                ManagerToast("条目已撤销：" + row.CheckCode);
+            }
+            catch (Exception ex)
+            {
+                LogService.Error("撤销条目失败", ex);
+                MessageBox.Show(Owner, "撤销失败：" + ex.Message, "撤销条目", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void Review_Click(object sender, RoutedEventArgs e)
+        {
+            var row = ItemGrid.SelectedItem as ItemRow;
+            if (row == null || !row.IsActive) return;
+            var w = new ReviewWindow(row.Raw) { Owner = Owner };
+            if (w.ShowDialog() != true) return;
+            try
+            {
+                Svc.Execution.AddReview(Me, Sid, row.TaskItemId, w.ResultValue, w.Remark, w.IsBackfill);
+                _ctx.NotifyChanged();
+                ManagerToast("已记录复核：" + ReviewResults.Display(w.ResultValue));
+            }
+            catch (Exception ex)
+            {
+                LogService.Error("记录复核失败", ex);
+                MessageBox.Show(Owner, "保存复核记录失败：" + ex.Message, "记录复核", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+    }
+}

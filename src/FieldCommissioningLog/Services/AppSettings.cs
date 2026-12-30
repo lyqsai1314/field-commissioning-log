@@ -1,0 +1,221 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+
+namespace FieldCommissioningLog.Services
+{
+    /// <summary>用户级配置（%LOCALAPPDATA%\FieldCommissioningLog\settings.ini，纯文本，不写注册表）。</summary>
+    public sealed class AppSettings
+    {
+        public string DataDir { get; set; }
+        public int IdleTimeoutMinutes { get; set; }
+        public int MaxSessionMinutes { get; set; }
+
+        public AppSettings()
+        {
+            DataDir = string.Empty;
+            IdleTimeoutMinutes = 5;
+            MaxSessionMinutes = 60;
+        }
+    }
+
+    public static class SettingsService
+    {
+        public const int MinIdleMinutes = 1;
+        public const int MaxIdleMinutes = 120;
+        public const int MinSessionMinutes = 5;
+        public const int MaxSessionMinutes = 720;
+
+        public static string ConfigDir
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FieldCommissioningLog"); }
+        }
+
+        public static string ConfigPath
+        {
+            get { return Path.Combine(ConfigDir, "settings.ini"); }
+        }
+
+        public static AppSettings Load()
+        {
+            var s = new AppSettings();
+            try
+            {
+                if (!File.Exists(ConfigPath)) return s;
+                foreach (var line in File.ReadAllLines(ConfigPath, Encoding.UTF8))
+                {
+                    int idx = line.IndexOf('=');
+                    if (idx <= 0) continue;
+                    string k = line.Substring(0, idx).Trim().ToLowerInvariant();
+                    string v = line.Substring(idx + 1).Trim();
+                    if (k == "data_dir") s.DataDir = v;
+                    else if (k == "idle_timeout_minutes") { int n; if (int.TryParse(v, out n)) s.IdleTimeoutMinutes = Clamp(n, MinIdleMinutes, MaxIdleMinutes); }
+                    else if (k == "max_session_minutes") { int n; if (int.TryParse(v, out n)) s.MaxSessionMinutes = Clamp(n, MinSessionMinutes, MaxSessionMinutes); }
+                }
+            }
+            catch { /* 配置损坏时使用默认值 */ }
+            s.IdleTimeoutMinutes = Clamp(s.IdleTimeoutMinutes <= 0 ? 5 : s.IdleTimeoutMinutes, MinIdleMinutes, MaxIdleMinutes);
+            s.MaxSessionMinutes = Clamp(s.MaxSessionMinutes <= 0 ? 60 : s.MaxSessionMinutes, MinSessionMinutes, MaxSessionMinutes);
+            return s;
+        }
+
+        public static void Save(AppSettings s)
+        {
+            if (s == null) return;
+            try
+            {
+                Directory.CreateDirectory(ConfigDir);
+                var sb = new StringBuilder();
+                sb.AppendLine("data_dir=" + (s.DataDir ?? string.Empty));
+                sb.AppendLine("idle_timeout_minutes=" + Clamp(s.IdleTimeoutMinutes, MinIdleMinutes, MaxIdleMinutes));
+                sb.AppendLine("max_session_minutes=" + Clamp(s.MaxSessionMinutes, MinSessionMinutes, MaxSessionMinutes));
+                File.WriteAllText(ConfigPath, sb.ToString(), new UTF8Encoding(false));
+            }
+            catch
+            {
+                // 保存失败不影响使用默认配置运行
+            }
+        }
+
+        private static int Clamp(int v, int min, int max) { return v < min ? min : (v > max ? max : v); }
+    }
+
+    /// <summary>数据目录布局：FieldLog_Data/{fieldlog.db, Attachments/, Reports/, Backups/, Logs/}。</summary>
+    public sealed class AppPaths
+    {
+        public string DataDir { get; set; }
+        public string DbPath { get; set; }
+        public string AttachmentsDir { get; set; }
+        public string ReportsDir { get; set; }
+        public string BackupsDir { get; set; }
+        public string LogsDir { get; set; }
+
+        public static AppPaths ForDataDir(string dataDir)
+        {
+            string full = Path.GetFullPath(dataDir);
+            var p = new AppPaths
+            {
+                DataDir = full,
+                DbPath = Path.Combine(full, "fieldlog.db"),
+                AttachmentsDir = Path.Combine(full, "Attachments"),
+                ReportsDir = Path.Combine(full, "Reports"),
+                BackupsDir = Path.Combine(full, "Backups"),
+                LogsDir = Path.Combine(full, "Logs")
+            };
+            Directory.CreateDirectory(p.DataDir);
+            Directory.CreateDirectory(p.AttachmentsDir);
+            Directory.CreateDirectory(p.ReportsDir);
+            Directory.CreateDirectory(p.BackupsDir);
+            Directory.CreateDirectory(p.LogsDir);
+            return p;
+        }
+    }
+
+    public static class DataPathService
+    {
+        public const string DataFolderName = "FieldLog_Data";
+
+        public static string DefaultDataDir
+        {
+            get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, DataFolderName); }
+        }
+
+        /// <summary>尝试在指定目录创建完整数据目录结构并验证可写。</summary>
+        public static bool TryPrepare(string dir)
+        {
+            if (string.IsNullOrWhiteSpace(dir)) return false;
+            try
+            {
+                var paths = AppPaths.ForDataDir(dir);
+                string probe = Path.Combine(paths.DataDir, ".write_test_" + Guid.NewGuid().ToString("N") + ".tmp");
+                File.WriteAllText(probe, "ok");
+                File.Delete(probe);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 解析数据目录：默认 EXE 同级 FieldLog_Data；不可写时使用用户配置的位置；
+        /// 仍不可用则调用 askFolder 让用户选择可写目录并保存。返回 null 表示用户取消。
+        /// </summary>
+        public static AppPaths Resolve(AppSettings settings, Func<string, string> askFolder, out string error)
+        {
+            error = null;
+            string defaultDir = DefaultDataDir;
+            if (TryPrepare(defaultDir))
+            {
+                return AppPaths.ForDataDir(defaultDir);
+            }
+
+            if (settings != null && !string.IsNullOrWhiteSpace(settings.DataDir) && TryPrepare(settings.DataDir))
+            {
+                return AppPaths.ForDataDir(settings.DataDir);
+            }
+
+            if (askFolder != null)
+            {
+                string chosen = askFolder("程序所在目录不可写，请选择可写的数据目录（将创建 FieldLog_Data 结构）：");
+                if (!string.IsNullOrWhiteSpace(chosen))
+                {
+                    string target = Path.Combine(chosen, DataFolderName);
+                    if (TryPrepare(target))
+                    {
+                        if (settings != null)
+                        {
+                            settings.DataDir = target;
+                            SettingsService.Save(settings);
+                        }
+                        return AppPaths.ForDataDir(target);
+                    }
+                    error = "所选目录不可写：" + target;
+                }
+            }
+            if (error == null) error = "未找到可写的数据目录。";
+            return null;
+        }
+    }
+
+    /// <summary>简单文件日志（Logs/app-yyyyMMdd.log）。只记录技术信息，不记录密码等敏感凭证。</summary>
+    public static class LogService
+    {
+        private static string _logDir;
+        private static readonly object Sync = new object();
+
+        public static void Init(string logDir)
+        {
+            try
+            {
+                _logDir = logDir;
+                if (!string.IsNullOrEmpty(logDir)) Directory.CreateDirectory(logDir);
+            }
+            catch { _logDir = null; }
+        }
+
+        public static void Info(string message) { Write("INFO", message); }
+        public static void Warn(string message) { Write("WARN", message); }
+        public static void Error(string message, Exception ex = null)
+        {
+            Write("ERROR", ex == null ? message : message + " | " + ex.GetType().Name + ": " + ex.Message);
+        }
+
+        private static void Write(string level, string message)
+        {
+            if (string.IsNullOrEmpty(_logDir)) return;
+            lock (Sync)
+            {
+                try
+                {
+                    string file = Path.Combine(_logDir, "app-" + DateTime.Now.ToString("yyyyMMdd") + ".log");
+                    string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] [" + level + "] " + message + Environment.NewLine;
+                    File.AppendAllText(file, line, new UTF8Encoding(false));
+                }
+                catch { /* 日志失败不影响主流程 */ }
+            }
+        }
+    }
+}

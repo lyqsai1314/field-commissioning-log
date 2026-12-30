@@ -1,0 +1,297 @@
+using System;
+using System.Collections.Generic;
+using System.Data.SQLite;
+using FieldCommissioningLog.Data;
+using FieldCommissioningLog.Helpers;
+using FieldCommissioningLog.Models;
+
+namespace FieldCommissioningLog.Services
+{
+    public sealed class ItemEditFields
+    {
+        public string CheckCode { get; set; }
+        public string Post { get; set; }
+        public string Category { get; set; }
+        public string ItemName { get; set; }
+        public string CheckStandard { get; set; }
+        public bool IsRequired { get; set; }
+        public int SortOrder { get; set; }
+        public string DefaultRemark { get; set; }
+    }
+
+    /// <summary>
+    /// 现场执行：四态记录（完成/未完成/异常/不适用）、手动新增条目、条目编辑（版本化，不覆盖历史）、
+    /// 撤销（不物理删除）、补做（新事件）、复核（与执行完成分离）。所有写操作与审计同事务。
+    /// </summary>
+    public sealed class ExecutionService
+    {
+        private readonly Db _db;
+        private readonly TimeService _time;
+
+        public ExecutionService(Db db, TimeService time)
+        {
+            if (db == null) throw new ArgumentNullException(nameof(db));
+            _db = db;
+            _time = time ?? new TimeService(db);
+        }
+
+        /// <summary>记录状态（四态自由记录）。补做/重新执行一律产生新事件，不覆盖旧状态记录。</summary>
+        public string SetStatus(User user, string sessionId, string taskItemId, string status, string remark, bool isBackfill)
+        {
+            if (user == null) throw new ArgumentNullException(nameof(user));
+            if (!ItemStatus.IsValid(status)) throw new ArgumentException("无效的检查状态: " + status);
+            string rm = remark ?? string.Empty;
+
+            return _db.Write((conn, tx) =>
+            {
+                var item = ItemRepository.GetById(conn, tx, taskItemId);
+                if (item == null) throw new InvalidOperationException("检查条目不存在。");
+                if (!item.IsActive) throw new InvalidOperationException("该条目已撤销，不能继续记录状态。");
+
+                var credit = _time.CaptureForWrite(conn, tx);
+                string oldStatus = item.CurrentStatus;
+                ItemRepository.UpdateStatus(conn, tx, taskItemId, status, rm, user.UserId, credit.UtcText, credit.OffsetMinutes);
+
+                string eventId = Guid.NewGuid().ToString("D");
+                EventRepository.Insert(conn, tx, new ItemEvent
+                {
+                    EventId = eventId,
+                    TaskId = item.TaskId,
+                    TaskItemId = taskItemId,
+                    EventType = ItemEventTypes.StatusChange,
+                    OldStatus = oldStatus,
+                    NewStatus = status,
+                    Remark = rm,
+                    OperatorUserId = user.UserId,
+                    SessionId = sessionId,
+                    EventAtUtc = credit.UtcText,
+                    EventOffsetMin = credit.OffsetMinutes,
+                    IsBackfill = isBackfill,
+                    IsTimeAnomaly = credit.IsAnomaly
+                });
+
+                string oldDisplay = oldStatus == null ? "未记录" : ItemStatus.Display(oldStatus);
+                AuditRepository.Add(conn, tx, user.UserId, sessionId, "StatusChange", "task_item", taskItemId, item.TaskId,
+                    "状态: " + oldDisplay + " → " + ItemStatus.Display(status) + "（" + item.CheckCode + "）",
+                    oldStatus, status, rm, credit);
+                return eventId;
+            });
+        }
+
+        /// <summary>现场手动新增临时检查项（与 Excel 条目同一数据模型、状态模型、事件和 PDF 输出规则）。</summary>
+        public TaskItem AddManualItem(User user, string sessionId, string taskId, string itemName, string category, string post,
+            string checkStandard, bool isRequired, string defaultRemark, string remarkNote)
+        {
+            if (user == null) throw new ArgumentNullException(nameof(user));
+            itemName = (itemName ?? string.Empty).Trim();
+            if (itemName.Length == 0) throw new ArgumentException("检查项目名称不能为空。");
+
+            return _db.Write((conn, tx) =>
+            {
+                var task = TaskRepository.GetById(conn, tx, taskId);
+                if (task == null) throw new InvalidOperationException("任务不存在。");
+                var credit = _time.CaptureForWrite(conn, tx);
+
+                string code = NextManualCode(conn, tx, taskId);
+                var item = new TaskItem
+                {
+                    TaskItemId = Guid.NewGuid().ToString("D"),
+                    TaskId = taskId,
+                    CheckCode = code,
+                    Post = (post ?? string.Empty).Trim(),
+                    Category = (category ?? string.Empty).Trim(),
+                    ItemName = itemName,
+                    CheckStandard = (checkStandard ?? string.Empty).Trim(),
+                    IsRequired = isRequired,
+                    SortOrder = ItemRepository.NextSortOrder(conn, tx, taskId),
+                    DefaultRemark = (defaultRemark ?? string.Empty).Trim(),
+                    Source = ItemSources.Manual,
+                    IsActive = true,
+                    Version = 1,
+                    CreatedBy = user.UserId,
+                    CreatedAtUtc = credit.UtcText,
+                    CreatedAtOffsetMin = credit.OffsetMinutes
+                };
+                ItemRepository.Insert(conn, tx, item);
+                EventRepository.Insert(conn, tx, new ItemEvent
+                {
+                    EventId = Guid.NewGuid().ToString("D"),
+                    TaskId = taskId,
+                    TaskItemId = item.TaskItemId,
+                    EventType = ItemEventTypes.ManualAdd,
+                    NewValue = item.ItemName,
+                    Remark = remarkNote ?? string.Empty,
+                    OperatorUserId = user.UserId,
+                    SessionId = sessionId,
+                    EventAtUtc = credit.UtcText,
+                    EventOffsetMin = credit.OffsetMinutes,
+                    IsTimeAnomaly = credit.IsAnomaly
+                });
+                AuditRepository.Add(conn, tx, user.UserId, sessionId, "ItemManualAdd", "task_item", item.TaskItemId, taskId,
+                    "现场手动新增条目: " + item.CheckCode + " " + item.ItemName, null, item.CheckCode, null, credit);
+                return item;
+            });
+        }
+
+        /// <summary>编辑条目内容。产生新版本与修改事件（旧值/新值/操作人/会话/时间/原因），不静默覆盖历史。</summary>
+        public bool UpdateItem(User user, string sessionId, string taskItemId, ItemEditFields fields, string reason)
+        {
+            if (user == null) throw new ArgumentNullException(nameof(user));
+            if (fields == null) throw new ArgumentNullException(nameof(fields));
+            string newName = (fields.ItemName ?? string.Empty).Trim();
+            string newCode = (fields.CheckCode ?? string.Empty).Trim();
+            if (newName.Length == 0) throw new ArgumentException("检查项目名称不能为空。");
+            if (newCode.Length == 0) throw new ArgumentException("检查编号不能为空。");
+
+            return _db.Write((conn, tx) =>
+            {
+                var item = ItemRepository.GetById(conn, tx, taskItemId);
+                if (item == null) throw new InvalidOperationException("检查条目不存在。");
+
+                var oldMap = new Dictionary<string, string>
+                {
+                    { "检查编号", item.CheckCode },
+                    { "检查项目", item.ItemName },
+                    { "分类", item.Category ?? string.Empty },
+                    { "岗位", item.Post ?? string.Empty },
+                    { "检查标准", item.CheckStandard ?? string.Empty },
+                    { "是否必做", item.IsRequired ? "是" : "否" },
+                    { "排序", item.SortOrder.ToString() },
+                    { "默认备注", item.DefaultRemark ?? string.Empty }
+                };
+                var newMap = new Dictionary<string, string>
+                {
+                    { "检查编号", newCode },
+                    { "检查项目", newName },
+                    { "分类", (fields.Category ?? string.Empty).Trim() },
+                    { "岗位", (fields.Post ?? string.Empty).Trim() },
+                    { "检查标准", (fields.CheckStandard ?? string.Empty).Trim() },
+                    { "是否必做", fields.IsRequired ? "是" : "否" },
+                    { "排序", fields.SortOrder.ToString() },
+                    { "默认备注", (fields.DefaultRemark ?? string.Empty).Trim() }
+                };
+                var changed = new Dictionary<string, string>();
+                var oldChanged = new Dictionary<string, string>();
+                var newChanged = new Dictionary<string, string>();
+                foreach (var k in oldMap.Keys)
+                {
+                    if (!string.Equals(oldMap[k], newMap[k], StringComparison.Ordinal))
+                    {
+                        changed[k] = "1";
+                        oldChanged[k] = oldMap[k];
+                        newChanged[k] = newMap[k];
+                    }
+                }
+                if (changed.Count == 0) return false;
+
+                var credit = _time.CaptureForWrite(conn, tx);
+                item.CheckCode = newCode;
+                item.ItemName = newName;
+                item.Category = newMap["分类"];
+                item.Post = newMap["岗位"];
+                item.CheckStandard = newMap["检查标准"];
+                item.IsRequired = fields.IsRequired;
+                item.SortOrder = fields.SortOrder;
+                item.DefaultRemark = newMap["默认备注"];
+                item.Version = item.Version + 1;
+                item.UpdatedBy = user.UserId;
+                item.UpdatedAtUtc = credit.UtcText;
+                item.UpdatedAtOffsetMin = credit.OffsetMinutes;
+                ItemRepository.UpdateFields(conn, tx, item);
+
+                EventRepository.Insert(conn, tx, new ItemEvent
+                {
+                    EventId = Guid.NewGuid().ToString("D"),
+                    TaskId = item.TaskId,
+                    TaskItemId = taskItemId,
+                    EventType = ItemEventTypes.Edit,
+                    OldValue = JsonHelper.Serialize(oldChanged),
+                    NewValue = JsonHelper.Serialize(newChanged),
+                    Remark = reason ?? string.Empty,
+                    OperatorUserId = user.UserId,
+                    SessionId = sessionId,
+                    EventAtUtc = credit.UtcText,
+                    EventOffsetMin = credit.OffsetMinutes,
+                    IsTimeAnomaly = credit.IsAnomaly
+                });
+                AuditRepository.Add(conn, tx, user.UserId, sessionId, "ItemEdit", "task_item", taskItemId, item.TaskId,
+                    "修改条目 v" + item.Version + ": " + string.Join("、", changed.Keys), JsonHelper.Serialize(oldChanged), JsonHelper.Serialize(newChanged), reason, credit);
+                return true;
+            });
+        }
+
+        /// <summary>撤销条目（软撤销：is_active=0 并记事件，不物理删除）。</summary>
+        public bool VoidItem(User user, string sessionId, string taskItemId, string reason)
+        {
+            if (user == null) throw new ArgumentNullException(nameof(user));
+            return _db.Write((conn, tx) =>
+            {
+                var item = ItemRepository.GetById(conn, tx, taskItemId);
+                if (item == null) throw new InvalidOperationException("检查条目不存在。");
+                if (!item.IsActive) return false;
+                var credit = _time.CaptureForWrite(conn, tx);
+                string rm = string.IsNullOrWhiteSpace(reason) ? "撤销条目" : reason.Trim();
+                ItemRepository.Void(conn, tx, taskItemId, user.UserId, rm, credit.UtcText, credit.OffsetMinutes);
+                EventRepository.Insert(conn, tx, new ItemEvent
+                {
+                    EventId = Guid.NewGuid().ToString("D"),
+                    TaskId = item.TaskId,
+                    TaskItemId = taskItemId,
+                    EventType = ItemEventTypes.Void,
+                    Remark = rm,
+                    OperatorUserId = user.UserId,
+                    SessionId = sessionId,
+                    EventAtUtc = credit.UtcText,
+                    EventOffsetMin = credit.OffsetMinutes,
+                    IsTimeAnomaly = credit.IsAnomaly
+                });
+                AuditRepository.Add(conn, tx, user.UserId, sessionId, "ItemVoid", "task_item", taskItemId, item.TaskId,
+                    "撤销条目: " + item.CheckCode + " " + item.ItemName, "1", "0", rm, credit);
+                return true;
+            });
+        }
+
+        /// <summary>独立复核记录（执行完成与验收/复核分离，不设二次输密）。</summary>
+        public string AddReview(User user, string sessionId, string taskItemId, string result, string remark, bool isBackfill)
+        {
+            if (user == null) throw new ArgumentNullException(nameof(user));
+            if (result != ReviewResults.Pass && result != ReviewResults.Fail) throw new ArgumentException("无效的复核结果。");
+            return _db.Write((conn, tx) =>
+            {
+                var item = ItemRepository.GetById(conn, tx, taskItemId);
+                if (item == null) throw new InvalidOperationException("检查条目不存在。");
+                var credit = _time.CaptureForWrite(conn, tx);
+                string reviewId = Guid.NewGuid().ToString("D");
+                ReviewRepository.Insert(conn, tx, new ItemReview
+                {
+                    ReviewId = reviewId,
+                    TaskId = item.TaskId,
+                    TaskItemId = taskItemId,
+                    ReviewResult = result,
+                    ReviewRemark = remark ?? string.Empty,
+                    ReviewerUserId = user.UserId,
+                    ReviewedAtUtc = credit.UtcText,
+                    ReviewedOffsetMin = credit.OffsetMinutes,
+                    SessionId = sessionId,
+                    IsBackfill = isBackfill,
+                    IsTimeAnomaly = credit.IsAnomaly
+                });
+                AuditRepository.Add(conn, tx, user.UserId, sessionId, "ItemReview", "task_item", taskItemId, item.TaskId,
+                    "复核: " + ReviewResults.Display(result) + "（" + item.CheckCode + "）", null, result, remark, credit);
+                return reviewId;
+            });
+        }
+
+        private static string NextManualCode(SQLiteConnection conn, SQLiteTransaction tx, string taskId)
+        {
+            var codes = new HashSet<string>(ItemRepository.ListAllCheckCodes(conn, tx, taskId), StringComparer.OrdinalIgnoreCase);
+            int n = 1;
+            while (true)
+            {
+                string candidate = "MAN-" + n.ToString("000");
+                if (!codes.Contains(candidate)) return candidate;
+                n++;
+            }
+        }
+    }
+}

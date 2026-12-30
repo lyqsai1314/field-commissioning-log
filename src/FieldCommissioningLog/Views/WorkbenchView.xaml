@@ -1,0 +1,205 @@
+<UserControl x:Class="FieldCommissioningLog.Views.WorkbenchView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:FieldCommissioningLog.Views"
+             Background="{StaticResource BrushBg}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="60" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- ===================== 顶部应用栏 ===================== -->
+        <Border Grid.Row="0" Background="{StaticResource BrushSurface}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,0,1" Padding="20,0">
+            <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="32" Height="32" CornerRadius="8" Background="{StaticResource BrushAccent}">
+                        <TextBlock Text="履" FontSize="15" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="现场调试履历助手" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource BrushText}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <!-- 用户入口（头像 + 姓名菜单） -->
+                <Button x:Name="UserMenuBtn" HorizontalAlignment="Right" VerticalAlignment="Center" Height="40" Style="{StaticResource BtnGhost}" Padding="6,0" Click="UserMenu_Click" ToolTip="账号与安全">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="30" Height="30" CornerRadius="15" Background="{StaticResource BrushAccentSoft}">
+                            <TextBlock x:Name="UserInitialText" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource BrushAccent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock x:Name="UserNameText" FontSize="13" Foreground="{StaticResource BrushText}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        <Path Data="{StaticResource IconChevronDown}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}" Width="12" Height="12" Margin="6,0,0,0" />
+                    </StackPanel>
+                </Button>
+
+                <Popup x:Name="UserMenuPopup" PlacementTarget="{Binding ElementName=UserMenuBtn}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="4">
+                    <Border Style="{StaticResource PopupCard}" Width="248">
+                        <StackPanel>
+                            <StackPanel Margin="16,10,16,8">
+                                <TextBlock x:Name="MenuUserName" Style="{StaticResource TextCardTitle}" />
+                                <TextBlock x:Name="MenuUserMeta" Style="{StaticResource TextSecondary}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Border Height="1" Background="{StaticResource BrushBorder}" Margin="0,2,0,4" />
+                            <Button Style="{StaticResource MenuItemBtn}" Content="设置" Click="MenuSettings_Click" />
+                            <Button Style="{StaticResource MenuItemBtn}" Content="锁定" Click="MenuLock_Click" />
+                            <Button Style="{StaticResource MenuItemBtn}" Content="切换用户" Click="MenuSwitchUser_Click" />
+                            <Button Style="{StaticResource MenuItemBtn}" Content="退出登录" Click="MenuLogout_Click" />
+                        </StackPanel>
+                    </Border>
+                </Popup>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="232" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ===================== 左侧导航 / 任务区 ===================== -->
+            <Border Grid.Column="0" Background="{StaticResource BrushSurface}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <ToggleButton x:Name="NavTasksBtn" Grid.Row="0" Style="{StaticResource NavToggle}" IsChecked="True" Click="NavTasks_Click" Margin="10,8,10,2">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{StaticResource IconClipboard}" Style="{StaticResource IconPath}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" />
+                            <TextBlock Text="任务" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+
+                    <TextBlock x:Name="TaskListLabel" Grid.Row="1" Text="任务列表" Style="{StaticResource TextSecondary}" Margin="20,8,16,4" />
+
+                    <Grid Grid.Row="2">
+                        <ListBox x:Name="TaskList" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource TaskListItem}"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="TaskList_SelectionChanged">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding TaskName}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource BrushText}" TextTrimming="CharacterEllipsis" />
+                                        <Grid Margin="0,5,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" FontSize="12" Foreground="{StaticResource BrushTextSecondary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                                                <Run Text="{Binding TaskNo}" /><Run Text=" · " /><Run Text="{Binding ActiveCountText}" /><Run Text=" 项" />
+                                            </TextBlock>
+                                            <Border Grid.Column="1" Background="{Binding StatusBg}" CornerRadius="8" Padding="7,1" Margin="6,0,0,0">
+                                                <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusFg}" FontSize="12" FontWeight="SemiBold" />
+                                            </Border>
+                                        </Grid>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock x:Name="TaskListEmpty" Style="{StaticResource TextSecondary}" Margin="20,10,16,0" VerticalAlignment="Top" Visibility="Collapsed" Text="还没有任务" />
+                    </Grid>
+
+                    <Grid Grid.Row="3" Margin="14,8,14,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="NewTaskBtn" Grid.Column="0" Style="{StaticResource BtnPrimary}" Height="38" Margin="0" HorizontalAlignment="Stretch" Click="NewTask_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconPlus}" Style="{StaticResource IconPath}" Stroke="White" Width="12" Height="12" />
+                                <TextBlock Text="新建任务" Margin="6,0,0,0" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ImportMenuBtn" Grid.Column="2" Style="{StaticResource BtnBase}" Height="38" Margin="0" Padding="12,0" Click="ImportMenu_Click" ToolTip="新增导入 / 替换清单">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="导入" />
+                                <Path Data="{StaticResource IconChevronDown}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}" Width="11" Height="11" Margin="4,0,0,0" />
+                            </StackPanel>
+                        </Button>
+                        <Popup x:Name="ImportMenuPopup" PlacementTarget="{Binding ElementName=ImportMenuBtn}" Placement="Top" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="-4">
+                            <Border Style="{StaticResource PopupCard}" Width="244">
+                                <StackPanel>
+                                    <Button x:Name="AppendImportBtn" Style="{StaticResource MenuItemBtn}" Height="52" Click="AppendImport_Click">
+                                        <StackPanel>
+                                            <TextBlock Text="新增导入…" FontSize="13" FontWeight="SemiBold" />
+                                            <TextBlock Text="向当前任务追加新增检查项" FontSize="12" Foreground="{StaticResource BrushTextSecondary}" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="ReplaceListBtn" Style="{StaticResource MenuItemBtn}" Height="52" Click="ReplaceList_Click">
+                                        <StackPanel>
+                                            <TextBlock Text="替换清单…" FontSize="13" FontWeight="SemiBold" />
+                                            <TextBlock Text="旧条目标记为已撤销，历史保留" FontSize="12" Foreground="{StaticResource BrushTextSecondary}" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                        </Popup>
+                    </Grid>
+
+                    <Border Grid.Row="4" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,1,0,0" Padding="0,6">
+                        <ToggleButton x:Name="NavSettingsBtn" Style="{StaticResource NavToggle}" Click="NavSettings_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconSettings}" Style="{StaticResource IconPath}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" />
+                                <TextBlock Text="设置" Margin="10,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- ===================== 右侧工作区 ===================== -->
+            <Grid Grid.Column="1" Margin="24,20,24,20">
+                <Grid x:Name="TaskWorkspace">
+                    <!-- 空状态 -->
+                    <Grid x:Name="NoTaskPanel">
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <Border Width="56" Height="56" CornerRadius="28" Background="{StaticResource BrushAccentSoft}" HorizontalAlignment="Center">
+                                <Path Data="{StaticResource IconClipboard}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushAccent}" Width="24" Height="24" StrokeThickness="1.5" />
+                            </Border>
+                            <TextBlock Text="还没有任务" Style="{StaticResource TextSectionTitle}" HorizontalAlignment="Center" Margin="0,14,0,0" />
+                            <TextBlock Text="新建任务并导入 Excel 检查清单，开始现场记录。" Style="{StaticResource TextSecondary}" HorizontalAlignment="Center" Margin="0,6,0,14" />
+                            <Button Content="新建任务" Style="{StaticResource BtnPrimary}" HorizontalAlignment="Center" Click="NewTask_Click" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 当前任务工作区 -->
+                    <Grid x:Name="TaskHost" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock x:Name="TaskTitleText" Style="{StaticResource TextPageTitle}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="TaskMetaText" Style="{StaticResource TextSecondary}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <Border x:Name="TaskStatusBadge" Grid.Column="1" Style="{StaticResource BadgeBorder}" VerticalAlignment="Top" Margin="12,6,0,0">
+                                <TextBlock x:Name="TaskStatusText" FontSize="12" FontWeight="SemiBold" />
+                            </Border>
+                        </Grid>
+
+                        <TabControl x:Name="Tabs" Grid.Row="1" Style="{StaticResource TabControlStyle}">
+                            <TabItem Header="检查清单"><views:ChecklistTab x:Name="TabChecklist" /></TabItem>
+                            <TabItem Header="变更历史"><views:HistoryTab x:Name="TabHistory" /></TabItem>
+                            <TabItem Header="软件更新"><views:UpdatesTab x:Name="TabUpdates" /></TabItem>
+                            <TabItem Header="问题整改"><views:IssuesTab x:Name="TabIssues" /></TabItem>
+                            <TabItem Header="附件"><views:AttachmentsTab x:Name="TabAttachments" /></TabItem>
+                            <TabItem Header="报告"><views:ReportsTab x:Name="TabReports" /></TabItem>
+                            <TabItem Header="导出"><views:ExportsTab x:Name="TabExports" /></TabItem>
+                        </TabControl>
+                    </Grid>
+                </Grid>
+
+                <!-- 设置页 -->
+                <views:SettingsPage x:Name="PageSettings" Visibility="Collapsed" />
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -1,0 +1,70 @@
+<UserControl x:Class="FieldCommissioningLog.Views.HistoryTab"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="176" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+            <TextBlock Text="变更历史" Style="{StaticResource TextSectionTitle}" VerticalAlignment="Center" />
+            <TextBlock x:Name="EventCountText" Style="{StaticResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+
+        <Border Grid.Row="1" Style="{StaticResource PanelCard}" Padding="0">
+            <DataGrid x:Name="EventGrid" Style="{StaticResource GridStyle}" RowDetailsVisibilityMode="VisibleWhenSelected">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="时间" Binding="{Binding TimeText}" Width="180" />
+                    <DataGridTextColumn Header="对象" Binding="{Binding ObjectText}" Width="1.1*" ElementStyle="{StaticResource TrimCell}" />
+                    <DataGridTextColumn Header="事件" Binding="{Binding EventText}" Width="84" />
+                    <DataGridTextColumn Header="变更摘要" Binding="{Binding SummaryText}" Width="1.5*" ElementStyle="{StaticResource TrimCell}" />
+                    <DataGridTextColumn Header="操作人" Binding="{Binding OperatorText}" Width="124" ElementStyle="{StaticResource TrimCell}" />
+                    <DataGridTemplateColumn Header="标记" Width="92">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding FlagsText}" Foreground="{Binding FlagsFg}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+                <DataGrid.RowDetailsTemplate>
+                    <DataTemplate>
+                        <Border Background="{StaticResource BrushSurfaceAlt}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,1,0,1" Padding="16,10">
+                            <TextBlock Text="{Binding DetailText}" Style="{StaticResource TextSecondary}" FontSize="13" TextWrapping="Wrap" LineHeight="21" />
+                        </Border>
+                    </DataTemplate>
+                </DataGrid.RowDetailsTemplate>
+            </DataGrid>
+        </Border>
+
+        <Grid Grid.Row="2" Margin="0,16,0,10">
+            <TextBlock Text="复核记录" Style="{StaticResource TextSectionTitle}" VerticalAlignment="Center" />
+            <TextBlock x:Name="ReviewCountText" Style="{StaticResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+
+        <Border Grid.Row="3" Style="{StaticResource PanelCard}" Padding="0">
+            <DataGrid x:Name="ReviewGrid" Style="{StaticResource GridStyle}">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="时间" Binding="{Binding TimeText}" Width="180" />
+                    <DataGridTextColumn Header="对象" Binding="{Binding Code}" Width="104" ElementStyle="{StaticResource TrimCell}" />
+                    <DataGridTextColumn Header="检查内容" Binding="{Binding Name}" Width="1.1*" ElementStyle="{StaticResource TrimCell}" />
+                    <DataGridTemplateColumn Header="复核结果" Width="86">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource BadgeBorder}" Background="{Binding ResultBg}">
+                                    <TextBlock Text="{Binding ResultText}" Foreground="{Binding ResultFg}" FontSize="12" FontWeight="SemiBold" />
+                                </Border>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="复核说明" Binding="{Binding Remark}" Width="1.5*" ElementStyle="{StaticResource TrimCell}" />
+                    <DataGridTextColumn Header="复核人" Binding="{Binding ReviewerText}" Width="124" ElementStyle="{StaticResource TrimCell}" />
+                    <DataGridTextColumn Header="标记" Binding="{Binding FlagsText}" Width="92" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+    </Grid>
+</UserControl>
