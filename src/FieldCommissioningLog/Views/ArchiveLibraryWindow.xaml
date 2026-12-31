@@ -27,7 +27,7 @@
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
                     <TextBlock Text="归档查看与统计" Style="{StaticResource TextSectionTitle}" />
                     <TextBlock Style="{StaticResource TextCaption}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
-                               Text="默认载入本机归档；可一次添加多份 .fclogx 或整个文件夹。按项目 / 人员分类统计完成情况，单击归档行查看详情并可打开只读查看器；不修改归档文件。" />
+                               Text="默认载入本机归档；可一次添加多份 .fclogx 或整个文件夹。按项目 / 导出人分类统计完成情况，单击归档行查看详情并可打开只读查看器；不修改归档文件。" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="添加归档文件…" Style="{StaticResource BtnPrimary}" Height="34" Padding="12,0" Click="AddFiles_Click"
@@ -104,12 +104,12 @@
                     <ComboBoxItem Content="有未记录项" Tag="notrecorded" />
                     <ComboBoxItem Content="校验异常" Tag="bad" />
                 </ComboBox>
-                <CheckBox x:Name="OnlyLatestCheckBox" Content="仅统计最新归档（同任务+同人）" IsChecked="True" Margin="12,0,0,0" VerticalAlignment="Center"
+                <CheckBox x:Name="OnlyLatestCheckBox" Content="仅统计最新归档（同机台任务+同导出人）" IsChecked="True" Margin="12,0,0,0" VerticalAlignment="Center"
                           Checked="Filter_Changed" Unchecked="Filter_Changed" ToolTip="归档会持续累积；勾选后统计只取同一机台任务 + 同一导出人的最新一份，避免重复计数" />
             </WrapPanel>
         </Border>
 
-        <!-- 视图切换：明细 / 按项目统计 / 按人员统计 -->
+        <!-- 视图切换：明细 / 按项目统计 / 按导出人统计 -->
         <Border Grid.Row="3" Style="{StaticResource PanelCard}" Margin="0,10,0,0" Padding="0">
             <Grid>
                 <TabControl x:Name="ViewTabs" Style="{StaticResource TabControlStyle}" Margin="6,0,6,4">
@@ -161,7 +161,7 @@
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="项目" Binding="{Binding GroupName}" Width="1.3*" ElementStyle="{StaticResource TrimCell}" />
                                     <DataGridTextColumn Header="机台/任务" Binding="{Binding TaskCount}" Width="84" />
-                                    <DataGridTextColumn Header="人员" Binding="{Binding PeopleCount}" Width="64" />
+                                    <DataGridTextColumn Header="导出人" Binding="{Binding PeopleCount}" Width="64" />
                                     <DataGridTextColumn Header="归档" Binding="{Binding ArchiveCount}" Width="62" />
                                     <DataGridTextColumn Header="有效项" Binding="{Binding Active}" Width="64" />
                                     <DataGridTextColumn Header="完成" Binding="{Binding Completed}" Width="58" />
@@ -187,7 +187,7 @@
                         </Grid>
                     </TabItem>
 
-                    <TabItem x:Name="PersonTabItem" Header="按人员统计">
+                    <TabItem x:Name="PersonTabItem" Header="按导出人统计">
                         <Grid>
                             <DataGrid x:Name="PersonStatsGrid" Style="{StaticResource GridStyle}" AutoGenerateColumns="False" IsReadOnly="True"
                                       SelectionMode="Single" CanUserAddRows="False" CanUserSortColumns="False" MouseDoubleClick="PersonStatsGrid_MouseDoubleClick">
@@ -230,7 +230,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="FooterHint" Grid.Column="0" Style="{StaticResource TextCaption}" VerticalAlignment="Center" TextWrapping="Wrap"
-                       Text="单击归档行查看详情（详情中可打开只读查看器）；按项目 / 人员统计中双击某一行可下钻到对应归档明细。" />
+                       Text="单击归档行查看详情（详情中可打开只读查看器）；按项目 / 导出人统计中双击某一行可下钻到对应归档明细。" />
             <StackPanel Grid.Column="1" Orientation="Horizontal">
                 <Button x:Name="OpenSelectedBtn" Content="查看所选归档" Style="{StaticResource BtnPrimary}" Height="34" Padding="14,0" Click="OpenSelected_Click" IsEnabled="False" />
                 <Button Content="关闭" Style="{StaticResource BtnBase}" Height="34" Padding="14,0" Margin="8,0,0,0" Click="Close_Click" />
