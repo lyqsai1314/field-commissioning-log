@@ -463,7 +463,7 @@ namespace FieldCommissioningLog.Views
                             FontSize = 11
                         };
                         var updateContent = new StackPanel();
-                        foreach (var update in updateRows.OrderByDescending(x => x.TimeText).Take(3))
+                        foreach (var update in MachineHealthReportService.OrderUpdatesNewestFirst(updateRows).Take(3))
                         {
                             var capturedUpdate = update;
                             string updateTitle = (update.SoftwareName ?? "未命名软件")
