@@ -161,21 +161,35 @@ namespace FieldCommissioningLog.Services
         /// </summary>
         public static AppPaths Resolve(AppSettings settings, Func<string, string> askFolder, out string error)
         {
+            return Resolve(settings, askFolder, DefaultDataDir, out error);
+        }
+
+        /// <summary>
+        /// 解析数据目录。已保存的用户数据位置优先于 EXE 同级默认目录；
+        /// 若已保存位置丢失或不可写，必须让用户重新定位，不能静默创建空白默认库掩盖原数据。
+        /// </summary>
+        public static AppPaths Resolve(AppSettings settings, Func<string, string> askFolder, string defaultDir, out string error)
+        {
             error = null;
-            string defaultDir = DefaultDataDir;
-            if (TryPrepare(defaultDir))
+            bool hasConfiguredDir = settings != null && !string.IsNullOrWhiteSpace(settings.DataDir);
+            if (hasConfiguredDir)
+            {
+                string configured = settings.DataDir.Trim();
+                if (Directory.Exists(configured) && TryPrepare(configured))
+                    return AppPaths.ForDataDir(configured);
+                error = "上次使用的数据目录当前不可用：" + configured;
+            }
+            else if (TryPrepare(defaultDir))
             {
                 return AppPaths.ForDataDir(defaultDir);
             }
 
-            if (settings != null && !string.IsNullOrWhiteSpace(settings.DataDir) && TryPrepare(settings.DataDir))
-            {
-                return AppPaths.ForDataDir(settings.DataDir);
-            }
-
             if (askFolder != null)
             {
-                string chosen = askFolder("程序所在目录不可写，请选择可写的数据目录（将创建 FieldLog_Data 结构）：");
+                string prompt = hasConfiguredDir
+                    ? "上次使用的数据目录不可用。请定位到原数据目录的上级可写位置，或选择新的数据目录位置；程序不会自动创建空白数据库替代原数据。"
+                    : "程序所在目录不可写，请选择可写的数据目录（将创建 FieldLog_Data 结构）：";
+                string chosen = askFolder(prompt);
                 if (!string.IsNullOrWhiteSpace(chosen))
                 {
                     string target = Path.Combine(chosen, DataFolderName);
