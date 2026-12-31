@@ -149,11 +149,11 @@ namespace FieldCommissioningLog.Services
             return no.Length > 0 ? n + "|" + no : n;
         }
 
-        /// <summary>统计版本去重键：任务编号 + 机台文本 + 导出人；任务编号或机台标识未识别时按文件隔离。</summary>
+        /// <summary>统计版本去重键：任务编号 + 机台文本 + 导出人；任一身份字段缺失时按文件隔离。</summary>
         public static string DedupKey(ArchiveStatsEntry e)
         {
             if (e == null) return "archive|（空条目）";
-            // 任务编号或机台标识缺失时不猜测版本关系，逐份归档独立计数。
+            // 任务编号、机台标识或导出人身份缺失时不猜测版本关系，逐份归档独立计数。
             bool hasMachineIdentity = !string.IsNullOrWhiteSpace(e.MachineName)
                 && !string.Equals(e.MachineName, NoMachine, StringComparison.Ordinal);
             bool hasExporterIdentity = !string.IsNullOrWhiteSpace(e.ExporterUserId)
