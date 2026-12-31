@@ -1,0 +1,122 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using ClosedXML.Excel;
+using FieldCommissioningLog.Services;
+
+namespace FieldCommissioningLog.Tests
+{
+    /// <summary>阶段五：机台整体体检跨任务汇总、风险判定与 XLSX 输出。</summary>
+    public static class MachineHealthReportTests
+    {
+        public static void Register(List<KeyValuePair<string, Action>> tests)
+        {
+            tests.Add(new KeyValuePair<string, Action>("MachineHealth_CrossTaskMachineMerge", CrossTaskMachineMerge));
+            tests.Add(new KeyValuePair<string, Action>("MachineHealth_StatusPriority", StatusPriority));
+            tests.Add(new KeyValuePair<string, Action>("MachineHealth_ExportWorkbook", ExportWorkbook));
+        }
+
+        private static ArchiveStatsEntry Entry(string machine, string task, string project, int completed,
+            int active, int abnormal = 0, int openIssues = 0, string time = "2026-12-31 10:00")
+        {
+            return new ArchiveStatsEntry
+            {
+                MachineName = machine,
+                TaskNo = task,
+                TaskName = "调试任务 " + task,
+                ProjectName = project,
+                Completed = completed,
+                ActiveItems = active,
+                Abnormal = abnormal,
+                OpenIssueCount = openIssues,
+                IssueCount = openIssues,
+                UpdateCount = 1,
+                ExportTimeText = time,
+                IntegrityOk = true,
+                IntegrityText = "通过",
+                SignatureText = "未提供",
+                FileName = task + ".fclogx",
+                FilePath = Path.Combine(Path.GetTempPath(), task + ".fclogx")
+            };
+        }
+
+        private static void CrossTaskMachineMerge()
+        {
+            var aggregate = new ArchiveStatsAggregate
+            {
+                LatestPerTask = new List<ArchiveStatsEntry>
+                {
+                    Entry("  机台-A ", "TASK-01", "项目甲", 8, 10),
+                    Entry("机台-a", "TASK-02", "项目乙", 9, 10),
+                    Entry("机台-B", "TASK-03", "项目丙", 4, 5),
+                    Entry(ArchiveStatsRules.NoMachine, "TASK-04", "项目丁", 5, 5)
+                }
+            };
+
+            var rows = new MachineHealthReportService().Build(aggregate);
+            AssertEx.Equal(2, rows.Count, "缺少机台名称的记录不得猜测归属");
+            var machineA = rows.Single(x => x.MachineName.Equals("机台-A", StringComparison.OrdinalIgnoreCase));
+            AssertEx.Equal(2, machineA.TaskCount, "同一机台跨任务编号应合并");
+            AssertEx.Equal(17, machineA.Completed);
+            AssertEx.Equal(20, machineA.ActiveItems);
+            AssertEx.Equal("项目乙、项目甲", machineA.ProjectsText);
+            AssertEx.Equal(2, machineA.Sources.Count);
+        }
+
+        private static void StatusPriority()
+        {
+            var service = new MachineHealthReportService();
+            var rows = service.Build(new ArchiveStatsAggregate
+            {
+                LatestPerTask = new List<ArchiveStatsEntry>
+                {
+                    Entry("异常机台", "T-1", "项目", 9, 10, abnormal: 1),
+                    Entry("问题机台", "T-2", "项目", 10, 10, openIssues: 1),
+                    Entry("待确认机台", "T-3", "项目", 8, 10),
+                    Entry("正常机台", "T-4", "项目", 10, 10),
+                    Entry("数据不足机台", "T-5", "项目", 0, 0)
+                }
+            });
+
+            AssertEx.Equal("需处理", rows.Single(x => x.MachineName == "异常机台").HealthStatus);
+            AssertEx.Equal("需处理", rows.Single(x => x.MachineName == "问题机台").HealthStatus);
+            AssertEx.Equal("待确认", rows.Single(x => x.MachineName == "待确认机台").HealthStatus);
+            AssertEx.Equal("正常", rows.Single(x => x.MachineName == "正常机台").HealthStatus);
+            AssertEx.Equal("数据不足", rows.Single(x => x.MachineName == "数据不足机台").HealthStatus);
+        }
+
+        private static void ExportWorkbook()
+        {
+            string path = Path.Combine(Path.GetTempPath(), "FieldLog_MachineHealth_" + Guid.NewGuid().ToString("N") + ".xlsx");
+            try
+            {
+                var entry = Entry("机台-导出", "T-EXPORT", "导出项目", 5, 5);
+                var aggregate = new ArchiveStatsAggregate
+                {
+                    LatestPerTask = new List<ArchiveStatsEntry> { entry },
+                    Trusted = new List<ArchiveStatsEntry> { entry },
+                    Failed = new List<ArchiveStatsEntry>(),
+                    SignatureRisk = new List<ArchiveStatsEntry>()
+                };
+                var rows = new MachineHealthReportService().Build(aggregate);
+                new MachineHealthReportService().ExportXlsx(aggregate, rows, path, "2027-01-01 09:00");
+
+                AssertEx.True(File.Exists(path), "应生成机台体检 XLSX");
+                using (var wb = new XLWorkbook(path))
+                {
+                    AssertEx.Equal(4, wb.Worksheets.Count, "应包含四个约定工作表");
+                    AssertEx.Equal("机台体检汇总", wb.Worksheet(1).Name);
+                    AssertEx.Equal("机台-导出", wb.Worksheet("机台体检汇总").Cell(2, 1).GetString());
+                    AssertEx.Equal("来源归档明细", wb.Worksheet(2).Name);
+                    AssertEx.Equal("未纳入体检的归档", wb.Worksheet(3).Name);
+                    AssertEx.Equal("统计口径", wb.Worksheet(4).Name);
+                }
+            }
+            finally
+            {
+                try { if (File.Exists(path)) File.Delete(path); } catch { }
+            }
+        }
+    }
+}
