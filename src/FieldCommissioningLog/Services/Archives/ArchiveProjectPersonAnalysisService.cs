@@ -81,7 +81,6 @@ namespace FieldCommissioningLog.Services
                 {
                     var identities = g.Where(IsMachineIdentified).Select(e => e.MachineIdentity)
                         .Distinct(StringComparer.Ordinal).ToList();
-                    var projectMachines = new HashSet<string>(identities, StringComparer.Ordinal);
                     var projectExecutors = executorSource
                         .Where(e => string.Equals(NormalizeProject(e.ProjectName), g.Key, StringComparison.OrdinalIgnoreCase))
                         .SelectMany(e => e.Executors ?? new List<ArchiveStatsExecutor>())
