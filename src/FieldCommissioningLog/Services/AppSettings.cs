@@ -68,9 +68,9 @@ namespace FieldCommissioningLog.Services
             return s;
         }
 
-        public static void Save(AppSettings s)
+        public static bool Save(AppSettings s)
         {
-            if (s == null) return;
+            if (s == null) return false;
             try
             {
                 Directory.CreateDirectory(ConfigDir);
@@ -81,10 +81,12 @@ namespace FieldCommissioningLog.Services
                 sb.AppendLine("archive_signing_thumbprint=" + (s.ArchiveSigningThumbprint ?? string.Empty));
                 sb.AppendLine("archive_signing_store=" + (string.Equals(s.ArchiveSigningStore, "LocalMachine", StringComparison.OrdinalIgnoreCase) ? "LocalMachine" : "CurrentUser"));
                 File.WriteAllText(ConfigPath, sb.ToString(), new UTF8Encoding(false));
+                return true;
             }
-            catch
+            catch (Exception ex)
             {
-                // 保存失败不影响使用默认配置运行
+                LogService.Warn("保存用户配置失败：" + ex.Message);
+                return false;
             }
         }
 
@@ -198,7 +200,11 @@ namespace FieldCommissioningLog.Services
                         if (settings != null)
                         {
                             settings.DataDir = target;
-                            SettingsService.Save(settings);
+                            if (!SettingsService.Save(settings))
+                            {
+                                error = "数据目录已创建，但无法保存其位置设置。为避免下次启动时误用其他空白目录，本次启动已取消；请检查当前用户配置目录权限后重试。";
+                                return null;
+                            }
                         }
                         return AppPaths.ForDataDir(target);
                     }
