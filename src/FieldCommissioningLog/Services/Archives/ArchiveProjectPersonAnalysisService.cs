@@ -172,7 +172,7 @@ namespace FieldCommissioningLog.Services
                         PersonName = first.Executor.Name,
                         EmployeeNo = first.Executor.EmployeeNo,
                         MachineIdentity = first.Entry.MachineIdentity,
-                        MachineName = first.Entry.MachineName,
+                        MachineName = IsMachineIdentified(first.Entry) ? first.Entry.MachineName : "机台未识别 · " + (first.Entry.TaskNo ?? "归档记录"),
                         ProjectName = NormalizeProject(first.Entry.ProjectName),
                         ActionCount = g.Sum(x => x.Executor.ActionCount),
                         StatusCompleted = g.Sum(x => x.Executor.StatusCompleted),
