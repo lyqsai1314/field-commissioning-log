@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using ClosedXML.Excel;
+using FieldCommissioningLog.Models;
 
 namespace FieldCommissioningLog.Services
 {
