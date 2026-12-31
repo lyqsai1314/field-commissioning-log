@@ -408,11 +408,15 @@ namespace FieldCommissioningLog.Views
             }
             _content.Children.Add(executorPanel);
 
-            var archivePanel = Panel("项目归档来源", null);
-            foreach (var e in rows.OrderByDescending(ArchiveStatsRules.VersionSortKey).Take(30))
+            var projectArchives = rows.OrderByDescending(ArchiveStatsRules.VersionSortKey).ToList();
+            var archivePanel = Panel("项目归档来源", Text("共 " + projectArchives.Count + " 份有效归档；默认展示最近 30 份。", MutedBrush, 11));
+            foreach (var e in projectArchives.Take(30))
                 AddPanelChild(archivePanel, CompactRow(e.TaskNo + " · " + e.TaskName,
                     e.MachineName + " · " + (e.ExportTimeText ?? "时间未记录") + " · " + e.FileName,
                     AccentBrush, delegate { OpenArchiveViewer(e.FilePath); }));
+            if (projectArchives.Count > 30)
+                AddPanelChild(archivePanel, ActionButton("查看全部项目归档（" + projectArchives.Count + " 份）", false,
+                    delegate { ShowArchiveList("项目归档来源 · " + projectName, "该项目全部有效归档，按导出时间倒序排列。", projectArchives, delegate { RenderProjectDetail(projectName); }); }));
             _content.Children.Add(archivePanel);
         }
 
