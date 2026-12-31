@@ -488,7 +488,7 @@ namespace FieldCommissioningLog.Views
                 new MachineHealthReportService().ExportXlsx(_aggregate, _machineHealthRows, dialog.FileName,
                     DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
                 DialogService.Success(Window.GetWindow(this), "导出完成",
-                    "机台体检汇总已导出：\n" + dialog.FileName + "\n\n文件包含机台汇总、来源归档明细、未纳入体检的归档和统计口径。");
+                    "机台体检汇总已导出：\n" + dialog.FileName + "\n\n文件包含机台汇总、来源归档明细、机台问题追踪、未纳入体检的归档和统计口径。");
             }
             catch (Exception ex)
             {
