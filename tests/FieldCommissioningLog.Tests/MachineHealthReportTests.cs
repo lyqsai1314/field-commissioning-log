@@ -125,6 +125,10 @@ namespace FieldCommissioningLog.Tests
                     SignatureRisk = new List<ArchiveStatsEntry>()
                 };
                 var rows = new MachineHealthReportService().Build(aggregate);
+                AssertEx.Equal(1, rows.Count, "应生成一台机台汇总");
+                AssertEx.Equal(1, rows[0].Updates.Count, "机台汇总应保留真实软件更新明细");
+                AssertEx.Equal("PLC程序", rows[0].Updates[0].SoftwareName, "更新软件名称应来自归档载荷");
+                AssertEx.Equal(entry.FilePath, rows[0].Updates[0].FilePath, "软件更新应保留来源归档路径");
                 new MachineHealthReportService().ExportXlsx(aggregate, rows, path, "2027-01-01 09:00");
 
                 AssertEx.True(File.Exists(path), "应生成机台体检 XLSX");
