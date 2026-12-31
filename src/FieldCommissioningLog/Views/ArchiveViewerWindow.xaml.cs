@@ -114,10 +114,12 @@ namespace FieldCommissioningLog.Views
             if (_checklist == null || _checklist.Items == null) return;
             var items = _checklist.Items.Where(x => x != null).ToList();
             ReportItemRow row = null;
+            bool hasCodeMatch = false;
             if (!string.IsNullOrWhiteSpace(_initialCheckCode))
             {
                 var codeMatches = items.Where(x =>
                     string.Equals(x.CheckCode, _initialCheckCode, StringComparison.OrdinalIgnoreCase)).ToList();
+                hasCodeMatch = codeMatches.Count > 0;
                 if (!string.IsNullOrWhiteSpace(_initialItemName))
                 {
                     var exactMatches = codeMatches.Where(x =>
@@ -126,7 +128,7 @@ namespace FieldCommissioningLog.Views
                 }
                 if (row == null && codeMatches.Count == 1) row = codeMatches[0];
             }
-            if (row == null && !string.IsNullOrWhiteSpace(_initialItemName))
+            if (row == null && !hasCodeMatch && !string.IsNullOrWhiteSpace(_initialItemName))
             {
                 var nameMatches = items.Where(x =>
                     string.Equals(x.Name, _initialItemName, StringComparison.Ordinal)).ToList();
