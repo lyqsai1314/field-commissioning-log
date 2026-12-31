@@ -21,6 +21,7 @@ namespace FieldCommissioningLog.Views
         private TextBlock _sourceText;
         private List<ArchiveStatsEntry> _entries = new List<ArchiveStatsEntry>();
         private ArchiveStatsAggregate _aggregate = new ArchiveStatsAggregate();
+        private List<string> _embeddedPaths;
 
         public event Action<ArchiveImportResult> ArchiveImported;
 
@@ -91,9 +92,10 @@ namespace FieldCommissioningLog.Views
 
         public void RefreshEmbedded(IEnumerable<string> archivePaths)
         {
+            _embeddedPaths = (archivePaths ?? Enumerable.Empty<string>()).ToList();
             try
             {
-                var files = (archivePaths ?? Enumerable.Empty<string>())
+                var files = _embeddedPaths
                     .Where(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToArray();
@@ -110,6 +112,11 @@ namespace FieldCommissioningLog.Views
 
         private void RefreshData()
         {
+            if (_embeddedPaths != null)
+            {
+                RefreshEmbedded(_embeddedPaths);
+                return;
+            }
             try
             {
                 string dir = _svc.Paths.ArchivesDir;
