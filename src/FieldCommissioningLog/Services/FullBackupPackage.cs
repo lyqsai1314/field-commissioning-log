@@ -67,7 +67,6 @@ namespace FieldCommissioningLog.Services
         {
             Anomalies = new List<string>();
             Attachments = new List<BackupAttachmentEntry>();
-            Archives = new List<BackupAttachmentEntry>();
         }
     }
 
