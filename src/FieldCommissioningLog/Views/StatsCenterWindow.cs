@@ -307,11 +307,15 @@ namespace FieldCommissioningLog.Views
             kpis.Children.Add(Kpi("未关闭问题", openIssueTotal.ToString(), "来自最新可信任务归档视图", openIssueTotal > 0 ? DangerBrush : SuccessBrush, null));
             _content.Children.Add(kpis);
 
-            if (_aggregate.Failed.Count > 0 || _aggregate.SignatureRisk.Count > 0)
+            int unidentifiedMachineArchives = (_aggregate.LatestPerTask ?? new List<ArchiveStatsEntry>())
+                .Count(x => x == null || string.IsNullOrWhiteSpace(x.MachineName)
+                    || string.Equals(x.MachineName.Trim(), ArchiveStatsRules.NoMachine, StringComparison.Ordinal));
+            if (_aggregate.Failed.Count > 0 || _aggregate.SignatureRisk.Count > 0 || unidentifiedMachineArchives > 0)
             {
-                var excluded = Panel("归档数据完整性提示", Text(
-                    "有 " + _aggregate.Failed.Count + " 份校验/载荷失败归档、" + _aggregate.SignatureRisk.Count
-                    + " 份签名风险归档未纳入本报告。请先在归档库检查这些文件；本报告不会将不可信数据混入机台状态。", WarningBrush, 12));
+                var excluded = Panel("归档数据完整性 / 机台识别提示", Text(
+                    "校验/载荷失败 " + _aggregate.Failed.Count + " 份 · 签名风险 " + _aggregate.SignatureRisk.Count
+                    + " 份 · 缺少机台名称 " + unidentifiedMachineArchives + " 份未纳入机台汇总。"
+                    + "请在归档明细中检查这些文件；系统不会把不可信归档或无法确认机台身份的记录强行合并。", WarningBrush, 12));
                 _content.Children.Add(excluded);
             }
 
