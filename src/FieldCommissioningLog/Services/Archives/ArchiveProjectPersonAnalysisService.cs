@@ -136,8 +136,9 @@ namespace FieldCommissioningLog.Services
                         StatusAbnormal = g.Sum(x => x.Executor.StatusAbnormal),
                         StatusNotApplicable = g.Sum(x => x.Executor.StatusNotApplicable),
                         StatusNotRecorded = g.Sum(x => x.Executor.StatusNotRecorded),
-                        ProjectCount = projects.Count,
-                        MachineCount = machines.Count,
+                        ProjectCount = projects.Count(x => !string.Equals(x, ArchiveStatsRules.NoProject, StringComparison.OrdinalIgnoreCase)),
+                        MachineCount = g.Select(x => x.Entry).Where(IsMachineIdentified)
+                            .Select(x => x.MachineIdentity).Distinct(StringComparer.Ordinal).Count(),
                         SourceArchiveCount = g.Select(x => x.Entry.FilePath).Where(x => !string.IsNullOrWhiteSpace(x))
                             .Distinct(StringComparer.OrdinalIgnoreCase).Count(),
                         FirstActionText = g.Select(x => x.Executor.FirstActionText).Where(x => !string.IsNullOrWhiteSpace(x))
@@ -192,6 +193,15 @@ namespace FieldCommissioningLog.Services
                 .OrderByDescending(x => x.ActionCount)
                 .ThenBy(x => x.MachineName, StringComparer.OrdinalIgnoreCase)
                 .ToList();
+        }
+
+        private static bool IsMachineIdentified(ArchiveStatsEntry entry)
+        {
+            return entry != null && entry.TaskNoRecognized
+                && !string.IsNullOrWhiteSpace(entry.MachineName)
+                && entry.MachineName != ArchiveStatsRules.NoMachine
+                && !string.IsNullOrWhiteSpace(entry.MachineIdentity)
+                && !entry.MachineIdentity.StartsWith("archive|", StringComparison.Ordinal);
         }
 
         private static string NormalizeProject(string value)
