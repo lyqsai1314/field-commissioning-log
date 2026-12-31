@@ -26,6 +26,7 @@ namespace FieldCommissioningLog.Services
         public ReportService Reports { get; private set; }
         public ArchiveService Archives { get; private set; }
         public ArchiveImportService ArchiveImport { get; private set; }
+        public ArchiveStatisticsService ArchiveStatistics { get; private set; }
         public DatabaseInitResult DbInit { get; private set; }
         public StartupTimeCheck StartupCheck { get; private set; }
         public ReportService.ReportRecoveryResult ReportRecovery { get; private set; }
@@ -57,6 +58,7 @@ namespace FieldCommissioningLog.Services
             s.Archives = new ArchiveService(s.Db, s.Time, paths, s.Reports);
             s.Archives.ConfigureFromSettings(s.Settings);
             s.ArchiveImport = new ArchiveImportService(s.Db, s.Time);
+            s.ArchiveStatistics = new ArchiveStatisticsService(paths, s.Time);
             return s;
         }
 
