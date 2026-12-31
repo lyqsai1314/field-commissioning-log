@@ -378,6 +378,35 @@ namespace FieldCommissioningLog.Services
                     }
 
                     fileEntries = fileEntries.OrderBy(x => x.RelativePath, StringComparer.Ordinal).ToList();
+
+                    // 正式归档文件与数据库记录分离存储，必须和数据库一起进入完整备份。
+                    var archiveEntries = new List<BackupAttachmentEntry>();
+                    if (Directory.Exists(_paths.ArchivesDir))
+                    {
+                        foreach (var f in Directory.GetFiles(_paths.ArchivesDir, "*.fclogx", SearchOption.TopDirectoryOnly))
+                        {
+                            string rel = NormalizeAttachmentRel(f.Substring(_paths.ArchivesDir.Length));
+                            if (rel.Length == 0) continue;
+                            var fi = new FileInfo(f);
+                            archiveEntries.Add(new BackupAttachmentEntry
+                            {
+                                RelativePath = rel,
+                                Length = fi.Length,
+                                Sha256 = Sha256Helper.ComputeFile(f)
+                            });
+                        }
+                    }
+                    archiveEntries = archiveEntries.OrderBy(x => x.RelativePath, StringComparer.Ordinal).ToList();
+                    var archiveFilesOnDisk = new HashSet<string>(archiveEntries.Select(x => x.RelativePath), StringComparer.OrdinalIgnoreCase);
+                    var archiveRecords = _db.Read(conn => ArchiveExportRepository.ListAll(conn, null));
+                    foreach (var rec in archiveRecords)
+                    {
+                        string rel = NormalizeAttachmentRel(rec.RelativePath);
+                        if (rel.StartsWith("Archives/", StringComparison.OrdinalIgnoreCase))
+                            rel = rel.Substring("Archives/".Length);
+                        if (rel.Length > 0 && !archiveFilesOnDisk.Contains(rel))
+                            anomalies.Add("正式归档文件缺失（数据库有记录但文件不存在）：" + rec.FileName);
+                    }
                     bool complete = anomalies.Count == 0;
                     if (!complete && !allowAnomalies)
                     {
@@ -410,6 +439,9 @@ namespace FieldCommissioningLog.Services
                         DbSha256 = dbSha,
                         AttachmentCount = fileEntries.Count,
                         AttachmentTotalBytes = attachmentBytes,
+                        ArchiveCount = archiveEntries.Count,
+                        ArchiveTotalBytes = archiveEntries.Sum(x => x.Length),
+                        Archives = archiveEntries,
                         Complete = complete,
                         AnomalyCount = anomalies.Count,
                         Anomalies = anomalies,
@@ -417,7 +449,7 @@ namespace FieldCommissioningLog.Services
                     };
                     byte[] manifestBytes = new UTF8Encoding(false).GetBytes(JsonHelper.Serialize(manifest));
 
-                    // 3) 写临时备份包（manifest + 数据库 + 附件 + integrity）
+                    // 3) 写临时备份包（manifest + 数据库 + 附件 + 正式归档 + integrity）
                     var integrityFiles = new List<ArchiveFileEntry>
                     {
                         new ArchiveFileEntry { Path = BackupFormat.ManifestPath, Length = manifestBytes.LongLength, Sha256 = Sha256Helper.ComputeBytes(manifestBytes) },
@@ -440,6 +472,15 @@ namespace FieldCommissioningLog.Services
                         {
                             string entryPath = BackupFormat.AttachmentsPrefix + e.RelativePath;
                             string full = Path.Combine(_paths.AttachmentsDir, e.RelativePath.Replace('/', Path.DirectorySeparatorChar));
+                            byte[] bytes = File.ReadAllBytes(full);
+                            string sha = Sha256Helper.ComputeBytes(bytes);
+                            integrity.Files.Add(new ArchiveFileEntry { Path = entryPath, Length = bytes.LongLength, Sha256 = sha });
+                            WriteEntry(zip, entryPath, bytes);
+                        }
+                        foreach (var e in archiveEntries)
+                        {
+                            string entryPath = BackupFormat.ArchivesPrefix + e.RelativePath;
+                            string full = Path.Combine(_paths.ArchivesDir, e.RelativePath.Replace('/', Path.DirectorySeparatorChar));
                             byte[] bytes = File.ReadAllBytes(full);
                             string sha = Sha256Helper.ComputeBytes(bytes);
                             integrity.Files.Add(new ArchiveFileEntry { Path = entryPath, Length = bytes.LongLength, Sha256 = sha });
@@ -475,6 +516,9 @@ namespace FieldCommissioningLog.Services
                         PackageSha256 = verify.PackageSha256,
                         AttachmentCount = fileEntries.Count,
                         AttachmentTotalBytes = attachmentBytes,
+                        ArchiveCount = archiveEntries.Count,
+                        ArchiveTotalBytes = archiveEntries.Sum(x => x.Length),
+                        Archives = archiveEntries,
                         Complete = complete,
                         AnomalyCount = anomalies.Count,
                         Verify = verify
