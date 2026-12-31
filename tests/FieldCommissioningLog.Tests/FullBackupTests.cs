@@ -76,6 +76,7 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.True(fbc.FilePath.EndsWith(BackupFormat.Extension), "扩展名应为 .fclbackup");
                 AssertEx.True(fbc.Complete && fbc.AnomalyCount == 0, "完整备份应无异常");
                 AssertEx.Equal(2, fbc.AttachmentCount, "应包含 2 个附件");
+                AssertEx.Equal(1, fbc.ArchiveCount, "创建结果应报告正式归档数量");
                 AssertEx.Equal(1, env.S.Backup.ReadFullBackupManifest(fbc.FilePath).ArchiveCount, "完整备份应包含正式归档文件");
 
                 var verify = FullBackupVerifier.Verify(fbc.FilePath);
@@ -85,7 +86,7 @@ namespace FieldCommissioningLog.Tests
 
                 // 备份列表能区分完整备份与旧格式仅数据库备份
                 var list = env.S.Backup.ListBackups();
-                AssertEx.True(list.Any(x => x.IsFullBackup && x.FileName == fbc.FileName && x.AttachmentCount == 2), "列表应识别完整备份及附件数");
+                AssertEx.True(list.Any(x => x.IsFullBackup && x.FileName == fbc.FileName && x.AttachmentCount == 2 && x.ArchiveCount == 1), "列表应识别完整备份、附件数与正式归档数");
                 var latest = env.S.Backup.GetLatestFullBackup();
                 AssertEx.True(latest != null && latest.FileName == fbc.FileName && latest.AttachmentCount == 2,
                     "GetLatestFullBackup 应返回最新完整备份及附件数量（供附件页显示备份覆盖）");
@@ -116,6 +117,7 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.Equal(1, env.S.Tasks.ListTasks().Count, "恢复后任务应回到备份时点");
                 AssertEx.Equal("FB-001", env.S.Tasks.ListTasks()[0].TaskNo);
                 AssertEx.Equal(2, res.RestoredAttachmentCount);
+                AssertEx.Equal(1, res.RestoredArchiveCount);
                 AssertEx.True(File.Exists(archiveFull), "正式归档文件应随完整备份恢复");
                 AssertEx.True(File.ReadAllBytes(archiveFull).SequenceEqual(archiveBytes), "正式归档恢复后内容应与备份时一致");
                 AssertEx.False(File.Exists(Path.Combine(env.S.Paths.ArchivesDir, "post-backup.fclogx")), "备份后新增正式归档不应残留");
