@@ -19,6 +19,7 @@ namespace FieldCommissioningLog.Tests
             list.Add(new KeyValuePair<string, Action>("会话：休眠唤醒后按间隔重新计算空闲超时", Session_PowerResume));
             list.Add(new KeyValuePair<string, Action>("密码策略：仅接受 6 位数字（注册/登录/解锁一致），非数字或长度不符被拒绝", Auth_PinPolicy_SixDigits));
             list.Add(new KeyValuePair<string, Action>("登录节流：连续失败等待 30 秒起翻倍封顶 300 秒，倒计时取真实持久化状态，重开窗口不可绕过", Auth_Throttle_Login));
+            list.Add(new KeyValuePair<string, Action>("登录节流：系统时间回拨不能缩短或绕过等待期，剩余秒数封顶 300 秒", Auth_Throttle_ClockRollback));
             list.Add(new KeyValuePair<string, Action>("解锁节流：解锁连续失败进入等待期并返回剩余秒数，成功清零，与登录节流互相隔离", Session_UnlockThrottle));
             list.Add(new KeyValuePair<string, Action>("单调会话：休眠不延长会话，短休眠不锁屏，跨休眠达到最长会话强制重登", Session_PowerResume_LongSleepForcesLogout));
             list.Add(new KeyValuePair<string, Action>("草稿隔离：草稿严格绑定 user_id，其他用户不可见/不可提交", Draft_Isolation));
@@ -302,6 +303,41 @@ namespace FieldCommissioningLog.Tests
                     var r = auth2.Login("E1020", "000000");
                     AssertEx.False(r.Throttled, "清零后第 " + i + " 次失败不应节流");
                 }
+            }
+        }
+
+        private static void Auth_Throttle_ClockRollback()
+        {
+            using (var env = new TestEnv())
+            {
+                var reg = env.S.Auth.Register("孙十一", "E1031", "工程部", "调试工程师", "135790", "135790");
+                AssertEx.True(reg.Success, reg.Error);
+
+                // 进入 30 秒等待期
+                for (int i = 1; i <= 5; i++)
+                {
+                    env.Clock.Advance(TimeSpan.FromSeconds(5));
+                    env.S.Auth.Login("E1031", "000000");
+                }
+                AssertEx.Equal(30, env.S.Auth.GetLoginWaitSeconds("E1031"));
+                env.Clock.Advance(TimeSpan.FromSeconds(10));
+
+                // 系统时间回拨 10 分钟：等待期按落库的 locked_until 计算，不得被绕过；
+                // 剩余秒数封顶为最大等待时长（300 秒），避免大幅回拨产生超长锁定。
+                env.Clock.Advance(TimeSpan.FromMinutes(-10));
+                int afterRollback = env.S.Auth.GetLoginWaitSeconds("E1031");
+                AssertEx.True(afterRollback >= 20, "时间回拨后剩余等待不得小于回拨前的剩余等待（当前 " + afterRollback + " 秒）");
+                AssertEx.True(afterRollback <= AuthThrottle.MaxWaitSeconds, "剩余秒数应封顶为最大等待时长");
+                var blocked = env.S.Auth.Login("E1031", "135790");
+                AssertEx.False(blocked.Success, "时间回拨后正确密码仍不得绕过等待期");
+                AssertEx.True(blocked.Throttled);
+
+                // 回拨后向前恢复到等待结束：自动解锁，不需要额外操作
+                env.Clock.Advance(TimeSpan.FromMinutes(10));
+                env.Clock.Advance(TimeSpan.FromSeconds(30));
+                AssertEx.Equal(0, env.S.Auth.GetLoginWaitSeconds("E1031"));
+                var ok = env.S.Auth.Login("E1031", "135790");
+                AssertEx.True(ok.Success, ok.Error);
             }
         }
 

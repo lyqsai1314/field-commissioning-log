@@ -28,7 +28,10 @@ namespace FieldCommissioningLog.Views
             SortBox.Text = item.SortOrder.ToString();
             RequiredCheck.IsChecked = item.IsRequired;
             OriginHint.Text = (string.IsNullOrEmpty(originText) ? "（无基线记录）" : originText)
-                              + (changeCount > 0 ? "\n已有个人变更/补充记录 " + changeCount + " 条，本次保存将追加第 " + (changeCount + 1) + " 条。" : string.Empty);
+                              + (changeCount > 0 ? "\n已有个人变更/补充记录 " + changeCount + " 条，本次保存将追加第 " + (changeCount + 1) + " 条。" : string.Empty)
+                              + (item.Source == ItemSources.Excel
+                                  ? "\n导入条目的来源内容只读：本次修改保存为你的个人修订，仅影响本人生效视图，不改写来源原文。"
+                                  : string.Empty);
             Loaded += delegate { NameBox.Focus(); };
         }
 

@@ -585,5 +585,11 @@ namespace FieldCommissioningLog.Data
         {
             return Sql.Query(c, t, "SELECT * FROM item_changes WHERE task_item_id = @iid ORDER BY changed_at_utc ASC, rowid ASC;", Map, ("@iid", taskItemId));
         }
+
+        /// <summary>该条目已有的最大个人变更版本号（无记录时返回 0）。</summary>
+        public static int MaxVersionAfter(SQLiteConnection c, SQLiteTransaction t, string taskItemId)
+        {
+            return Sql.Int(c, t, "SELECT COALESCE(MAX(version_after), 0) FROM item_changes WHERE task_item_id = @iid;", ("@iid", taskItemId));
+        }
     }
 }

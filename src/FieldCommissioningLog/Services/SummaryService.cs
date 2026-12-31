@@ -71,6 +71,10 @@ namespace FieldCommissioningLog.Services
                 var issues = IssueRepository.ListByTask(conn, null, taskId);
                 var updates = SoftwareUpdateRepository.ListByTask(conn, null, taskId);
                 var attachments = AttachmentRepository.ListByTask(conn, null, taskId);
+                var itemChanges = ItemChangeRepository.ListByTask(conn, null, taskId);
+                // 内容两层模型：统计分组（检测大类等）按该账号的有效内容（来源 + 本人修订），执行状态仍按本人记录
+                var effectiveItems = ItemContentResolver.ResolveAll(items, itemChanges, userId);
+                items = items.Select(i => effectiveItems[i.TaskItemId]).ToList();
 
                 // 只取当前账号本人的执行记录：任何人的提交都不会影响他人的状态与备注
                 var myStatuses = UserStatusResolver.Latest(events, userId, items);

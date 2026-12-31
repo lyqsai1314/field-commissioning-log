@@ -136,7 +136,13 @@ namespace FieldCommissioningLog.Services
             });
         }
 
-        /// <summary>编辑条目内容。产生新版本与修改事件（旧值/新值/操作人/会话/时间/原因），不静默覆盖历史。</summary>
+        /// <summary>
+        /// 编辑条目内容（两层模型）。
+        /// 手动新增条目：仅创建者本人可编辑，直接更新本人条目并推进版本。
+        /// Excel 导入条目：来源层（task_items + origin_json）永久只读，任何账号的修订都只写入个人修订记录
+        /// （item_changes），仅影响本人看到的“当前生效内容”；他人修订以独立记录展示，不进入本人生效视图。
+        /// 无变化且无补充时不产生记录。所有写操作与审计同事务。
+        /// </summary>
         public bool UpdateItem(User user, string sessionId, string taskItemId, ItemEditFields fields, string reason)
         {
             if (user == null) throw new ArgumentNullException(nameof(user));
@@ -153,17 +159,23 @@ namespace FieldCommissioningLog.Services
                 if (item == null) throw new InvalidOperationException("检查条目不存在。");
                 if (!item.IsActive) throw new InvalidOperationException("该条目已撤销，不能修改。");
                 EnsureCanModifyPersonalItem(item, user);
+                bool isManual = item.Source == ItemSources.Manual;
+
+                // 比较基准：手动条目为条目当前值；导入条目为“该账号当前看到的有效内容”（来源 + 本人最新修订）
+                var baseItem = isManual
+                    ? item
+                    : ItemContentResolver.Effective(item, ItemChangeRepository.ListByItem(conn, tx, taskItemId), user.UserId);
 
                 var oldMap = new Dictionary<string, string>
                 {
-                    { "检查编号", item.CheckCode },
-                    { "检查项目", item.ItemName },
-                    { "分类", item.Category ?? string.Empty },
-                    { "岗位", item.Post ?? string.Empty },
-                    { "检查标准", item.CheckStandard ?? string.Empty },
-                    { "是否必做", item.IsRequired ? "是" : "否" },
-                    { "排序", item.SortOrder.ToString() },
-                    { "默认备注", item.DefaultRemark ?? string.Empty }
+                    { "检查编号", baseItem.CheckCode },
+                    { "检查项目", baseItem.ItemName },
+                    { "分类", baseItem.Category ?? string.Empty },
+                    { "岗位", baseItem.Post ?? string.Empty },
+                    { "检查标准", baseItem.CheckStandard ?? string.Empty },
+                    { "是否必做", baseItem.IsRequired ? "是" : "否" },
+                    { "排序", baseItem.SortOrder.ToString() },
+                    { "默认备注", baseItem.DefaultRemark ?? string.Empty }
                 };
                 var newMap = new Dictionary<string, string>
                 {
@@ -194,19 +206,33 @@ namespace FieldCommissioningLog.Services
                 string changeType = changed.Count > 0 ? ItemChangeTypes.Revision : ItemChangeTypes.Supplement;
                 string beforeJson = JsonHelper.Serialize(oldMap);
                 string afterJson = JsonHelper.Serialize(newMap);
-                item.CheckCode = newCode;
-                item.ItemName = newName;
-                item.Category = newMap["分类"];
-                item.Post = newMap["岗位"];
-                item.CheckStandard = newMap["检查标准"];
-                item.IsRequired = fields.IsRequired;
-                item.SortOrder = fields.SortOrder;
-                item.DefaultRemark = newMap["默认备注"];
-                item.Version = item.Version + 1;
-                item.UpdatedBy = user.UserId;
-                item.UpdatedAtUtc = credit.UtcText;
-                item.UpdatedAtOffsetMin = credit.OffsetMinutes;
-                ItemRepository.UpdateFields(conn, tx, item);
+                string scopeNote;
+                if (isManual)
+                {
+                    // 个人新增条目：创建者本人的个人内容，直接更新并推进条目版本
+                    item.CheckCode = newCode;
+                    item.ItemName = newName;
+                    item.Category = newMap["分类"];
+                    item.Post = newMap["岗位"];
+                    item.CheckStandard = newMap["检查标准"];
+                    item.IsRequired = fields.IsRequired;
+                    item.SortOrder = fields.SortOrder;
+                    item.DefaultRemark = newMap["默认备注"];
+                    item.Version = item.Version + 1;
+                    item.UpdatedBy = user.UserId;
+                    item.UpdatedAtUtc = credit.UtcText;
+                    item.UpdatedAtOffsetMin = credit.OffsetMinutes;
+                    ItemRepository.UpdateFields(conn, tx, item);
+                    scopeNote = "个人新增内容";
+                }
+                else
+                {
+                    // 导入条目：来源层（task_items / origin_json）保持只读，只追加个人修订记录
+                    scopeNote = "导入来源保持只读，仅本人生效";
+                }
+                int versionAfter = isManual
+                    ? item.Version
+                    : Math.Max(ItemChangeRepository.MaxVersionAfter(conn, tx, taskItemId), item.Version) + 1;
 
                 // §7.5 个人变更/补充记录：完整前后快照 + 原因 + 当前账号 + 时间；origin_json 与旧批次保持不变
                 ItemChangeRepository.Insert(conn, tx, new ItemChangeRecord
@@ -224,7 +250,7 @@ namespace FieldCommissioningLog.Services
                     SessionId = sessionId,
                     ChangedAtUtc = credit.UtcText,
                     ChangedOffsetMin = credit.OffsetMinutes,
-                    VersionAfter = item.Version,
+                    VersionAfter = versionAfter,
                     IsTimeAnomaly = credit.IsAnomaly
                 });
 
@@ -245,8 +271,8 @@ namespace FieldCommissioningLog.Services
                     IsTimeAnomaly = credit.IsAnomaly
                 });
                 AuditRepository.Add(conn, tx, user.UserId, sessionId, "ItemEdit", "task_item", taskItemId, item.TaskId,
-                    (changeType == ItemChangeTypes.Supplement ? "个人补充条目 v" : "个人修订条目 v") + item.Version + ": "
-                    + (changed.Count > 0 ? string.Join("、", changed.Keys) : "补充说明") + "（来源基线保持不变）",
+                    (changeType == ItemChangeTypes.Supplement ? "个人补充条目 v" : "个人修订条目 v") + versionAfter + ": "
+                    + (changed.Count > 0 ? string.Join("、", changed.Keys) : "补充说明") + "（" + scopeNote + "）",
                     changed.Count > 0 ? JsonHelper.Serialize(oldChanged) : null,
                     changed.Count > 0 ? JsonHelper.Serialize(newChanged) : null, eventRemark, credit);
                 return true;

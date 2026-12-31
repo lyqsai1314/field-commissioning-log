@@ -140,6 +140,7 @@ namespace FieldCommissioningLog.Views
 
             // 执行状态与备注按账号隔离：只取当前登录账号本人的记录，其他人记录不会显示或覆盖
             var myStatuses = svc.Tasks.GetUserItemStatuses(taskId, userId);
+            // 内容两层模型：来源层（导入原文）只读，清单显示“来源 + 本人最新修订”的有效内容；他人修订不进入本人生效视图
             var rows = new List<ItemRow>();
             foreach (var it in items)
             {
@@ -149,7 +150,8 @@ namespace FieldCommissioningLog.Views
                 changesByItem.TryGetValue(it.TaskItemId, out ch);
                 UserItemStatus us;
                 myStatuses.TryGetValue(it.TaskItemId, out us);
-                rows.Add(RowFactory.ItemRow(it, users, rv, _draftItemIds.Contains(it.TaskItemId), _anomalyItemIds.Contains(it.TaskItemId),
+                var eff = ItemContentResolver.Effective(it, ch, userId);
+                rows.Add(RowFactory.ItemRow(eff, users, rv, _draftItemIds.Contains(it.TaskItemId), _anomalyItemIds.Contains(it.TaskItemId),
                     ItemOrigin.Parse(it.OriginJson), ch, userId, us, true));
             }
             _allRows = rows;
@@ -895,7 +897,7 @@ namespace FieldCommissioningLog.Views
                 }
                 _editorDirty = false;
                 _ctx.NotifyChanged();
-                ManagerToast("已新增个人变更/补充记录，来源基线与旧版本均已保留");
+                ManagerToast("已保存个人修订/补充：导入条目的来源内容保持只读，本次修订仅影响本人生效视图");
             }
             catch (Exception ex)
             {

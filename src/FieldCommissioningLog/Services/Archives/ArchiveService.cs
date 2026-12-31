@@ -110,8 +110,9 @@ namespace FieldCommissioningLog.Services
                 Stats = data.Stats
             });
             var rawItems = _db.Read(conn => ItemRepository.ListByTask(conn, null, taskId));
+            var itemChanges = _db.Read(conn => ItemChangeRepository.ListByTask(conn, null, taskId));
             putJson("checklist.json", new ArchiveChecklistPayload { Items = data.Items, TaskItems = rawItems });
-            putJson("history.json", new ArchiveHistoryPayload { Events = data.Events, Reviews = data.Reviews, BackfillLines = data.BackfillLines, AnomalyLines = data.AnomalyLines });
+            putJson("history.json", new ArchiveHistoryPayload { Events = data.Events, Reviews = data.Reviews, BackfillLines = data.BackfillLines, AnomalyLines = data.AnomalyLines, ItemChanges = itemChanges });
             putJson("members.json", new ArchiveMembersPayload { Participants = data.Participants, Sessions = data.Sessions });
             putJson("updates.json", new ArchiveUpdatesPayload { Updates = data.Updates });
             putJson("issues.json", new ArchiveIssuesPayload { Issues = data.Issues });

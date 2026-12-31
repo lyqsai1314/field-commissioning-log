@@ -483,6 +483,11 @@ namespace FieldCommissioningLog.Services
                 itemChanges = ItemChangeRepository.ListByTask(conn, null, taskId);
             }
 
+            // 内容两层模型：报告呈现导出人的有效视图（导入来源只读 + 导出人本人修订的字段覆盖）；
+            // 个人变更记录（含他人的修订/补充）仍完整保留在变更明细中，不丢失任何账号的记录。
+            var effectiveItems = ItemContentResolver.ResolveAll(items, itemChanges, exporter != null ? exporter.UserId : null);
+            items = items.Select(it => effectiveItems[it.TaskItemId]).ToList();
+
             var userMap = new Dictionary<string, User>(StringComparer.OrdinalIgnoreCase);
             foreach (var u in users) userMap[u.UserId] = u;
             var itemMap = new Dictionary<string, TaskItem>(StringComparer.OrdinalIgnoreCase);

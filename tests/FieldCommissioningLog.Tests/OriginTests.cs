@@ -77,15 +77,24 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.True(env.S.Execution.UpdateItem(u2, sid2, item.TaskItemId, f1, "现场实测扭矩标准更新"));
 
                 var after1 = env.S.Tasks.ListItems(taskId).Single(i => i.TaskItemId == item.TaskItemId);
-                AssertEx.Equal(2, after1.Version, "修订应生成新版本");
-                AssertEx.Equal("检查门锁锁紧（现场修订）", after1.ItemName, "当前生效值应体现个人修订");
-                AssertEx.Equal("锁紧至 8N·m", after1.CheckStandard);
+                AssertEx.Equal(1, after1.Version, "来源层版本不因个人修订而推进");
+                AssertEx.Equal("检查门锁锁紧", after1.ItemName, "来源层内容只读：导入原文不得被个人修订覆盖");
+                AssertEx.Equal("锁紧并确认无松动", after1.CheckStandard, "来源层标准保持原文");
                 AssertEx.Equal(originBefore, after1.OriginJson, "普通业务编辑不得改写来源基线");
                 string dbOrigin = env.S.Db.Read(c => Sql.Str(c, null, "SELECT origin_json FROM task_items WHERE task_item_id = @id;", ("@id", item.TaskItemId)));
                 AssertEx.Equal(originBefore, dbOrigin, "数据库中来源基线必须保持原样");
                 var originAfterEdit = ItemOrigin.Parse(after1.OriginJson);
                 AssertEx.Equal("检查门锁锁紧", originAfterEdit.Values["检查项目"], "原始值仍保留在来源基线中");
                 AssertEx.Equal("锁紧并确认无松动", originAfterEdit.Values["检查标准"]);
+
+                // 个人修订只进入修订记录与本人的有效视图；他人修订不进入另一账号的有效视图
+                var changesAll1 = env.S.Tasks.ListItemChanges(taskId);
+                var effU2 = ItemContentResolver.Effective(after1, changesAll1, u2.UserId);
+                AssertEx.Equal("检查门锁锁紧（现场修订）", effU2.ItemName, "修订人本人的有效视图应体现其个人修订");
+                AssertEx.Equal("锁紧至 8N·m", effU2.CheckStandard);
+                var effU1 = ItemContentResolver.Effective(after1, changesAll1, u1.UserId);
+                AssertEx.Equal("检查门锁锁紧", effU1.ItemName, "他人修订不得进入另一账号的有效视图");
+                AssertEx.Equal("锁紧并确认无松动", effU1.CheckStandard);
 
                 var ch1 = env.S.Tasks.ListItemChanges(taskId).Single();
                 AssertEx.Equal(ItemChangeTypes.Revision, ch1.ChangeType);
@@ -117,8 +126,8 @@ namespace FieldCommissioningLog.Tests
                 f2.Supplement = "补充：该门锁需双人确认";
                 AssertEx.True(env.S.Execution.UpdateItem(u1, sid1, item.TaskItemId, f2, "补充说明"));
                 var after2 = env.S.Tasks.ListItems(taskId).Single(i => i.TaskItemId == item.TaskItemId);
-                AssertEx.Equal(3, after2.Version);
-                AssertEx.Equal("检查门锁锁紧（现场修订）", after2.ItemName, "补充说明不应改变当前字段");
+                AssertEx.Equal(1, after2.Version, "补充说明不推进来源层版本");
+                AssertEx.Equal("检查门锁锁紧", after2.ItemName, "补充说明不应改变来源层内容");
                 AssertEx.Equal(originBefore, after2.OriginJson, "补充说明不得改写来源基线");
                 var changes2 = env.S.Tasks.ListItemChanges(taskId);
                 AssertEx.Equal(2, changes2.Count);
@@ -131,11 +140,14 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.Equal(ch2.BeforeJson, ch2.AfterJson, "补充记录的前后完整快照应一致");
                 AssertEx.Equal(3, ch2.VersionAfter);
 
-                // 3) 无变化且无补充：不产生记录
-                var f3 = FieldsOf(after2);
+                // 3) 无变化且无补充：不产生记录（与本人有效视图比较：与修订人生效内容相同即视为无变化）
+                var effU2Now = ItemContentResolver.Effective(
+                    env.S.Tasks.ListItems(taskId).Single(i => i.TaskItemId == item.TaskItemId),
+                    env.S.Tasks.ListItemChanges(taskId), u2.UserId);
+                var f3 = FieldsOf(effU2Now);
                 AssertEx.False(env.S.Execution.UpdateItem(u2, sid2, item.TaskItemId, f3, "无变化"));
                 AssertEx.Equal(2, env.S.Tasks.ListItemChanges(taskId).Count, "无变化不得产生新的个人变更记录");
-                AssertEx.Equal(3, env.S.Tasks.ListItems(taskId).Single(i => i.TaskItemId == item.TaskItemId).Version);
+                AssertEx.Equal(1, env.S.Tasks.ListItems(taskId).Single(i => i.TaskItemId == item.TaskItemId).Version);
 
                 // 4) 逻辑撤销：保留原记录、来源基线与个人变更记录，不物理删除
                 env.Clock.Advance(TimeSpan.FromMinutes(1));
@@ -148,7 +160,7 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.Equal(u1.UserId, voided.VoidedBy);
                 AssertEx.Equal(rowsBefore, env.S.Tasks.ListItems(taskId).Count, "撤销不得物理删除原始导入记录");
                 AssertEx.Equal(snapshotBeforeVoid, voided.OriginJson, "撤销不得改写来源基线");
-                AssertEx.Equal("检查门锁锁紧（现场修订）", voided.ItemName, "撤销只改有效性，不改写内容字段");
+                AssertEx.Equal("检查门锁锁紧", voided.ItemName, "撤销只改有效性，不改写内容字段；来源层保持原文");
                 AssertEx.Equal(2, env.S.Tasks.ListItemChanges(taskId).Count, "个人变更记录仍应保留");
                 AssertEx.Equal(1, env.S.Tasks.ListItemEvents(item.TaskItemId).Count(e => e.EventType == ItemEventTypes.Void));
                 AssertEx.False(env.S.Execution.VoidItem(u1, sid1, item.TaskItemId, "重复撤销"));
@@ -284,15 +296,17 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.Equal("替换清单（批次 " + r2.BatchId.Substring(0, 8) + "）", old1After.VoidReason);
                 AssertEx.Equal(batch1.BatchId, old1After.ImportBatchId, "旧条目的导入批次不得被改写");
                 AssertEx.Equal(oldOrigin1, old1After.OriginJson, "旧条目的来源基线不得被新批次覆盖");
-                AssertEx.Equal("旧版检查项目（个人修订）", old1After.ItemName, "旧条目的个人修订当前值保留");
+                var old1Changes = env.S.Tasks.ListItemChanges(taskId).Where(c => c.TaskItemId == old1.TaskItemId).ToList();
+                AssertEx.Equal(1, old1Changes.Count, "旧条目的个人变更记录应保留");
+                AssertEx.Equal("替换前现场修订", old1Changes[0].Reason);
+                AssertEx.Equal("旧版检查项目", old1After.ItemName, "旧条目来源层保持原文，替换前个人修订不覆盖来源内容");
+                var old1EffU2 = ItemContentResolver.Effective(old1After, old1Changes, u2.UserId);
+                AssertEx.Equal("旧版检查项目（个人修订）", old1EffU2.ItemName, "替换前的个人修订保留在修订层并进入修订人生效视图");
                 var old1Origin = ItemOrigin.Parse(old1After.OriginJson);
                 AssertEx.Equal("旧版检查项目", old1Origin.Values["检查项目"], "旧条目原文仍为旧版值");
                 AssertEx.Equal("旧标准", old1Origin.Values["检查标准"]);
                 AssertEx.Equal(1, old1Origin.BatchSeq);
                 AssertEx.Equal(batch1.BatchId, old1Origin.BatchId);
-                var old1Changes = env.S.Tasks.ListItemChanges(taskId).Where(c => c.TaskItemId == old1.TaskItemId).ToList();
-                AssertEx.Equal(1, old1Changes.Count, "旧条目的个人变更记录应保留");
-                AssertEx.Equal("替换前现场修订", old1Changes[0].Reason);
 
                 var old2After = all.Single(i => i.TaskItemId == old2.TaskItemId);
                 AssertEx.False(old2After.IsActive);
@@ -363,10 +377,10 @@ namespace FieldCommissioningLog.Tests
                 fm.CheckStandard = "接地电阻≤1Ω";
                 AssertEx.True(env.S.Execution.UpdateItem(u1, sid1, manual.TaskItemId, fm, "按新规范修订"));
 
-                // 数据库：来源基线仍为原文，当前生效值为修订后，个人变更记录 3 条
+                // 数据库：来源基线与来源层内容均为原文（导入条目修订只进个人层），个人变更记录 3 条
                 var dbItems = env.S.Tasks.ListItems(taskId);
                 AssertEx.Equal(cs1Origin, dbItems.Single(i => i.TaskItemId == cs1.TaskItemId).OriginJson);
-                AssertEx.Equal("修订后检查项目", dbItems.Single(i => i.TaskItemId == cs1.TaskItemId).ItemName);
+                AssertEx.Equal("原始检查项目", dbItems.Single(i => i.TaskItemId == cs1.TaskItemId).ItemName, "导入条目来源层内容保持只读");
                 AssertEx.Equal("接地电阻≤4Ω", ItemOrigin.Parse(dbItems.Single(i => i.TaskItemId == manual.TaskItemId).OriginJson).Values["检查标准"]);
                 var changes = env.S.Tasks.ListItemChanges(taskId);
                 AssertEx.Equal(3, changes.Count);
@@ -399,6 +413,14 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.Equal(expectedOriginCs1, r1.OriginText, "报告数据中的来源基线应与统一口径一致");
                 AssertEx.Equal(expectedChangesCs1, r1.ChangesText, "报告数据中的个人变更应与统一口径一致");
                 AssertEx.Equal(2, r1.ChangeCount);
+                // 内容两层模型：导出人 u1 只做过补充说明（无字段修订），其有效视图仍为来源原文；
+                // 修订人 u2 的有效视图才体现修订后的内容。
+                AssertEx.Equal("原始检查项目", r1.Name, "u1（未做字段修订）的报告有效内容应为来源原文");
+                AssertEx.Equal("原始检查标准", r1.Standard);
+                var dataU2 = env.S.Reports.BuildData(taskId, u2, "ARC-OR-04-U2", env.S.Time.PeekNow(), "exp-consistency-u2");
+                var r1u2 = dataU2.Items.Single(i => i.CheckCode == "CS-001");
+                AssertEx.Equal("修订后检查项目", r1u2.Name, "u2（修订人）的报告有效内容应体现其个人修订");
+                AssertEx.Equal("修订后检查标准", r1u2.Standard);
                 var rm = data.Items.Single(i => i.CheckCode == "MAN-001");
                 AssertEx.Equal(expectedOriginManual, rm.OriginText);
                 AssertEx.Equal(1, rm.ChangeCount);
@@ -419,7 +441,7 @@ namespace FieldCommissioningLog.Tests
                     AssertEx.Equal("个人变更/补充记录", ws.Cell(1, 18).GetString());
                     var rows = ws.RowsUsed().Skip(1).ToList();
                     var row1 = rows.Single(r => r.Cell(1).GetString() == "CS-001");
-                    AssertEx.Equal("修订后检查项目", row1.Cell(4).GetString(), "检查明细当前值应为修订后的生效值");
+                    AssertEx.Equal("原始检查项目", row1.Cell(4).GetString(), "检查明细应为导出人（u1，未做字段修订）的有效内容 = 来源原文");
                     AssertEx.Equal(expectedOriginCs1, row1.Cell(17).GetString(), "XLSX 来源基线应与界面/PDF 口径一致");
                     AssertEx.Equal(expectedChangesCs1, row1.Cell(18).GetString(), "XLSX 个人变更应与界面/PDF 口径一致");
                     var rowM = rows.Single(r => r.Cell(1).GetString() == "MAN-001");

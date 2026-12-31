@@ -689,7 +689,8 @@
         </Setter>
     </Style>
 
-    <Style x:Key="ScrollThumbStyle" TargetType="Thumb">
+    <!-- 极细分滚条：视觉滑块 3px、默认近隐形（0.12），悬停 0.60 / 拖动 0.85；Thumb 命中区保留 4px，保证可抓取 -->
+    <Style x:Key="ScrollThumbStyleVertical" TargetType="Thumb">
         <Setter Property="OverridesDefaultStyle" Value="True" />
         <Setter Property="Focusable" Value="False" />
         <Setter Property="IsTabStop" Value="False" />
@@ -697,11 +698,32 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Thumb">
                     <Grid Background="Transparent">
-                        <Border x:Name="ThumbRect" Background="#94A3B8" Opacity="0.30" CornerRadius="2" />
+                        <Border x:Name="ThumbRect" Background="#94A3B8" Opacity="0.12" CornerRadius="1.5" Width="3" HorizontalAlignment="Center" />
                     </Grid>
                     <ControlTemplate.Triggers>
                         <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType={x:Type ScrollBar}}}" Value="True">
-                            <Setter TargetName="ThumbRect" Property="Opacity" Value="0.62" />
+                            <Setter TargetName="ThumbRect" Property="Opacity" Value="0.60" />
+                        </DataTrigger>
+                        <Trigger Property="IsDragging" Value="True">
+                            <Setter TargetName="ThumbRect" Property="Opacity" Value="0.85" />
+                            <Setter TargetName="ThumbRect" Property="Background" Value="#64748B" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="ScrollThumbStyleHorizontal" TargetType="Thumb" BasedOn="{StaticResource ScrollThumbStyleVertical}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Thumb">
+                    <Grid Background="Transparent">
+                        <Border x:Name="ThumbRect" Background="#94A3B8" Opacity="0.12" CornerRadius="1.5" Height="3" VerticalAlignment="Center" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType={x:Type ScrollBar}}}" Value="True">
+                            <Setter TargetName="ThumbRect" Property="Opacity" Value="0.60" />
                         </DataTrigger>
                         <Trigger Property="IsDragging" Value="True">
                             <Setter TargetName="ThumbRect" Property="Opacity" Value="0.85" />
@@ -723,7 +745,7 @@
                     <RepeatButton Command="ScrollBar.PageDownCommand" Style="{StaticResource ScrollPageButtonStyle}" />
                 </Track.IncreaseRepeatButton>
                 <Track.Thumb>
-                    <Thumb Style="{StaticResource ScrollThumbStyle}" MinHeight="26" Width="4" HorizontalAlignment="Center" Margin="0,2" />
+                    <Thumb Style="{StaticResource ScrollThumbStyleVertical}" MinHeight="26" Width="4" HorizontalAlignment="Center" Margin="0,2" />
                 </Track.Thumb>
             </Track>
         </Grid>
@@ -739,7 +761,7 @@
                     <RepeatButton Command="ScrollBar.PageRightCommand" Style="{StaticResource ScrollPageButtonStyle}" />
                 </Track.IncreaseRepeatButton>
                 <Track.Thumb>
-                    <Thumb Style="{StaticResource ScrollThumbStyle}" MinWidth="26" Height="4" VerticalAlignment="Center" Margin="2,0" />
+                    <Thumb Style="{StaticResource ScrollThumbStyleHorizontal}" MinWidth="26" Height="4" VerticalAlignment="Center" Margin="2,0" />
                 </Track.Thumb>
             </Track>
         </Grid>
@@ -749,15 +771,15 @@
         <Setter Property="OverridesDefaultStyle" Value="True" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Width" Value="8" />
-        <Setter Property="MinWidth" Value="8" />
+        <Setter Property="Width" Value="6" />
+        <Setter Property="MinWidth" Value="6" />
         <Setter Property="Template" Value="{StaticResource ScrollBarVerticalTemplate}" />
         <Style.Triggers>
             <Trigger Property="Orientation" Value="Horizontal">
                 <Setter Property="Width" Value="Auto" />
                 <Setter Property="MinWidth" Value="0" />
-                <Setter Property="Height" Value="8" />
-                <Setter Property="MinHeight" Value="8" />
+                <Setter Property="Height" Value="6" />
+                <Setter Property="MinHeight" Value="6" />
                 <Setter Property="Template" Value="{StaticResource ScrollBarHorizontalTemplate}" />
             </Trigger>
         </Style.Triggers>

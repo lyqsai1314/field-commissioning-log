@@ -136,6 +136,14 @@ namespace FieldCommissioningLog.Services
                 return 0;
             });
 
+            // 内容两层模型：检查明细呈现导出人有效内容（导入来源只读 + 本人修订）；
+            // 个人变更记录表仍列出全部账号的记录，保证他人修订可追溯。
+            if (exporter != null)
+            {
+                var effMap = ItemContentResolver.ResolveAll(items, changes, exporter.UserId);
+                items = items.Select(i => effMap[i.TaskItemId]).ToList();
+            }
+
             var itemMap = items.ToDictionary(i => i.TaskItemId, i => i);
             var changesByItem = new Dictionary<string, List<ItemChangeRecord>>(StringComparer.OrdinalIgnoreCase);
             foreach (var ch in changes)
@@ -359,6 +367,10 @@ namespace FieldCommissioningLog.Services
                 issues = IssueRepository.ListByTask(conn, null, taskId);
                 updates = SoftwareUpdateRepository.ListByTask(conn, null, taskId);
                 attachments = AttachmentRepository.ListByTask(conn, null, taskId);
+                // 内容两层模型：汇总明细呈现导出人有效内容（导入来源只读 + 本人修订）
+                var effChanges = ItemChangeRepository.ListByTask(conn, null, taskId);
+                var effMap = ItemContentResolver.ResolveAll(items, effChanges, scopeUserId);
+                items = items.Select(i => effMap[i.TaskItemId]).ToList();
                 users = new Dictionary<string, User>(StringComparer.OrdinalIgnoreCase);
                 foreach (var u in UserRepository.ListAll(conn, null)) users[u.UserId] = u;
                 return 0;

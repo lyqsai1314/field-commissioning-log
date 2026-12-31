@@ -26,6 +26,9 @@ namespace FieldCommissioningLog.Services
                     DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out until)) return 0;
             double remain = (until - nowUtc).TotalSeconds;
             if (remain <= 0) return 0;
+            // 系统时间回拨防护：等待期按落库的 locked_until 计算，回拨只会延长等待（无法绕过）；
+            // 但剩余秒数封顶为最大等待时长，避免大幅回拨产生超长锁定。
+            if (remain > MaxWaitSeconds) remain = MaxWaitSeconds;
             return (int)Math.Ceiling(remain);
         }
 

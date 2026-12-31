@@ -355,8 +355,9 @@ namespace FieldCommissioningLog.Tests
         {
             using (var env = new TestEnv())
             {
-                var notBefore = DateTimeOffset.UtcNow.AddDays(-1);
-                var notAfter = DateTimeOffset.UtcNow.AddDays(30);
+                // 证书有效期基于测试时钟（FakeClock 固定起始时间），避免真实时间推移导致“证书尚未生效”的时间炸弹
+                var notBefore = env.Clock.UtcNow.AddDays(-1);
+                var notAfter = env.Clock.UtcNow.AddDays(30);
                 var cert = CreateTestCert("FieldLog Test Signer", notBefore, notAfter);
                 var signer = new CertificateArchiveSigner(cert, "测试签署人");
                 var fx = CreateFix(env, true, signer);

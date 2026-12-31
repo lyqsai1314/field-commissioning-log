@@ -38,6 +38,8 @@ namespace FieldCommissioningLog.Services
         public List<ReportReviewRow> Reviews { get; set; }
         public List<string> BackfillLines { get; set; }
         public List<string> AnomalyLines { get; set; }
+        /// <summary>全部账号的个人内容修订/补充记录（来源层只读模型的修订层留档）；旧归档无此字段。</summary>
+        public List<ItemChangeRecord> ItemChanges { get; set; }
 
         public ArchiveHistoryPayload()
         {
