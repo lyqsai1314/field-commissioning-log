@@ -35,7 +35,7 @@ namespace FieldCommissioningLog.Services
         public string Sha256 { get; set; }
     }
 
-    /// <summary>manifest.json：备份 ID、时间、人员、软件/数据版本、数据库快照与附件清单（长度 + SHA-256）。</summary>
+    /// <summary>manifest.json：备份 ID、时间、人员、软件/数据版本、数据库快照、附件与正式归档清单（长度 + SHA-256）。</summary>
     public sealed class BackupManifest
     {
         public string FormatVersion { get; set; }
