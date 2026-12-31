@@ -50,11 +50,33 @@ namespace FieldCommissioningLog.Tests
             using (var env = new TestEnv())
             {
                 var s = SetupWithAttachments(env);
+                Directory.CreateDirectory(env.S.Paths.ArchivesDir);
+                string archiveRel = "FB-001_test.fclogx";
+                string archiveFull = Path.Combine(env.S.Paths.ArchivesDir, archiveRel);
+                byte[] archiveBytes = Encoding.UTF8.GetBytes("formal archive payload for backup regression");
+                File.WriteAllBytes(archiveFull, archiveBytes);
+                env.S.Db.Write((conn, tx) => ArchiveExportRepository.Insert(conn, tx, new ArchiveExportRecord
+                {
+                    ArchiveId = Guid.NewGuid().ToString("N"),
+                    TaskId = s.taskId,
+                    FileName = archiveRel,
+                    RelativePath = "Archives/" + archiveRel,
+                    FileSize = archiveBytes.Length,
+                    ArchiveSha256 = Sha256Helper.ComputeBytes(archiveBytes),
+                    FormatVersion = "1.0",
+                    ManifestSha256 = "test-manifest",
+                    ReportFileName = "report.pdf",
+                    IntegrityOk = true,
+                    SignatureStatus = "NotProvided",
+                    ExportedBy = s.u.UserId,
+                    ExportedAtUtc = DateTime.UtcNow.ToString("o")
+                }));
                 var fbc = env.S.Backup.CreateFullBackup("manual", s.u, s.sid);
                 AssertEx.True(File.Exists(fbc.FilePath), "完整备份包应生成");
                 AssertEx.True(fbc.FilePath.EndsWith(BackupFormat.Extension), "扩展名应为 .fclbackup");
                 AssertEx.True(fbc.Complete && fbc.AnomalyCount == 0, "完整备份应无异常");
                 AssertEx.Equal(2, fbc.AttachmentCount, "应包含 2 个附件");
+                AssertEx.Equal(1, env.S.Backup.ReadFullBackupManifest(fbc.FilePath).ArchiveCount, "完整备份应包含正式归档文件");
 
                 var verify = FullBackupVerifier.Verify(fbc.FilePath);
                 AssertEx.True(verify.Ok, "完整备份包自校验应通过：" + string.Join("；", verify.Problems));
@@ -76,6 +98,11 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.Equal(2, env.S.Tasks.ListTasks().Count);
                 AssertEx.True(File.Exists(env.S.Attachments.GetFullPath(a3)), "备份后附件应存在");
 
+                // 模拟正式归档丢失，并新增一份备份后归档。
+                Directory.Delete(env.S.Paths.ArchivesDir, true);
+                Directory.CreateDirectory(env.S.Paths.ArchivesDir);
+                File.WriteAllText(Path.Combine(env.S.Paths.ArchivesDir, "post-backup.fclogx"), "post backup archive");
+
                 // 删除全部附件库文件，模拟原附件被误删
                 Directory.Delete(env.S.Paths.AttachmentsDir, true);
                 Directory.CreateDirectory(env.S.Paths.AttachmentsDir);
@@ -89,6 +116,9 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.Equal(1, env.S.Tasks.ListTasks().Count, "恢复后任务应回到备份时点");
                 AssertEx.Equal("FB-001", env.S.Tasks.ListTasks()[0].TaskNo);
                 AssertEx.Equal(2, res.RestoredAttachmentCount);
+                AssertEx.True(File.Exists(archiveFull), "正式归档文件应随完整备份恢复");
+                AssertEx.True(File.ReadAllBytes(archiveFull).SequenceEqual(archiveBytes), "正式归档恢复后内容应与备份时一致");
+                AssertEx.False(File.Exists(Path.Combine(env.S.Paths.ArchivesDir, "post-backup.fclogx")), "备份后新增正式归档不应残留");
                 AssertEx.Contains("缺失 0，哈希不符 0，未登记文件 0", res.AttachmentCheckText);
                 AssertEx.True(res.ProtectiveBackupPath != null && File.Exists(res.ProtectiveBackupPath), "应保留保护性完整备份");
                 AssertEx.True(res.ProtectiveBackupPath.EndsWith(BackupFormat.Extension), "保护性备份应为完整备份包");
@@ -110,6 +140,7 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.True(hasAudit, "应写入完整备份恢复审计");
                 AssertEx.Equal(0, Directory.GetFiles(env.S.Paths.BackupsDir, "*.tmp").Length, "不得残留临时包");
                 AssertEx.False(Directory.GetDirectories(env.S.Paths.DataDir).Any(d => Path.GetFileName(d).StartsWith("Attachments.old-", StringComparison.OrdinalIgnoreCase)), "成功后应清理旧附件目录");
+                AssertEx.False(Directory.GetDirectories(env.S.Paths.DataDir).Any(d => Path.GetFileName(d).StartsWith("Archives.old-", StringComparison.OrdinalIgnoreCase)), "成功后应清理旧正式归档目录");
                 AssertEx.False(Directory.GetDirectories(env.S.Paths.BackupsDir).Any(d => Path.GetFileName(d).StartsWith(".restore-stage-", StringComparison.OrdinalIgnoreCase)), "成功后应清理暂存目录");
             }
         }
