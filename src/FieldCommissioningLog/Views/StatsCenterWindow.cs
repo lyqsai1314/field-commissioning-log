@@ -11,8 +11,8 @@ using FieldCommissioningLog.Services;
 namespace FieldCommissioningLog.Views
 {
     /// <summary>
-    /// 阶段 3 统计中心全局总览。只读本机正式归档目录，不改变现场工作台与归档原文件。
-    /// 项目/人员/机台详情在后续阶段接入同一统计工作区。
+    /// 归档与统计工作区：只读本机正式归档目录，不改变现场工作台与归档原文件。
+    /// 全局汇总、项目分析、人员分析与机台分析统一在此工作区内查看。
     /// </summary>
     public sealed class StatsCenterWindow : Window
     {
