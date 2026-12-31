@@ -85,18 +85,53 @@ namespace FieldCommissioningLog.Views
         private List<AttachmentRowView> _attachRows = new List<AttachmentRowView>();
         private bool _suppressDetail;
         private DataGrid _detailSourceGrid;
+        private string _initialCheckCode;
+        private string _initialItemName;
 
         public ArchiveImportResult ImportedResult { get; private set; }
 
-        public ArchiveViewerWindow(AppServices svc, string initialArchivePath = null)
+        public ArchiveViewerWindow(AppServices svc, string initialArchivePath = null,
+            string initialCheckCode = null, string initialItemName = null)
         {
             _svc = svc;
             InitializeComponent();
             _archivePath = initialArchivePath;
+            _initialCheckCode = initialCheckCode;
+            _initialItemName = initialItemName;
             Loaded += delegate
             {
-                if (!string.IsNullOrEmpty(_archivePath)) LoadArchive(_archivePath);
+                if (!string.IsNullOrEmpty(_archivePath))
+                {
+                    LoadArchive(_archivePath);
+                    if (_verify != null && _checklist != null)
+                        OpenInitialChecklistItem();
+                }
             };
+        }
+
+        private void OpenInitialChecklistItem()
+        {
+            if (_checklist == null || _checklist.Items == null) return;
+            ReportItemRow row = null;
+            if (!string.IsNullOrWhiteSpace(_initialCheckCode))
+                row = _checklist.Items.FirstOrDefault(x => x != null
+                    && string.Equals(x.CheckCode, _initialCheckCode, StringComparison.OrdinalIgnoreCase));
+            if (row == null && !string.IsNullOrWhiteSpace(_initialItemName))
+                row = _checklist.Items.FirstOrDefault(x => x != null
+                    && string.Equals(x.Name, _initialItemName, StringComparison.Ordinal));
+            if (row == null) return;
+
+            var option = ChecklistCategoryFilter.ItemsSource as IEnumerable<FilterOption>;
+            if (option != null)
+            {
+                string wanted = string.IsNullOrWhiteSpace(row.Category) ? "__NONE__" : row.Category.Trim();
+                var selected = option.FirstOrDefault(x => string.Equals(x.Value, wanted, StringComparison.Ordinal));
+                if (selected != null) ChecklistCategoryFilter.SelectedItem = selected;
+            }
+            ApplyChecklistFilter();
+            MainTabs.SelectedItem = ChecklistTabItem;
+            ChecklistGrid.SelectedItem = row;
+            ChecklistGrid.ScrollIntoView(row);
         }
 
         private Window OwnerWindow { get { return Owner; } }
