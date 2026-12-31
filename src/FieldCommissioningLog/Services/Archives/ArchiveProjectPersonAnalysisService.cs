@@ -29,6 +29,11 @@ namespace FieldCommissioningLog.Services
         public string Name { get; set; }
         public string EmployeeNo { get; set; }
         public int ActionCount { get; set; }
+        public int StatusCompleted { get; set; }
+        public int StatusNotCompleted { get; set; }
+        public int StatusAbnormal { get; set; }
+        public int StatusNotApplicable { get; set; }
+        public int StatusNotRecorded { get; set; }
         public int ProjectCount { get; set; }
         public int MachineCount { get; set; }
         public int SourceArchiveCount { get; set; }
@@ -48,6 +53,11 @@ namespace FieldCommissioningLog.Services
         public string MachineName { get; set; }
         public string ProjectName { get; set; }
         public int ActionCount { get; set; }
+        public int StatusCompleted { get; set; }
+        public int StatusNotCompleted { get; set; }
+        public int StatusAbnormal { get; set; }
+        public int StatusNotApplicable { get; set; }
+        public int StatusNotRecorded { get; set; }
         public int SourceArchiveCount { get; set; }
         public string FirstActionText { get; set; }
         public string LastActionText { get; set; }
@@ -122,6 +132,11 @@ namespace FieldCommissioningLog.Services
                         Name = g.First().Executor.Name,
                         EmployeeNo = g.First().Executor.EmployeeNo,
                         ActionCount = g.Sum(x => x.Executor.ActionCount),
+                        StatusCompleted = g.Sum(x => x.Executor.StatusCompleted),
+                        StatusNotCompleted = g.Sum(x => x.Executor.StatusNotCompleted),
+                        StatusAbnormal = g.Sum(x => x.Executor.StatusAbnormal),
+                        StatusNotApplicable = g.Sum(x => x.Executor.StatusNotApplicable),
+                        StatusNotRecorded = g.Sum(x => x.Executor.StatusNotRecorded),
                         ProjectCount = projects.Count,
                         MachineCount = machines.Count,
                         SourceArchiveCount = g.Select(x => x.Entry.FilePath).Where(x => !string.IsNullOrWhiteSpace(x))
@@ -160,6 +175,11 @@ namespace FieldCommissioningLog.Services
                         MachineName = first.Entry.MachineName,
                         ProjectName = NormalizeProject(first.Entry.ProjectName),
                         ActionCount = g.Sum(x => x.Executor.ActionCount),
+                        StatusCompleted = g.Sum(x => x.Executor.StatusCompleted),
+                        StatusNotCompleted = g.Sum(x => x.Executor.StatusNotCompleted),
+                        StatusAbnormal = g.Sum(x => x.Executor.StatusAbnormal),
+                        StatusNotApplicable = g.Sum(x => x.Executor.StatusNotApplicable),
+                        StatusNotRecorded = g.Sum(x => x.Executor.StatusNotRecorded),
                         SourceArchiveCount = g.Select(x => x.Entry.FilePath).Where(x => !string.IsNullOrWhiteSpace(x))
                             .Distinct(StringComparer.OrdinalIgnoreCase).Count(),
                         FirstActionText = g.Select(x => x.Executor.FirstActionText).Where(x => !string.IsNullOrWhiteSpace(x))
