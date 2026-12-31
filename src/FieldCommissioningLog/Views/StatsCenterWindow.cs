@@ -17,7 +17,7 @@ namespace FieldCommissioningLog.Views
     public sealed class StatsCenterWindow : Window
     {
         private readonly AppServices _svc;
-        private readonly StackPanel _content;
+        private StackPanel _content;
         private TextBlock _sourceText;
         private List<ArchiveStatsEntry> _entries = new List<ArchiveStatsEntry>();
         private ArchiveStatsAggregate _aggregate = new ArchiveStatsAggregate();
@@ -221,6 +221,8 @@ namespace FieldCommissioningLog.Views
 
             if (_entries.Count == 0)
                 _content.Children.Add(Panel("暂无归档数据", Empty("本机归档目录中尚未找到 .fclogx 文件。完成现场任务并导出正式归档后，这里会自动显示统计结果。")));
+            else if (counted.Count == 0)
+                _content.Children.Add(Panel("暂无可计入的有效归档", Empty("当前归档均因完整性、必需载荷或签名风险被排除。请在下方查看原因，并通过归档库打开原始归档。")));
         }
 
         private static bool IsMachineIdentified(ArchiveStatsEntry e)
