@@ -71,6 +71,7 @@ namespace FieldCommissioningLog.Services
         public static bool Save(AppSettings s)
         {
             if (s == null) return false;
+            string tempPath = null;
             try
             {
                 Directory.CreateDirectory(ConfigDir);
@@ -80,13 +81,28 @@ namespace FieldCommissioningLog.Services
                 sb.AppendLine("max_session_minutes=" + Clamp(s.MaxSessionMinutes, MinSessionMinutes, MaxSessionMinutes));
                 sb.AppendLine("archive_signing_thumbprint=" + (s.ArchiveSigningThumbprint ?? string.Empty));
                 sb.AppendLine("archive_signing_store=" + (string.Equals(s.ArchiveSigningStore, "LocalMachine", StringComparison.OrdinalIgnoreCase) ? "LocalMachine" : "CurrentUser"));
-                File.WriteAllText(ConfigPath, sb.ToString(), new UTF8Encoding(false));
+
+                // 先完整写入同目录临时文件，再原子替换，避免进程中断留下半截 settings.ini。
+                tempPath = ConfigPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                File.WriteAllText(tempPath, sb.ToString(), new UTF8Encoding(false));
+                if (File.Exists(ConfigPath))
+                    File.Replace(tempPath, ConfigPath, null);
+                else
+                    File.Move(tempPath, ConfigPath);
+                tempPath = null;
                 return true;
             }
             catch (Exception ex)
             {
-                LogService.Warn("保存用户配置失败：" + ex.Message);
+                try { LogService.Warn("保存用户配置失败：" + ex.Message); } catch { }
                 return false;
+            }
+            finally
+            {
+                if (!string.IsNullOrEmpty(tempPath))
+                {
+                    try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                }
             }
         }
 
