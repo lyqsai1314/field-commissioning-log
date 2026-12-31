@@ -27,6 +27,7 @@ namespace FieldCommissioningLog.Tests
                 TaskName = "调试任务 " + task,
                 ProjectName = project,
                 Completed = completed,
+                NotCompleted = Math.Max(0, active - completed),
                 ActiveItems = active,
                 Abnormal = abnormal,
                 OpenIssueCount = openIssues,
@@ -60,7 +61,7 @@ namespace FieldCommissioningLog.Tests
             AssertEx.Equal(2, machineA.TaskCount, "同一机台跨任务编号应合并");
             AssertEx.Equal(17, machineA.Completed);
             AssertEx.Equal(20, machineA.ActiveItems);
-            AssertEx.Equal("项目乙、项目甲", machineA.ProjectsText);
+            AssertEx.Equal("项目甲、项目乙", machineA.ProjectsText);
             AssertEx.Equal(2, machineA.Sources.Count);
         }
 
