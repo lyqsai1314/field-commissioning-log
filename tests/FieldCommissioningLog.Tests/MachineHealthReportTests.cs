@@ -93,6 +93,8 @@ namespace FieldCommissioningLog.Tests
 
             var aggregate = new ArchiveStatisticsService(null).Aggregate(new List<ArchiveStatsEntry> { older, latest });
             AssertEx.Equal(1, aggregate.LatestPerTask.Count, "同一任务编号和机台名称仅大小写/首尾空格不同，也必须视为同一机台快照");
+            AssertEx.Equal(1, aggregate.Counted.Count, "统计版本去重也应兼容任务编号的大小写与首尾空格差异");
+            AssertEx.Equal(1, aggregate.ExcludedByDedup.Count, "旧版本应进入去重排除列表");
             AssertEx.Equal(5, aggregate.LatestPerTask[0].Completed, "应保留最新可信归档视图");
         }
 
