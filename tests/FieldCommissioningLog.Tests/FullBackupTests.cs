@@ -259,7 +259,13 @@ namespace FieldCommissioningLog.Tests
             using (var env = new TestEnv())
             {
                 var s = SetupWithAttachments(env);
+                Directory.CreateDirectory(env.S.Paths.ArchivesDir);
+                string archivePath = Path.Combine(env.S.Paths.ArchivesDir, "rollback.fclogx");
+                File.WriteAllText(archivePath, "archive before backup");
                 var fbc = env.S.Backup.CreateFullBackup("manual", s.u, s.sid);
+                File.WriteAllText(archivePath, "archive after backup");
+                string currentArchiveSha = Sha256Helper.ComputeFile(archivePath);
+                File.WriteAllText(Path.Combine(env.S.Paths.ArchivesDir, "added-after.fclogx"), "new archive");
 
                 // 备份之后新增任务与附件 → 恢复前状态
                 string t2 = TestData.CreateTask(env, s.u, s.sid, "FB-201", "恢复前新增", "V1", TestData.RowSpec("FB-9", "检查项", "", "是"));
@@ -281,6 +287,10 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.Equal(2, env.S.Tasks.ListTasks().Count, "回滚后数据库应保持恢复前数据");
                 AssertEx.True(env.S.Tasks.ListTasks().Any(t => t.TaskNo == "FB-201"));
                 AssertEx.True(File.Exists(a3Full), "回滚后恢复前附件应存在");
+                AssertEx.True(File.Exists(archivePath) && Sha256Helper.ComputeFile(archivePath) == currentArchiveSha,
+                    "附件切换后失败时，正式归档目录应回滚到恢复前内容");
+                AssertEx.True(File.Exists(Path.Combine(env.S.Paths.ArchivesDir, "added-after.fclogx")),
+                    "回滚后新增正式归档应保留");
                 AssertEx.Equal(a3Sha, Sha256Helper.ComputeFile(a3Full));
                 foreach (var a in s.atts) AssertEx.True(env.S.Attachments.Check(a).Exists, "回滚后原附件仍存在：" + a.FileName);
                 AssertEx.True(env.S.Backup.CheckAttachmentConsistency().Clean, "回滚后附件记录与文件应一致");
@@ -295,6 +305,8 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.Equal(2, env.S.Tasks.ListTasks().Count, "回滚后应为恢复前数据库（含 FB-201）");
                 AssertEx.True(env.S.Tasks.ListTasks().Any(t => t.TaskNo == "FB-201"));
                 AssertEx.True(File.Exists(a3Full) && Sha256Helper.ComputeFile(a3Full) == a3Sha, "回滚后附件应为恢复前状态");
+                AssertEx.True(File.Exists(archivePath) && Sha256Helper.ComputeFile(archivePath) == currentArchiveSha,
+                    "数据库写入后失败时，正式归档目录也应回滚到恢复前状态");
                 foreach (var a in s.atts) AssertEx.True(env.S.Attachments.Check(a).Exists, "回滚后附件仍存在：" + a.FileName);
                 string detail;
                 AssertEx.True(Schema.CheckIntegrity(env.S.Paths.DbPath, out detail), "回滚后数据库完整性失败：" + detail);
