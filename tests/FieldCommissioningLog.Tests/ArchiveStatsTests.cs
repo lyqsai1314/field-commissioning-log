@@ -250,6 +250,10 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.True(e.Executors.Count == 1, "执行人应为张三一人（导入新增不计执行）");
                 AssertEx.Equal("张三", e.Executors[0].Name);
                 AssertEx.Equal(4, e.Executors[0].ActionCount); // 只有 4 条状态记录计入执行
+                AssertEx.Equal(1, e.Executors[0].StatusCompleted);
+                AssertEx.Equal(1, e.Executors[0].StatusNotCompleted);
+                AssertEx.Equal(1, e.Executors[0].StatusAbnormal);
+                AssertEx.Equal(1, e.Executors[0].StatusNotApplicable);
 
                 var agg = Stats(env).Aggregate(entries, false);
                 AssertEx.Equal(1, agg.ViewCount);
