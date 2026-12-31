@@ -516,7 +516,7 @@ namespace FieldCommissioningLog.Views
 
             DetailTabItem.Header = "归档明细（" + filtered.Count + "）";
             ProjectTabItem.Header = "按项目统计（" + projStats.Count + "）";
-            PersonTabItem.Header = "按人员统计（" + personStats.Count + "）";
+            PersonTabItem.Header = "按导出人统计（" + personStats.Count + "）";
 
             if (_allRows.Count == 0)
             {
