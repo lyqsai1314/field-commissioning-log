@@ -435,6 +435,11 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.True(newItems.Any(i => i.CheckCode == "MAN-001" && i.ItemName == "现场新增条目"), "手动新增条目应一并复制为副本条目");
                 var newTask = env.S.Tasks.GetTask(res.TaskId);
                 AssertEx.Equal("AR-001-副本", newTask.TaskNo);
+                AssertEx.Equal("产线A-1号机", newTask.Equipment, "归档副本应恢复设备/机台字段");
+                AssertEx.Equal("M200", newTask.NewProductModel, "归档副本应恢复新产品型号");
+                AssertEx.Equal("调试", newTask.TaskType, "归档副本应恢复任务类型");
+                AssertEx.Equal("V1", newTask.ListVersion, "归档副本应恢复清单版本");
+                AssertEx.Equal("制造工程部", newTask.Department, "归档副本应恢复部门");
                 AssertEx.True(newTask.Remark.Contains("归档副本"), "任务备注应注明来源归档");
                 AssertEx.True(env.S.Tasks.ListEvents(res.TaskId).Count == activeExpected, "每个副本条目应有一条导入事件");
                 var batches = env.S.Tasks.ListBatches(res.TaskId);
