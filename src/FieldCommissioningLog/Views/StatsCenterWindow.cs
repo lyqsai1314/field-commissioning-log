@@ -433,6 +433,26 @@ namespace FieldCommissioningLog.Views
                     if (machine.Sources.Count > 8)
                         AddPanelChild(panel, Text("另有 " + (machine.Sources.Count - 8) + " 份来源归档，完整明细可在导出的 XLSX 中查看。", MutedBrush, 10));
 
+                    var updateRows = machine.Updates ?? new List<MachineHealthUpdateRow>();
+                    if (updateRows.Count > 0)
+                    {
+                        AddPanelChild(panel, Text("软件更新履历（" + updateRows.Count + " 条）", TextBrush, 11, FontWeights.SemiBold));
+                        foreach (var update in updateRows.OrderByDescending(x => x.TimeText).Take(3))
+                        {
+                            string updateTitle = (update.SoftwareName ?? "未命名软件")
+                                + (string.IsNullOrWhiteSpace(update.VersionText) ? "" : " · " + update.VersionText);
+                            string updateDetail = (update.TimeText ?? "时间未记录") + " · "
+                                + (update.OperationText ?? "更新") + " · " + (update.OperatorText ?? "操作人未记录")
+                                + (string.IsNullOrWhiteSpace(update.ResultText) ? "" : " · " + update.ResultText);
+                            AddPanelChild(panel, CompactRow(updateTitle, updateDetail,
+                                update.IsTimeAnomaly ? WarningBrush : MutedBrush,
+                                delegate { OpenArchiveViewer(update.FilePath); }));
+                        }
+                        if (updateRows.Count > 3)
+                            AddPanelChild(panel, Text("另有 " + (updateRows.Count - 3) + " 条更新记录，可在 XLSX「软件更新追踪」工作表查看。",
+                                MutedBrush, 10));
+                    }
+
                     var issueRows = machine.Issues ?? new List<MachineHealthIssueRow>();
                     if (issueRows.Count > 0)
                     {
