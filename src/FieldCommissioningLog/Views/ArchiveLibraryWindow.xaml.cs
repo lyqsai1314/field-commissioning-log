@@ -661,7 +661,9 @@ namespace FieldCommissioningLog.Views
 
         private void ArchiveGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
-            OpenSelected();
+            // 归档详情已在当前工作区的统一详情层中显示；双击不再叠加打开第二个子窗口。
+            ShowArchiveDetail(ArchiveGrid.SelectedItem as ArchiveSummaryRow);
+            e.Handled = true;
         }
 
         private void OpenSelected_Click(object sender, RoutedEventArgs e)
