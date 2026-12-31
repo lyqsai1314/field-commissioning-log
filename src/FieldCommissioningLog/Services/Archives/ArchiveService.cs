@@ -82,7 +82,18 @@ namespace FieldCommissioningLog.Services
         }
 
         /// <summary>生成 .fclogx 归档（须在最终 PDF 导出成功后调用，复用同一 ReportData 快照）。</summary>
+        /// <summary>归档文件写入与完整备份/恢复之间的协调锁。</summary>
+        public static readonly object ArchiveLibraryLock = new object();
+
         public ArchiveExportResult Export(string taskId, ReportExport export, string pdfFullPath, ReportData data, User exporter, string sessionId)
+        {
+            lock (ArchiveLibraryLock)
+            {
+                return ExportCore(taskId, export, pdfFullPath, data, exporter, sessionId);
+            }
+        }
+
+        private ArchiveExportResult ExportCore(string taskId, ReportExport export, string pdfFullPath, ReportData data, User exporter, string sessionId)
         {
             if (export == null) throw new ArgumentNullException(nameof(export));
             if (data == null) throw new ArgumentNullException(nameof(data));
