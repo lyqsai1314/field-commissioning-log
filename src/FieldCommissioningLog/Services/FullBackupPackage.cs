@@ -121,7 +121,7 @@ namespace FieldCommissioningLog.Services
             get
             {
                 if (!Ok) return "完整备份校验失败：" + (Problems.Count > 0 ? Problems[0] : "未知原因");
-                return "完整备份校验通过（数据库 + " + AttachmentCount + " 个附件，数据版本 v" + SchemaVersion + "）";
+                return "完整备份校验通过（数据库 + " + AttachmentCount + " 个附件 + " + (Manifest != null ? Manifest.ArchiveCount : 0) + " 份正式归档，数据版本 v" + SchemaVersion + "）";
             }
         }
     }
