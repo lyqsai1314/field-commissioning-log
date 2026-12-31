@@ -373,6 +373,41 @@ namespace FieldCommissioningLog.Views
             }
             _content.Children.Add(machinePanel);
 
+            var executorPanel = Panel("项目内实际执行人员",
+                Text("按归档中可确认的实际执行/复核事件统计；不把归档导出人或导入人计作执行人员。点击人员可查看其个人执行分布。", MutedBrush, 11));
+            var projectExecutors = (_aggregate.LatestPerTask ?? new List<ArchiveStatsEntry>())
+                .Where(x => string.Equals(
+                    string.IsNullOrWhiteSpace(x.ProjectName) ? ArchiveStatsRules.NoProject : x.ProjectName.Trim(),
+                    projectName, StringComparison.OrdinalIgnoreCase))
+                .SelectMany(entry => (entry.Executors ?? new List<ArchiveStatsExecutor>())
+                    .Where(executor => executor != null && !string.IsNullOrWhiteSpace(executor.IdentityKey))
+                    .Select(executor => new { Entry = entry, Executor = executor }))
+                .GroupBy(x => x.Executor.IdentityKey, StringComparer.Ordinal)
+                .Select(g => new
+                {
+                    Key = g.Key,
+                    Name = g.First().Executor.Name,
+                    EmployeeNo = g.First().Executor.EmployeeNo,
+                    Actions = g.Sum(x => x.Executor.ActionCount),
+                    Machines = g.Select(x => x.Entry.MachineIdentity).Where(x => !string.IsNullOrWhiteSpace(x))
+                        .Distinct(StringComparer.Ordinal).Count(),
+                    Archives = g.Select(x => x.Entry.FilePath).Where(x => !string.IsNullOrWhiteSpace(x))
+                        .Distinct(StringComparer.OrdinalIgnoreCase).Count()
+                })
+                .OrderByDescending(x => x.Actions)
+                .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (projectExecutors.Count == 0)
+                AddPanelChild(executorPanel, Empty("该项目暂无可确认的实际执行人员记录"));
+            foreach (var executor in projectExecutors)
+            {
+                string label = executor.Name + (string.IsNullOrWhiteSpace(executor.EmployeeNo) ? "" : "（" + executor.EmployeeNo + "）");
+                AddPanelChild(executorPanel, CompactRow(label,
+                    executor.Actions + " 次执行/复核 · " + executor.Machines + " 台机 · " + executor.Archives + " 份来源归档",
+                    AccentBrush, delegate { RenderPersonDetail(executor.Key); }));
+            }
+            _content.Children.Add(executorPanel);
+
             var archivePanel = Panel("项目归档来源", null);
             foreach (var e in rows.OrderByDescending(ArchiveStatsRules.VersionSortKey).Take(30))
                 AddPanelChild(archivePanel, CompactRow(e.TaskNo + " · " + e.TaskName,
