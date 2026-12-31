@@ -303,6 +303,7 @@ namespace FieldCommissioningLog.Services
         private FullBackupCreateResult CreateFullBackupCore(string label, User user, string sessionId, bool allowAnomalies)
         {
             lock (AttachmentLibraryLock)
+            lock (ArchiveService.ArchiveLibraryLock)
             {
                 Directory.CreateDirectory(_paths.BackupsDir);
                 string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff", CultureInfo.InvariantCulture);
@@ -570,6 +571,15 @@ namespace FieldCommissioningLog.Services
         /// 任一步失败自动回滚到恢复前状态（旧附件回切 + 保护性备份数据库还原），回滚失败时给出保护性备份路径、当前状态与手工恢复步骤。
         /// </summary>
         public RestoreResult RestoreFullBackupEx(string packagePath, User user, string sessionId)
+        {
+            lock (AttachmentLibraryLock)
+            lock (ArchiveService.ArchiveLibraryLock)
+            {
+                return RestoreFullBackupExCore(packagePath, user, sessionId);
+            }
+        }
+
+        private RestoreResult RestoreFullBackupExCore(string packagePath, User user, string sessionId)
         {
             if (string.IsNullOrWhiteSpace(packagePath) || !File.Exists(packagePath))
                 throw new FileNotFoundException("备份文件不存在：" + packagePath, packagePath);
