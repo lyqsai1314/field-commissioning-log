@@ -19,7 +19,7 @@ if (-not (Test-Path -LiteralPath $project -PathType Leaf)) {
 Write-Host "构建主程序：$Configuration / x64"
 & dotnet build $project -c $Configuration -p:Platform=x64 --nologo
 if ($LASTEXITCODE -ne 0) {
-    throw "Release 构建失败，未修改现有 publish 文件。退出码：$LASTEXITCODE"
+    throw "主程序构建失败，未修改现有 publish 文件。退出码：$LASTEXITCODE"
 }
 
 if (-not (Test-Path -LiteralPath $builtExe -PathType Leaf)) {
