@@ -50,6 +50,10 @@ namespace FieldCommissioningLog.Tests
             AssertEx.Equal(5, personalMachines.Single(x => x.MachineName == "机台A").StatusCompleted);
             AssertEx.True(personalMachines.All(x => x.PersonKey == zhang.IdentityKey));
             AssertEx.Equal(0, service.BuildPersonMachines(aggregate, "不存在|E99").Count);
+            var recent = service.BuildRecentExecutions(aggregate, zhang.IdentityKey, null, 20);
+            AssertEx.Equal(2, recent.Count);
+            AssertEx.Equal(1, service.BuildRecentExecutions(aggregate, zhang.IdentityKey, "machine|A", 20).Count);
+            AssertEx.Equal("归档A.fclogx", recent.Single(x => x.MachineIdentity == "machine|A").FilePath);
         }
 
         private static ArchiveStatsEntry Entry(string taskNo, string project, string machine, string machineIdentity,
@@ -72,6 +76,25 @@ namespace FieldCommissioningLog.Tests
                 Abnormal = 1,
                 NotApplicable = 0,
                 NotRecorded = 0,
+                ExecutionRecords = new List<ArchiveStatsExecutionRecord>
+                {
+                    new ArchiveStatsExecutionRecord
+                    {
+                        PersonKey = ArchiveStatsRules.PersonKey(person, employeeNo),
+                        PersonName = person,
+                        EmployeeNo = employeeNo,
+                        ActionType = "状态记录",
+                        CheckCode = "T-01",
+                        ItemName = "测试检查项",
+                        StatusText = "完成",
+                        TimeText = last,
+                        FilePath = fileName + ".fclogx",
+                        TaskNo = taskNo,
+                        MachineIdentity = machineIdentity,
+                        MachineName = machine,
+                        ProjectName = project
+                    }
+                },
                 Executors = new List<ArchiveStatsExecutor>
                 {
                     new ArchiveStatsExecutor
