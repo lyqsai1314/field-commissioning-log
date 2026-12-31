@@ -95,6 +95,17 @@ namespace FieldCommissioningLog.Views
             {
             }
             InitializeComponent();
+
+            // 统计总览嵌入同一归档工作区，避免统计中心与归档库形成并列子窗口。
+            var overviewWindow = new StatsCenterWindow(svc);
+            var overviewContent = overviewWindow.DetachContent();
+            if (overviewContent != null)
+            {
+                ViewTabs.Items.Insert(0, new TabItem { Header = "统计总览", Content = overviewContent });
+                overviewWindow.RefreshEmbedded();
+                ViewTabs.SelectedIndex = 0;
+            }
+
             Loaded += delegate
             {
                 _ready = true;
