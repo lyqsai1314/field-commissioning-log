@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using ClosedXML.Excel;
 using FieldCommissioningLog.Models;
 using FieldCommissioningLog.Helpers;
 using FieldCommissioningLog.Services;
@@ -32,6 +33,7 @@ namespace FieldCommissioningLog.Tests
             list.Add(new KeyValuePair<string, Action>("归档统计：缺少机台标识时按归档文件隔离，不自动去重", Stats_MissingMachine_Identity));
             list.Add(new KeyValuePair<string, Action>("归档统计：members.json 缺失时仍保留 history 执行人", Stats_MergeExecutors_WithoutMembersPayload));
             list.Add(new KeyValuePair<string, Action>("机台体检：同一机台名称跨任务编号与项目汇总，排除无机台名称记录", MachineHealth_CrossTaskProject));
+            list.Add(new KeyValuePair<string, Action>("机台体检：XLSX 导出包含汇总、来源归档、排除项和统计口径", MachineHealth_XlsxExport));
             list.Add(new KeyValuePair<string, Action>("归档统计：口径规则单元校验（完成率分母/去重键/人员键/签名分层）", Stats_Rules_Unit));
         }
 
@@ -724,6 +726,39 @@ namespace FieldCommissioningLog.Tests
             AssertEx.True(machineA.ProjectsText.Contains("项目甲") && machineA.ProjectsText.Contains("项目乙"),
                 "跨项目归档应合并展示涉及项目");
             AssertEx.Equal(1, rows.First(x => x.MachineName == "机台 B").TaskCount);
+        }
+
+        private static void MachineHealth_XlsxExport()
+        {
+            string path = Path.Combine(Path.GetTempPath(), "FieldLog_MachineHealth_" + Guid.NewGuid().ToString("N") + ".xlsx");
+            try
+            {
+                var aggregate = new ArchiveStatsAggregate();
+                aggregate.LatestPerTask.Add(new ArchiveStatsEntry
+                {
+                    FileName = "machine_a.fclogx", FilePath = @"C:\\archives\\machine_a.fclogx",
+                    TaskNo = "T-200", TaskName = "机台调试", ProjectName = "项目甲", MachineName = "机台 A",
+                    ExportTimeText = "2026-12-31 10:00", IntegrityOk = true, IntegrityText = "通过",
+                    SignatureText = "未提供", ActiveItems = 2, Completed = 2, UpdateCount = 1
+                });
+                var summary = new MachineHealthReportService().Build(aggregate);
+                new MachineHealthReportService().ExportXlsx(aggregate, summary, path, "2026-12-31 12:00");
+
+                AssertEx.True(File.Exists(path), "XLSX 文件应生成");
+                using (var wb = new XLWorkbook(path))
+                {
+                    AssertEx.True(wb.Worksheets.Contains("机台体检汇总"));
+                    AssertEx.True(wb.Worksheets.Contains("来源归档明细"));
+                    AssertEx.True(wb.Worksheets.Contains("未纳入体检的归档"));
+                    AssertEx.True(wb.Worksheets.Contains("统计口径"));
+                    AssertEx.Equal("机台 A", wb.Worksheet("机台体检汇总").Cell(2, 1).GetString());
+                    AssertEx.Equal("T-200", wb.Worksheet("来源归档明细").Cell(2, 3).GetString());
+                }
+            }
+            finally
+            {
+                try { if (File.Exists(path)) File.Delete(path); } catch { }
+            }
         }
 
         private static void Stats_Rules_Unit()
