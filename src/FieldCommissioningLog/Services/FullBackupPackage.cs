@@ -301,6 +301,10 @@ namespace FieldCommissioningLog.Services
                         {
                             if (!attPaths.Contains(p)) result.Problems.Add("备份包含未在 manifest 登记的附件：" + p);
                         }
+                        else if (p.StartsWith(BackupFormat.ArchivesPrefix, StringComparison.Ordinal))
+                        {
+                            // 正式归档登记在下方与 manifest.Archives 逐项核对。
+                        }
                         else if (p != BackupFormat.IntegrityPath)
                         {
                             result.Problems.Add("备份包包含未知文件：" + p);
@@ -308,7 +312,8 @@ namespace FieldCommissioningLog.Services
                     }
 
                     var archivePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    foreach (var a in (manifest.Archives ?? new List<BackupAttachmentEntry>()))
+                    var archiveList = manifest.Archives;
+                    foreach (var a in (archiveList ?? new List<BackupAttachmentEntry>()))
                     {
                         if (a == null || string.IsNullOrEmpty(a.RelativePath))
                         {
@@ -330,6 +335,13 @@ namespace FieldCommissioningLog.Services
                     {
                         if (p.StartsWith(BackupFormat.ArchivesPrefix, StringComparison.Ordinal) && !archivePaths.Contains(p))
                             result.Problems.Add("备份包含未在 manifest 登记的正式归档：" + p);
+                    }
+                    if (archiveList != null)
+                    {
+                        if (manifest.ArchiveCount != archiveList.Count)
+                            result.Problems.Add("manifest 正式归档数量与登记列表不一致");
+                        if (manifest.ArchiveTotalBytes != archiveList.Sum(x => x != null ? x.Length : 0))
+                            result.Problems.Add("manifest 正式归档总大小与登记列表不一致");
                     }
 
                     // 数据库快照完整性校验（解压到受控临时文件，校验后立即删除）
