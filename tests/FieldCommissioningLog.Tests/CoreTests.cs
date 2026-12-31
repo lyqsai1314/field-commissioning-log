@@ -29,6 +29,7 @@ namespace FieldCommissioningLog.Tests
             list.Add(new KeyValuePair<string, Action>("事务：业务记录与审计事件同事务提交，失败一起回滚", Transaction_Rollback));
             list.Add(new KeyValuePair<string, Action>("发布数据目录：已保存的数据位置优先于 EXE 同级默认目录", DataPath_ConfiguredLocationPriority));
             list.Add(new KeyValuePair<string, Action>("发布数据目录：已保存位置丢失时不得静默创建空白数据库", DataPath_MissingConfiguredLocationMustPrompt));
+            list.Add(new KeyValuePair<string, Action>("发布配置：已有 settings.ini 无法读取时必须停止，不能回退默认数据目录", Settings_LoadFailureMustNotFallback));
         }
 
         private static void DataPath_ConfiguredLocationPriority()
@@ -73,6 +74,26 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.True(prompted, "已配置目录丢失时必须提示用户重新定位");
                 AssertEx.True(paths == null, "用户取消定位时不得切换到新的空白默认数据目录");
                 AssertEx.False(string.IsNullOrWhiteSpace(error));
+            }
+            finally
+            {
+                try { if (System.IO.Directory.Exists(root)) System.IO.Directory.Delete(root, true); } catch { }
+            }
+        }
+
+        private static void Settings_LoadFailureMustNotFallback()
+        {
+            string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "FieldLog_SettingsRead_" + Guid.NewGuid().ToString("N"));
+            string config = System.IO.Path.Combine(root, "settings.ini");
+            try
+            {
+                System.IO.Directory.CreateDirectory(root);
+                System.IO.File.WriteAllText(config, "data_dir=C:\\FieldLog_Data");
+                using (var locked = new System.IO.FileStream(config, System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite, System.IO.FileShare.None))
+                {
+                    AssertEx.Throws<InvalidOperationException>(() => SettingsService.Load(config),
+                        "已有配置文件无法读取时不能静默使用默认数据目录");
+                }
             }
             finally
             {
