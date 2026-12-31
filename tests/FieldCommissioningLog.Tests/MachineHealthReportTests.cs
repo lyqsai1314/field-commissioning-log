@@ -169,6 +169,9 @@ namespace FieldCommissioningLog.Tests
                     AssertEx.Equal("机台体检汇总", wb.Worksheet(1).Name);
                     AssertEx.Equal("机台-导出", wb.Worksheet("机台体检汇总").Cell(2, 1).GetString());
                     AssertEx.Equal("来源归档明细", wb.Worksheet(2).Name);
+                    AssertEx.Equal("2", wb.Worksheet("来源归档明细").Cell(2, 11).GetString(), "来源明细的软件更新数应按有效更新记录计算");
+                    AssertEx.Equal("2", wb.Worksheet("来源归档明细").Cell(2, 12).GetString(), "来源明细的问题总数应按有效问题记录计算");
+                    AssertEx.Equal("1", wb.Worksheet("来源归档明细").Cell(2, 13).GetString(), "来源明细的未关闭问题数应按问题状态计算");
                     AssertEx.Equal("机台问题追踪", wb.Worksheet(3).Name);
                     AssertEx.Equal("通讯异常", wb.Worksheet("机台问题追踪").Cell(2, 5).GetString());
                     AssertEx.Equal("软件更新追踪", wb.Worksheet(4).Name);
