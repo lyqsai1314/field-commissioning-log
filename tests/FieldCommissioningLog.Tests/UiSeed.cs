@@ -64,7 +64,7 @@ namespace FieldCommissioningLog.Tests
             };
             for (int i = 0; i < rows.Count; i++) rows[i][6] = (i + 1).ToString();
             string xlsx1 = Path.Combine(src, "T-2026-001_视觉检测调试清单.xlsx");
-            TestExcelFactory.WriteStandardTemplate(xlsx1, "T-2026-001", "1号线视觉检测系统调试", "V1.0", rows.ToArray(), "现场首轮调试（2026-12）");
+            TestExcelFactory.WriteStandardTemplate(xlsx1, "T-2026-001", "1号线视觉检测系统调试", "V1.0", rows.ToArray(), "现场首轮调试（2026-12）", "1号线视觉检测项目");
             var preview = svc.ExcelImport.ParseFile(xlsx1);
             if (preview.HasBlockingErrors) throw new Exception(preview.Errors[0].Describe());
             var res1 = svc.Import.Commit(preview, new ImportOptions { Mode = ImportModes.NewTask, TaskInfoOverride = preview.TaskInfo }, u1, sid, null);
@@ -208,7 +208,7 @@ namespace FieldCommissioningLog.Tests
             };
             for (int i = 0; i < rows3.Count; i++) rows3[i][6] = (i + 1).ToString();
             string xlsx3 = Path.Combine(src, "T-2026-002_MPMES追溯调试清单.xlsx");
-            TestExcelFactory.WriteStandardTemplate(xlsx3, "T-2026-002", "2号线 MPMES 追溯功能调试", "V1.0", rows3.ToArray(), "MES 追溯功能调试");
+            TestExcelFactory.WriteStandardTemplate(xlsx3, "T-2026-002", "2号线 MPMES 追溯功能调试", "V1.0", rows3.ToArray(), "MES 追溯功能调试", "1号线视觉检测项目");
             var preview3 = svc.ExcelImport.ParseFile(xlsx3);
             var res3 = svc.Import.Commit(preview3, new ImportOptions { Mode = ImportModes.NewTask, TaskInfoOverride = preview3.TaskInfo }, u2, sid2, null);
             var items3 = svc.Tasks.ListItems(res3.TaskId);

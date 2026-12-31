@@ -120,9 +120,7 @@ namespace FieldCommissioningLog.Services
                 n++;
             }
             data.SidecarFileName = fileName + ".sha256";
-            data.ReportFields.Add(new KeyValuePair<string, string>("PDF 文件 SHA-256", "导出后写入同目录校验文件：" + data.SidecarFileName));
             data.ContentSha256 = Sha256Helper.ComputeText(JsonHelper.Serialize(data));
-            data.ReportFields.Add(new KeyValuePair<string, string>("报告内容 SHA-256", data.ContentSha256));
 
             string full = Path.Combine(dir, fileName);
             string temp = full + ".tmp";
@@ -549,9 +547,9 @@ namespace FieldCommissioningLog.Services
 
             data.TaskFields.Add(new KeyValuePair<string, string>("任务编号", task.TaskNo));
             data.TaskFields.Add(new KeyValuePair<string, string>("任务名称", task.TaskName));
-            data.TaskFields.Add(new KeyValuePair<string, string>("设备/产线", task.Equipment));
-            data.TaskFields.Add(new KeyValuePair<string, string>("原产品型号", task.OldProductModel));
-            data.TaskFields.Add(new KeyValuePair<string, string>("新产品型号", task.NewProductModel));
+            data.TaskFields.Add(new KeyValuePair<string, string>("项目", task.ProjectName));
+            data.TaskFields.Add(new KeyValuePair<string, string>("设备 / 机台", task.Equipment));
+            data.TaskFields.Add(new KeyValuePair<string, string>("产品型号", task.ProductModelText));
             data.TaskFields.Add(new KeyValuePair<string, string>("任务类型", task.TaskType));
             data.TaskFields.Add(new KeyValuePair<string, string>("清单版本", task.ListVersion));
             data.TaskFields.Add(new KeyValuePair<string, string>("部门", task.Department));
@@ -769,7 +767,6 @@ namespace FieldCommissioningLog.Services
                 var file = new StringBuilder();
                 if (!string.IsNullOrEmpty(u.SourceFileName)) file.Append(u.SourceFileName);
                 if (u.SourceFileSize > 0) file.Append(" (").Append(FormatSize(u.SourceFileSize)).Append(')');
-                if (!string.IsNullOrEmpty(u.SourceFileSha256)) { if (file.Length > 0) file.Append('\n'); file.Append(u.SourceFileSha256); }
 
                 List<SoftwareUpdateHistory> uh;
                 updateHistoryMap.TryGetValue(u.UpdateId, out uh);
@@ -786,7 +783,7 @@ namespace FieldCommissioningLog.Services
                     VersionText = (string.IsNullOrEmpty(u.OldVersion) && string.IsNullOrEmpty(u.NewVersion))
                         ? "—"
                         : (u.OldVersion ?? string.Empty) + " → " + (u.NewVersion ?? string.Empty),
-                    ModelText = (string.IsNullOrEmpty(u.OldProductModel) && string.IsNullOrEmpty(u.NewProductModel)) ? "—" : (u.OldProductModel ?? string.Empty) + " → " + (u.NewProductModel ?? string.Empty),
+                    ModelText = string.IsNullOrEmpty(u.NewProductModel) ? (string.IsNullOrEmpty(u.OldProductModel) ? "—" : u.OldProductModel) : u.NewProductModel,
                     PathsText = paths.ToString(),
                     OperatorText = userWithNo(u.OperatorUserId),
                     ResultText = u.Result + (u.IsTimeAnomaly ? "  [时间异常]" : string.Empty),

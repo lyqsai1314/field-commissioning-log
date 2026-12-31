@@ -275,7 +275,7 @@ namespace FieldCommissioningLog.Views
             else
             {
                 integrityOk = rec.IntegrityOk;
-                integrityDetail = rec.IntegrityOk ? "哈希清单校验通过（生成时自校验）" : "生成时完整性自校验未通过";
+                integrityDetail = rec.IntegrityOk ? "文件完整性校验通过（生成时自校验）" : "生成时完整性自校验未通过";
                 sigStatus = rec.SignatureStatus;
                 sigDetail = string.Empty;
             }
@@ -369,7 +369,7 @@ namespace FieldCommissioningLog.Views
                     shortText = "验证失败"; tip = "可信来源签名：验证失败"; fg = UiBrushes.DangerFg; break;
                 case ArchiveSignatureStatus.NotProvided:
                 default:
-                    shortText = "未提供"; tip = "可信来源签名：未提供（未配置公司证书，仅执行哈希完整性校验）"; fg = UiBrushes.Muted; break;
+                    shortText = "未提供"; tip = "可信来源签名：未提供（未配置公司证书，仅执行文件完整性校验）"; fg = UiBrushes.Muted; break;
             }
             display = "可信来源签名：" + shortText;
         }
@@ -494,9 +494,6 @@ namespace FieldCommissioningLog.Views
             ArchFullPath.Text = row.FullPath;
             ArchId.Text = Dash(row.ArchiveId);
             ArchFormat.Text = Dash(row.FormatVersion);
-            ArchManifestSha.Text = Dash(row.ManifestSha256);
-            ArchArchiveSha.Text = Dash(row.ArchiveSha256);
-            ArchExporterId.Text = Dash(row.ExporterId);
             ArchOpenBtn.IsEnabled = true;
             ArchOpenDirBtn.IsEnabled = true;
             ArchCopyPathBtn.IsEnabled = true;
@@ -605,8 +602,8 @@ namespace FieldCommissioningLog.Views
                 string sigShort, sigTip, sigDisplay;
                 Brush sigFg;
                 SignatureDisplay(arch.SignatureStatus, out sigShort, out sigTip, out sigDisplay, out sigFg);
-                SuccessMeta.Text = "任务编号：" + Dash(_ctx.Task.TaskNo) + " ｜ 报告版本：R" + export.ReportVersion + " ｜ 哈希完整性：通过 ｜ " + sigDisplay +
-                                   (arch.SignatureStatus == ArchiveSignatureStatus.NotProvided ? "（仅基础哈希完整性，非公司签名）" : string.Empty);
+                SuccessMeta.Text = "任务编号：" + Dash(_ctx.Task.TaskNo) + " ｜ 报告版本：R" + export.ReportVersion + " ｜ 文件完整性：通过 ｜ " + sigDisplay +
+                                   (arch.SignatureStatus == ArchiveSignatureStatus.NotProvided ? "（未配置公司证书签名）" : string.Empty);
                 SuccessFile.Text = "归档文件：" + arch.FileName + "（" + RowFactory.Size(arch.FileSize) + "）";
                 SuccessPath.Text = "保存位置：" + Path.GetDirectoryName(arch.FilePath);
                 SuccessPath.ToolTip = arch.FilePath;
@@ -696,7 +693,7 @@ namespace FieldCommissioningLog.Views
         private static Brush VerifyBg(string verify)
         {
             if (verify == "校验一致") return UiBrushes.SuccessBg;
-            if (verify == "文件缺失" || verify == "哈希不一致" || verify == "读取失败") return UiBrushes.DangerBg;
+            if (verify == "文件缺失" || verify == "内容不一致" || verify == "读取失败") return UiBrushes.DangerBg;
             return UiBrushes.NeutralBg;
         }
 
@@ -720,13 +717,10 @@ namespace FieldCommissioningLog.Views
             PdfExporter.Text = Dash(row.ExporterText);
             PdfSize.Text = Dash(row.SizeText);
             PdfPath.Text = Dash(row.RelativePath);
-            PdfFileSha.Text = Dash(row.PdfSha256);
-            PdfContentSha.Text = Dash(row.ContentSha256);
             PdfFlags.Visibility = string.IsNullOrEmpty(row.FlagsText) ? Visibility.Collapsed : Visibility.Visible;
             PdfFlags.Text = "审计标记：" + row.FlagsText;
             PdfVersion.Text = Dash(row.VersionText);
             PdfSignature.Text = row.SignatureText == "已签署" ? "已签署（" + Dash(row.SignerText) + "，现场手写确认）" : "未签署（报告明确标注“未签署”）";
-            PdfCopyShaBtn.IsEnabled = !string.IsNullOrEmpty(row.PdfSha256);
         }
 
         private void SetPdfHint(string text, bool error, bool success = false)
@@ -813,21 +807,6 @@ namespace FieldCommissioningLog.Views
             }
         }
 
-        private void CopySha_Click(object sender, RoutedEventArgs e)
-        {
-            var row = PdfGrid.SelectedItem as ExportRow;
-            if (row == null) return;
-            try
-            {
-                Clipboard.SetText(row.PdfSha256 ?? string.Empty);
-                SetPdfHint("已复制 PDF SHA-256 到剪贴板。", false);
-            }
-            catch (Exception ex)
-            {
-                SetPdfHint("复制失败（剪贴板可能被其他程序占用，请重试）：" + ex.Message, true);
-            }
-        }
-
         private void Reverify_Click(object sender, RoutedEventArgs e)
         {
             var row = PdfGrid.SelectedItem as ExportRow;
@@ -839,7 +818,7 @@ namespace FieldCommissioningLog.Views
                 _suppress = false;
                 ShowPdfDetail(PdfGrid.SelectedItem as ExportRow);
             }
-            SetPdfHint("已重新计算历史导出 PDF 的 SHA-256 并与记录比对。", false);
+            SetPdfHint("已完成历史 PDF 文件完整性校验。", false);
         }
     }
 }

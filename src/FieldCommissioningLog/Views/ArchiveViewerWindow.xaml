@@ -299,7 +299,7 @@
                             <TextBlock Text="现场手写签名（软件内部现场确认，非 CA / 法定电子签名）" Style="{StaticResource TextSectionTitle}" />
                             <Image x:Name="HandSigImage" MaxHeight="160" MaxWidth="480" HorizontalAlignment="Left" Margin="0,10,0,0" Visibility="Collapsed" />
                             <TextBlock x:Name="HandSigText" Style="{StaticResource TextBase}" Margin="0,10,0,0" TextWrapping="Wrap" />
-                            <TextBlock Text="归档数字签名（可选证书签名，覆盖规范化清单摘要）" Style="{StaticResource TextSectionTitle}" Margin="0,18,0,0" />
+                            <TextBlock Text="归档数字签名（可选）" Style="{StaticResource TextSectionTitle}" Margin="0,18,0,0" />
                             <TextBlock x:Name="DigitalSigText" Style="{StaticResource TextBase}" Margin="0,8,0,0" TextWrapping="Wrap" />
                         </StackPanel>
                     </ScrollViewer>

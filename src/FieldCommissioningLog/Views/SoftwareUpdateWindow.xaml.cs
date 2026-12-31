@@ -45,8 +45,6 @@ namespace FieldCommissioningLog.Views
             OperationCombo.SelectedItem = SoftwareUpdateOperations.IsValid(existing.OperationType) ? existing.OperationType : null;
             OldVerBox.Text = existing.OldVersion ?? string.Empty;
             NewVerBox.Text = existing.NewVersion ?? string.Empty;
-            OldModelBox.Text = existing.OldProductModel ?? string.Empty;
-            NewModelBox.Text = existing.NewProductModel ?? string.Empty;
             InstallPathBox.Text = existing.InstallPath ?? string.Empty;
             BackupPathBox.Text = existing.BackupPath ?? string.Empty;
             ContentBox.Text = existing.UpdateContent ?? string.Empty;
@@ -54,8 +52,7 @@ namespace FieldCommissioningLog.Views
             // 更新文件在更正时保持原记录不变，不提供替换入口
             FileToggle.Visibility = Visibility.Collapsed;
             FilePanel.Visibility = Visibility.Collapsed;
-            // 已有型号/路径值时默认展开，便于核对（空值保持折叠）
-            if (!string.IsNullOrEmpty(OldModelBox.Text) || !string.IsNullOrEmpty(NewModelBox.Text)) Expand(ModelToggle, ModelPanel, ModelToggleHint, ModelChevron);
+            // 已有路径值时默认展开，便于核对（空值保持折叠）
             if (!string.IsNullOrEmpty(InstallPathBox.Text) || !string.IsNullOrEmpty(BackupPathBox.Text)) Expand(PathToggle, PathPanel, PathToggleHint, PathChevron);
             EditExtraPanel.Visibility = Visibility.Visible;
             SaveButton.Content = "保存修改 / 补充";
@@ -91,12 +88,6 @@ namespace FieldCommissioningLog.Views
             chevron.RenderTransform = new RotateTransform(expand ? 0 : -90);
         }
 
-        private void ModelToggle_Click(object sender, MouseButtonEventArgs e)
-        {
-            ToggleFold(ModelToggle, ModelPanel, ModelToggleHint, ModelChevron);
-            e.Handled = true;
-        }
-
         private void PathToggle_Click(object sender, MouseButtonEventArgs e)
         {
             ToggleFold(PathToggle, PathPanel, PathToggleHint, PathChevron);
@@ -113,7 +104,7 @@ namespace FieldCommissioningLog.Views
         {
             var dlg = new OpenFileDialog
             {
-                Title = "选择更新文件 / 安装包（自动计算 SHA-256）",
+                Title = "选择更新文件 / 安装包",
                 Filter = "所有文件 (*.*)|*.*",
                 CheckFileExists = true
             };
@@ -135,7 +126,7 @@ namespace FieldCommissioningLog.Views
                 string sha = Sha256Helper.ComputeFile(path);
                 _filePath = path;
                 FileBox.Text = path;
-                FileInfoText.Text = "文件名：" + fi.Name + " ｜ 大小：" + RowFactory.Size(fi.Length) + "\nSHA-256：" + sha;
+                FileInfoText.Text = "文件名：" + fi.Name + " ｜ 大小：" + RowFactory.Size(fi.Length);
                 Msg.Text = string.Empty;
             }
             catch (Exception ex)
@@ -230,8 +221,6 @@ namespace FieldCommissioningLog.Views
                     && op == SoftwareUpdateOperations.Display(_existing.OperationType)
                     && oldVer == (_existing.OldVersion ?? string.Empty).Trim()
                     && newVer == (_existing.NewVersion ?? string.Empty).Trim()
-                    && Clean(OldModelBox.Text) == (_existing.OldProductModel ?? string.Empty).Trim()
-                    && Clean(NewModelBox.Text) == (_existing.NewProductModel ?? string.Empty).Trim()
                     && Clean(InstallPathBox.Text) == (_existing.InstallPath ?? string.Empty).Trim()
                     && Clean(BackupPathBox.Text) == (_existing.BackupPath ?? string.Empty).Trim()
                     && Clean(ContentBox.Text) == (_existing.UpdateContent ?? string.Empty).Trim()
@@ -250,8 +239,8 @@ namespace FieldCommissioningLog.Views
                 OperationType = op,
                 OldVersion = oldVer,
                 NewVersion = newVer,
-                OldProductModel = Clean(OldModelBox.Text),
-                NewProductModel = Clean(NewModelBox.Text),
+                OldProductModel = _existing != null ? (_existing.OldProductModel ?? string.Empty) : string.Empty,
+                NewProductModel = _existing != null ? (_existing.NewProductModel ?? string.Empty) : string.Empty,
                 UpdateContent = Clean(ContentBox.Text),
                 InstallPath = Clean(InstallPathBox.Text),
                 BackupPath = Clean(BackupPathBox.Text),

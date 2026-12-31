@@ -25,8 +25,8 @@
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Image Source="/Assets/logo-128.png" Width="32" Height="32" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center" />
                     <TextBlock Text="现场调试台账" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource BrushText}" Margin="10,0,0,0" VerticalAlignment="Center" />
-                    <Button x:Name="OpenArchiveBtn" Content="打开归档" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="18,0,0,0" Click="OpenArchive_Click"
-                            ToolTip="只读查看 .fclogx 归档（先验证完整性哈希与可信来源签名）" />
+                    <Button x:Name="OpenArchiveBtn" Content="归档查看" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="18,0,0,0" Click="OpenArchive_Click"
+                            ToolTip="统一归档入口：查看本机归档或添加多份归档，按项目 / 人员统计并进入只读归档查看器" />
                 </StackPanel>
 
                 <!-- 会话状态（已登录 / 空闲锁定倒计时 / 会话剩余）+ 用户入口 -->

@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using FieldCommissioningLog.Models;
 using FieldCommissioningLog.Services;
+using FieldCommissioningLog.ViewModels;
 using Microsoft.Win32;
 
 namespace FieldCommissioningLog.Views
@@ -53,6 +54,8 @@ namespace FieldCommissioningLog.Views
                 OverviewLine.Text = string.Empty;
                 StatsLine.Text = string.Empty;
                 EmptyHint.Visibility = Visibility.Collapsed;
+                MineDoneText.Text = MineNotDoneText.Text = MineAbnormalText.Text = MineNaText.Text = MineUnrecordedText.Text = "—";
+                MineDonut.SetData(null, "—", "本人完成率");
                 return;
             }
             var s = _ctx.Svc.Summary.Build(_ctx.Task.TaskId, _ctx.User.UserId);
@@ -64,6 +67,23 @@ namespace FieldCommissioningLog.Views
                 + (s.VoidedCount > 0 ? "　｜　已撤销 " + s.VoidedCount + " 条（不计入统计）" : string.Empty);
             StatsLine.Text = "本人（" + _ctx.User.Name + "）执行记录：完成 " + s.Completed + "　·　未完成 " + s.NotCompleted + "　·　异常 " + s.Abnormal
                 + "　·　不适用 " + s.NotApplicable + "　·　未记录 " + s.Unrecorded;
+            MineDoneText.Text = s.Completed.ToString();
+            MineNotDoneText.Text = s.NotCompleted.ToString();
+            MineAbnormalText.Text = s.Abnormal.ToString();
+            MineNaText.Text = s.NotApplicable.ToString();
+            MineUnrecordedText.Text = s.Unrecorded.ToString();
+            double active = s.ActiveCount;
+            int rate = active > 0 ? (int)Math.Round(s.Completed * 100.0 / active) : 0;
+            MineDonut.SetData(
+                new List<DonutSegment>
+                {
+                    new DonutSegment { Value = s.Completed, Brush = UiBrushes.SuccessFg },
+                    new DonutSegment { Value = s.NotCompleted, Brush = UiBrushes.WarningFg },
+                    new DonutSegment { Value = s.Abnormal, Brush = UiBrushes.DangerFg },
+                    new DonutSegment { Value = s.NotApplicable, Brush = UiBrushes.Accent },
+                    new DonutSegment { Value = s.Unrecorded, Brush = UiBrushes.MutedLight }
+                },
+                active > 0 ? rate + "%" : "—", "本人完成率");
             _suppress = true;
             CategoryGrid.ItemsSource = s.Categories;
             CategoryGrid.SelectedItem = null;

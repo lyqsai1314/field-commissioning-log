@@ -66,7 +66,7 @@
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="打开备份目录" Style="{StaticResource BtnGhost}" Click="OpenBackupDir_Click" />
                             <Button Content="仅数据库备份" Style="{StaticResource BtnBase}" Margin="4,0,6,0" Click="LegacyBackup_Click" ToolTip="旧格式 .db：只备份数据库，不包含附件（建议优先使用立即完整备份）" />
-                            <Button Content="立即完整备份" Style="{StaticResource BtnPrimary}" Margin="0,0,8,0" Click="BackupNow_Click" ToolTip="生成 .fclbackup：数据库一致性快照 + 完整附件库 + 逐文件 SHA-256 清单" />
+                            <Button Content="立即完整备份" Style="{StaticResource BtnPrimary}" Margin="0,0,8,0" Click="BackupNow_Click" ToolTip="生成 .fclbackup：数据库一致性快照 + 完整附件库 + 逐文件完整性校验" />
                             <Button x:Name="RestoreBtn" Content="从所选备份恢复…" Style="{StaticResource BtnDanger}" Margin="0" Click="Restore_Click" />
                         </StackPanel>
                     </Grid>

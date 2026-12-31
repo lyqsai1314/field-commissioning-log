@@ -231,11 +231,9 @@ namespace FieldCommissioningLog.Views
                 DBackupCoverage.Foreground = UiBrushes.WarningFg;
             }
             DPath.Text = Dash(row.RelativePath);
-            DSha.Text = Dash(row.Sha256);
             OpenBtn.IsEnabled = true;
             OpenDirBtn.IsEnabled = true;
             VerifyBtn.IsEnabled = true;
-            CopyShaBtn.IsEnabled = !string.IsNullOrEmpty(row.Sha256);
         }
 
         private void Refresh_Click(object sender, RoutedEventArgs e)
@@ -298,8 +296,8 @@ namespace FieldCommissioningLog.Views
             string full = FullPathOf(row);
             if (string.IsNullOrEmpty(full) || !File.Exists(full))
             {
-                SetHint("附件文件缺失：" + row.RelativePath + "（记录与 SHA-256 仍保留，不会删除记录）。", true);
-                DialogService.Warn(Owner, "附件缺失", "附件文件缺失：\n" + row.RelativePath + "\n\n可能已被移动或删除。原始附件记录与 SHA-256 仍保留，可从备份恢复 Attachments 目录中的对应文件。");
+                SetHint("附件文件缺失：" + row.RelativePath + "（记录仍保留，不会删除）。", true);
+                DialogService.Warn(Owner, "附件缺失", "附件文件缺失：\n" + row.RelativePath + "\n\n可能已被移动或删除。原始附件记录仍保留，可从备份恢复附件库中的对应文件。");
                 Reload();
                 return;
             }
@@ -370,39 +368,25 @@ namespace FieldCommissioningLog.Views
             string msg; bool error;
             if (!r.Exists)
             {
-                msg = "校验结果：文件缺失（" + (r.Error ?? string.Empty) + "）。记录仍保留。";
+                msg = "校验结果：附件文件缺失，记录仍保留。";
                 error = true;
-                DialogService.Warn(Owner, "校验 SHA-256", "校验结果：附件文件缺失。\n" + row.RelativePath + "\n\n" + (r.Error ?? string.Empty));
+                DialogService.Warn(Owner, "校验文件", "附件文件缺失：\n" + row.RelativePath + "\n\n可能已被移动或删除，可从备份恢复附件库中的对应文件。");
             }
             else if (r.ShaMatches)
             {
-                msg = "校验结果：一致，文件 SHA-256 与记录一致。";
+                msg = "校验结果：文件完整，与入库时一致。";
                 error = false;
-                DialogService.Info(Owner, "校验 SHA-256", "校验一致：文件内容与记录的 SHA-256 完全一致。\n\n记录值：" + row.Sha256 + "\n实际值：" + r.ActualSha256);
+                DialogService.Info(Owner, "校验文件", "文件完整：附件内容与入库时一致，未被修改或替换。");
             }
             else
             {
-                msg = "校验结果：不一致！文件内容已被修改或替换。";
+                msg = "校验结果：文件内容已被修改或替换。";
                 error = true;
-                DialogService.Warn(Owner, "校验 SHA-256", "校验不一致：文件内容与记录的 SHA-256 不同！\n\n记录值：" + row.Sha256 + "\n实际值：" + r.ActualSha256);
+                DialogService.Warn(Owner, "校验文件", "文件内容已被修改或替换，与入库时不一致。\n\n请确认文件来源；如需恢复，可从完整备份还原。");
             }
             Reload();
             SetHint(msg, error);
         }
 
-        private void CopySha_Click(object sender, RoutedEventArgs e)
-        {
-            var row = AttGrid.SelectedItem as AttachmentRow;
-            if (row == null) return;
-            try
-            {
-                Clipboard.SetText(row.Sha256 ?? string.Empty);
-                SetHint("已复制 SHA-256 到剪贴板。", false);
-            }
-            catch (Exception ex)
-            {
-                SetHint("复制失败（剪贴板可能被其他程序占用，请重试）：" + ex.Message, true);
-            }
-        }
     }
 }

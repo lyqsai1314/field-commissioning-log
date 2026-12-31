@@ -7,9 +7,16 @@ namespace FieldCommissioningLog.Models
     {
         public string TaskNo { get; set; }
         public string TaskName { get; set; }
+        public string ProjectName { get; set; }
         public string Equipment { get; set; }
+        /// <summary>兼容旧字段：新导入统一写入单一产品型号（NewProductModel），不再区分原/新产品型号。</summary>
         public string OldProductModel { get; set; }
         public string NewProductModel { get; set; }
+        public string ProductModel
+        {
+            get { return NewProductModel ?? string.Empty; }
+            set { NewProductModel = value ?? string.Empty; }
+        }
         public string TaskType { get; set; }
         public string ListVersion { get; set; }
         public string Department { get; set; }

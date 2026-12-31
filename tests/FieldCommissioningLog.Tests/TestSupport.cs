@@ -127,7 +127,7 @@ namespace FieldCommissioningLog.Tests
     /// <summary>测试用标准模板 XLSX 生成器（任务信息 + 检查清单）。</summary>
     public static class TestExcelFactory
     {
-        public static string WriteStandardTemplate(string path, string taskNo, string taskName, string version, string[][] rows, string extraField = null)
+        public static string WriteStandardTemplate(string path, string taskNo, string taskName, string version, string[][] rows, string extraField = null, string projectName = null)
         {
             using (var wb = new ClosedXML.Excel.XLWorkbook())
             {
@@ -135,6 +135,7 @@ namespace FieldCommissioningLog.Tests
                 info.Cell(1, 1).Value = "字段";
                 info.Cell(1, 2).Value = "内容";
                 int r = 2;
+                if (!string.IsNullOrEmpty(projectName)) { info.Cell(r, 1).Value = "项目"; info.Cell(r, 2).Value = projectName; r++; }
                 info.Cell(r, 1).Value = "任务编号"; info.Cell(r, 2).Value = taskNo; r++;
                 info.Cell(r, 1).Value = "任务名称"; info.Cell(r, 2).Value = taskName; r++;
                 info.Cell(r, 1).Value = "设备/产线"; info.Cell(r, 2).Value = "产线A-1号机"; r++;

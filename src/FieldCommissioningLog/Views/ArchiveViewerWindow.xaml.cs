@@ -805,7 +805,7 @@ namespace FieldCommissioningLog.Views
             {
                 KV("操作类型", V(row.OperationText)),
                 KV("版本变化", row.VersionText),
-                KV("型号变化", row.ModelText),
+                KV("产品型号", row.ModelText),
                 KV("结果", row.ResultText),
                 KV("操作人", row.OperatorText),
                 KV("时间", row.TimeText),
@@ -817,7 +817,7 @@ namespace FieldCommissioningLog.Views
             fields.RemoveAt(7);
             var sec = new DetailSection { Title = "部署与文件信息", Expanded = false };
             sec.Fields.Add(KV("安装 / 备份路径", row.PathsText));
-            sec.Fields.Add(KV("更新文件与 SHA-256", row.FileText));
+            sec.Fields.Add(KV("更新文件", row.FileText));
             ShowDetail("软件更新", row.SoftwareName, V(row.TimeText) + " · " + V(row.OperationText), fields, sec);
         }
 
@@ -864,8 +864,7 @@ namespace FieldCommissioningLog.Views
                 KV("文件名", row.FileName),
                 KV("关联业务对象", row.LinkText),
                 KV("大小", row.SizeText),
-                KV("状态", row.StatusText),
-                KV("SHA-256", row.Sha256)
+                KV("状态", row.StatusText)
             };
             var sections = new List<DetailSection>();
             byte[] bytes = null;
@@ -986,16 +985,7 @@ namespace FieldCommissioningLog.Views
                 {
                     pages = "无法解析";
                 }
-                string pdfSha = Sha256Helper.ComputeBytes(v.ReportPdf);
-                string entrySha = "—";
-                if (v.Manifest != null && v.Manifest.Files != null)
-                {
-                    var fe = v.Manifest.Files.FirstOrDefault(x => x.Path == ArchiveFormat.ReportPath);
-                    if (fe != null) entrySha = fe.Sha256;
-                }
                 PdfInfoText.Text = "文件：report.pdf ｜ 大小：" + FormatSize(v.ReportPdf.Length) + " ｜ 页数：" + pages +
-                                   "\nPDF SHA-256：" + pdfSha +
-                                   "\n清单登记 SHA-256：" + entrySha + "（" + (string.Equals(pdfSha, entrySha, StringComparison.OrdinalIgnoreCase) ? "一致" : "不一致") + "）" +
                                    "\n报告版本：R" + (v.Manifest != null ? v.Manifest.ReportVersion : 0) + " ｜ 现场手写签名：" +
                                    (v.Manifest != null && v.Manifest.Signed ? "已签署" : "未签署") +
                                    "\n完整性校验：" + (v.IntegrityOk ? "通过" : "失败") + " ｜ " + v.SignatureText;
@@ -1026,8 +1016,8 @@ namespace FieldCommissioningLog.Views
                     }
                 }
                 HandSigText.Text = "手写签名状态：" + (hm.StatusText ?? "已签署") + "\n签署人：" + (hm.SignerName ?? string.Empty) + "（" + (hm.SignerEmployeeNo ?? string.Empty) + "）" +
-                                   "\n签署时间：" + (hm.SignedAtTimeText ?? string.Empty) + "\n签名记录 ID：" + (hm.SignatureId ?? string.Empty) +
-                                   "\n报告版本：R" + hm.ReportVersion + "\n预览数据摘要：" + (hm.SnapshotSha256 ?? string.Empty) +
+                                   "\n签署时间：" + (hm.SignedAtTimeText ?? string.Empty) +
+                                   "\n报告版本：R" + hm.ReportVersion +
                                    "\n说明：" + (hm.Note ?? "手写签名属于软件内部现场确认记录，不等同于 CA 认证或法定电子签名。");
             }
             else
@@ -1039,16 +1029,14 @@ namespace FieldCommissioningLog.Views
             sb.AppendLine("详情：" + (v.SignatureDetail ?? string.Empty));
             if (v.SignatureStatus != ArchiveSignatureStatus.NotProvided)
             {
-                sb.AppendLine("清单摘要（manifest.json 的 SHA-256）：" + (v.ManifestDigest ?? "—"));
                 sb.AppendLine("签名者：" + (v.SignerSubject ?? "—"));
-                sb.AppendLine("证书指纹：" + (v.SignerThumbprint ?? "—"));
                 sb.AppendLine("证书有效期（UTC）：" + (v.CertNotBefore ?? "—") + " ~ " + (v.CertNotAfter ?? "—"));
                 sb.AppendLine("吊销状态：未在线检查（离线环境）");
-                sb.AppendLine("说明：哈希完整性证明内容与清单一致，不证明来源身份；数字签名验证签名主体及签名后内容完整性，与本页手写签名无关。");
+                sb.AppendLine("说明：文件完整性校验证明归档内容未被改动，不证明来源身份；数字签名验证签名主体及签名后内容完整性，与本页手写签名无关。");
             }
             else
             {
-                sb.AppendLine("未配置/未提供公司证书签名：仅执行哈希完整性校验；不得将哈希通过等同于公司签名有效。");
+                sb.AppendLine("未提供公司证书签名：当前仅执行文件完整性校验（正常查看不受影响）。");
             }
             DigitalSigText.Text = sb.ToString();
         }

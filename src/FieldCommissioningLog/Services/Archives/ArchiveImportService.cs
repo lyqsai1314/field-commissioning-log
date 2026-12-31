@@ -33,6 +33,16 @@ namespace FieldCommissioningLog.Services
             _time = time ?? new TimeService(db);
         }
 
+        private static string FieldOr(IList<KeyValuePair<string, string>> fields, params string[] keys)
+        {
+            foreach (var k in keys)
+            {
+                string v = Field(fields, k);
+                if (v.Length > 0) return v;
+            }
+            return string.Empty;
+        }
+
         private static string Field(IList<KeyValuePair<string, string>> fields, string key)
         {
             if (fields == null) return string.Empty;
@@ -81,9 +91,10 @@ namespace FieldCommissioningLog.Services
                     TaskId = Guid.NewGuid().ToString("D"),
                     TaskNo = taskNo,
                     TaskName = baseName + "（归档副本）",
-                    Equipment = Field(f, "设备/产线"),
-                    OldProductModel = Field(f, "原产品型号"),
-                    NewProductModel = Field(f, "新产品型号"),
+                    ProjectName = FieldOr(f, "项目", "项目名称"),
+                    Equipment = FieldOr(f, "设备 / 机台", "机台", "设备", "设备/产线"),
+                    OldProductModel = string.Empty,
+                    NewProductModel = FieldOr(f, "产品型号", "新产品型号", "原产品型号"),
                     TaskType = Field(f, "任务类型"),
                     ListVersion = Field(f, "清单版本"),
                     Department = Field(f, "部门"),

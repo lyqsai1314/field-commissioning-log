@@ -54,9 +54,16 @@ namespace FieldCommissioningLog.Models
         public string TaskId { get; set; }
         public string TaskNo { get; set; }
         public string TaskName { get; set; }
+        /// <summary>所属项目（一个项目可包含多个机台任务；不同人可负责不同机台；一个人可经手多个项目）。</summary>
+        public string ProjectName { get; set; }
         public string Equipment { get; set; }
         public string OldProductModel { get; set; }
         public string NewProductModel { get; set; }
+        /// <summary>产品型号：兼容旧数据的原/新两个字段，界面/导出统一只展示单一产品型号（优先新产品型号）。</summary>
+        public string ProductModelText
+        {
+            get { return !string.IsNullOrEmpty(NewProductModel) ? NewProductModel : (OldProductModel ?? string.Empty); }
+        }
         public string TaskType { get; set; }
         public string ListVersion { get; set; }
         public string Department { get; set; }

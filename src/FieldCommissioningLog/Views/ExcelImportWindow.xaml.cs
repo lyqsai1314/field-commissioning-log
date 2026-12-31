@@ -113,7 +113,7 @@ namespace FieldCommissioningLog.Views
         private void ShowParseError(string filePath, string message, string hint = null)
         {
             FileInfoText.Text = "无法读取文件：" + Path.GetFileName(filePath);
-            FileShaText.Text = filePath;
+            FileInfoText.ToolTip = filePath;
             ConfirmBtn.IsEnabled = false;
             ErrorPanel.Visibility = Visibility.Visible;
             ErrorsText.Text = message + "\n提示：" + (hint ??
@@ -181,15 +181,14 @@ namespace FieldCommissioningLog.Views
                                 + " ｜ 工作表：" + string.Join("、", p.SheetNames)
                                 + (p.SourceChannel == ExcelImportService.SourceChannelExcelCom ? " ｜ 读取通道：Excel COM 只读（当前授权 Excel 解密）" : " ｜ 读取通道：普通 XLSX");
             FileInfoText.ToolTip = p.FileName + "\n" + filePath;
-            FileShaText.Text = "文件 SHA-256：" + p.Sha256;
 
             // 任务信息
             var ti = p.TaskInfo ?? new TaskInfoDraft();
             TxtTaskNo.Text = ti.TaskNo ?? string.Empty;
             TxtTaskName.Text = ti.TaskName ?? string.Empty;
+            TxtProject.Text = ti.ProjectName ?? string.Empty;
             TxtEquipment.Text = ti.Equipment ?? string.Empty;
-            TxtOldModel.Text = ti.OldProductModel ?? string.Empty;
-            TxtNewModel.Text = ti.NewProductModel ?? string.Empty;
+            TxtProductModel.Text = ti.ProductModel ?? string.Empty;
             TxtTaskType.Text = ti.TaskType ?? string.Empty;
             TxtListVersion.Text = ti.ListVersion ?? string.Empty;
             TxtDept.Text = ti.Department ?? string.Empty;
@@ -371,9 +370,10 @@ namespace FieldCommissioningLog.Views
                 {
                     TaskNo = no,
                     TaskName = name,
+                    ProjectName = Clean(TxtProject.Text),
                     Equipment = Clean(TxtEquipment.Text),
-                    OldProductModel = Clean(TxtOldModel.Text),
-                    NewProductModel = Clean(TxtNewModel.Text),
+                    OldProductModel = string.Empty,
+                    NewProductModel = Clean(TxtProductModel.Text),
                     TaskType = Clean(TxtTaskType.Text),
                     ListVersion = Clean(TxtListVersion.Text),
                     Department = Clean(TxtDept.Text),

@@ -73,7 +73,7 @@
                             <TextBlock x:Name="DSub" Style="{StaticResource TextSecondary}" Margin="10,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
                         <TextBlock x:Name="DMissingNote" Style="{StaticResource HintText}" Foreground="{StaticResource BrushDanger}" Margin="0,8,0,0" Visibility="Collapsed"
-                                   Text="文件缺失：可能已被移动或删除。附件记录与 SHA-256 仍保留，可打开所在目录找回后重新校验。" />
+                                   Text="文件缺失：可能已被移动或删除。附件记录仍保留，可打开所在目录找回后再校验文件。" />
 
                         <Grid Margin="0,8,0,0">
                             <Grid.ColumnDefinitions>
@@ -102,7 +102,7 @@
                             <TextBlock Grid.Row="5" Grid.Column="1" x:Name="DBackupCoverage" Style="{StaticResource DetailValue}" TextWrapping="Wrap" />
                         </Grid>
 
-                        <!-- 相对路径 / SHA-256：默认折叠 -->
+                        <!-- 存储路径：默认折叠 -->
                         <Border x:Name="MoreToggle" CornerRadius="8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="12,10" Margin="0,4,0,0" Background="{StaticResource BrushSurface}"
                                 Cursor="Hand" MouseLeftButtonDown="MoreToggle_Click">
                             <Grid>
@@ -110,7 +110,7 @@
                                     <Path x:Name="MoreChevron" Data="{StaticResource IconChevronDown}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}" Width="13" Height="13" RenderTransformOrigin="0.5,0.5">
                                         <Path.RenderTransform><RotateTransform Angle="-90" /></Path.RenderTransform>
                                     </Path>
-                                    <TextBlock Text="路径与校验信息" Style="{StaticResource TextBase}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="存储路径" Style="{StaticResource TextBase}" Margin="6,0,0,0" VerticalAlignment="Center" />
                                 </StackPanel>
                                 <TextBlock x:Name="MoreToggleHint" Text="点击展开" Style="{StaticResource TextCaption}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                             </Grid>
@@ -120,22 +120,15 @@
                                 <ColumnDefinition Width="72" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="相对路径" Style="{StaticResource DetailLabel}" />
-                            <TextBlock Grid.Row="0" Grid.Column="1" x:Name="DPath" Style="{StaticResource DetailValue}" />
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="SHA-256" Style="{StaticResource DetailLabel}" />
-                            <TextBlock Grid.Row="1" Grid.Column="1" x:Name="DSha" Style="{StaticResource DetailValue}" FontFamily="{StaticResource MonoFont}" FontSize="12" />
+                            <TextBlock Grid.Column="0" Text="相对路径" Style="{StaticResource DetailLabel}" />
+                            <TextBlock Grid.Column="1" x:Name="DPath" Style="{StaticResource DetailValue}" />
                         </Grid>
 
                         <WrapPanel Margin="0,12,0,0">
                             <Button x:Name="OpenBtn" Content="打开文件" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="Open_Click" />
                             <Button x:Name="OpenDirBtn" Content="打开所在目录" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="OpenDir_Click" />
                             <Button Content="打开附件库" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="OpenLibraryDir_Click" ToolTip="打开受管附件库根目录 Attachments/" />
-                            <Button x:Name="VerifyBtn" Content="校验 SHA-256" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="Verify_Click" />
-                            <Button x:Name="CopyShaBtn" Content="复制 SHA-256" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="CopySha_Click" />
+                            <Button x:Name="VerifyBtn" Content="校验文件" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="Verify_Click" ToolTip="检查附件文件是否与入库时一致" />
                         </WrapPanel>
                         <TextBlock x:Name="DetailHint" Style="{StaticResource HintText}" Margin="0,2,0,0" MinHeight="16" />
                     </StackPanel>

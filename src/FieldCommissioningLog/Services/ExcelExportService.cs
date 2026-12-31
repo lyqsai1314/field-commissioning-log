@@ -51,9 +51,9 @@ namespace FieldCommissioningLog.Services
                 {
                     new KeyValuePair<string, string>("任务编号", task.TaskNo),
                     new KeyValuePair<string, string>("任务名称", task.TaskName),
-                    new KeyValuePair<string, string>("设备/产线", task.Equipment),
-                    new KeyValuePair<string, string>("原产品型号", task.OldProductModel),
-                    new KeyValuePair<string, string>("新产品型号", task.NewProductModel),
+                    new KeyValuePair<string, string>("项目", task.ProjectName),
+                    new KeyValuePair<string, string>("设备 / 机台", task.Equipment),
+                    new KeyValuePair<string, string>("产品型号", task.ProductModelText),
                     new KeyValuePair<string, string>("任务类型", task.TaskType),
                     new KeyValuePair<string, string>("清单版本", task.ListVersion),
                     new KeyValuePair<string, string>("部门", task.Department),
@@ -155,9 +155,9 @@ namespace FieldCommissioningLog.Services
                 {
                     new KeyValuePair<string, string>("任务编号", task.TaskNo),
                     new KeyValuePair<string, string>("任务名称", task.TaskName),
-                    new KeyValuePair<string, string>("设备/产线", task.Equipment),
-                    new KeyValuePair<string, string>("原产品型号", task.OldProductModel),
-                    new KeyValuePair<string, string>("新产品型号", task.NewProductModel),
+                    new KeyValuePair<string, string>("项目", task.ProjectName),
+                    new KeyValuePair<string, string>("设备 / 机台", task.Equipment),
+                    new KeyValuePair<string, string>("产品型号", task.ProductModelText),
                     new KeyValuePair<string, string>("任务类型", task.TaskType),
                     new KeyValuePair<string, string>("清单版本", task.ListVersion),
                     new KeyValuePair<string, string>("部门", task.Department),
@@ -268,7 +268,7 @@ namespace FieldCommissioningLog.Services
 
                 // 5) 导入批次
                 var bSheet = wb.AddWorksheet("导入批次");
-                string[] bHeaders = { "批次时间", "模式", "文件名", "文件大小", "SHA-256", "操作人", "摘要", "时间异常" };
+                string[] bHeaders = { "批次时间", "模式", "文件名", "文件大小", "操作人", "摘要", "时间异常" };
                 WriteHeader(bSheet, 1, bHeaders);
                 row = 2;
                 foreach (var b in batches)
@@ -277,13 +277,12 @@ namespace FieldCommissioningLog.Services
                     bSheet.Cell(row, 2).Value = ImportModes.Display(b.Mode);
                     bSheet.Cell(row, 3).Value = b.SourceFileName;
                     bSheet.Cell(row, 4).Value = b.SourceFileSize;
-                    bSheet.Cell(row, 5).Value = b.SourceFileSha256;
-                    bSheet.Cell(row, 6).Value = UserName(users, b.OperatorUserId);
-                    bSheet.Cell(row, 7).Value = b.Summary;
-                    bSheet.Cell(row, 8).Value = b.IsTimeAnomaly ? "时间异常" : string.Empty;
+                    bSheet.Cell(row, 5).Value = UserName(users, b.OperatorUserId);
+                    bSheet.Cell(row, 6).Value = b.Summary;
+                    bSheet.Cell(row, 7).Value = b.IsTimeAnomaly ? "时间异常" : string.Empty;
                     row++;
                 }
-                SetWidths(bSheet, new[] { 20.0, 11.0, 34.0, 12.0, 68.0, 10.0, 36.0, 10.0 });
+                SetWidths(bSheet, new[] { 20.0, 11.0, 34.0, 12.0, 10.0, 36.0, 10.0 });
 
                 // 6) §7.5 个人变更/补充记录（完整前后版本；与界面/PDF 同口径）
                 var cSheet = wb.AddWorksheet("个人变更记录");
@@ -374,7 +373,8 @@ namespace FieldCommissioningLog.Services
                 StyleHeader(ov, 1, 2);
                 var overview = new List<KeyValuePair<string, string>>
                 {
-                    Kv("任务编号", task.TaskNo), Kv("任务名称", task.TaskName), Kv("设备/产线", task.Equipment),
+                    Kv("项目", task.ProjectName), Kv("任务编号", task.TaskNo), Kv("任务名称", task.TaskName), Kv("设备 / 机台", task.Equipment),
+                    Kv("产品型号", task.ProductModelText),
                     Kv("任务状态", (task.IsArchived || !string.IsNullOrEmpty(task.ArchiveNo)) ? "已归档" : "执行中"),
                     Kv("检查项总数（有效）", summary.ActiveCount.ToString()),
                     Kv("默认检查项数", summary.DefaultCheckCount.ToString()),

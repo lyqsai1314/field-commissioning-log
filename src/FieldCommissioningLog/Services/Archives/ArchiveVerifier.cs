@@ -250,7 +250,7 @@ namespace FieldCommissioningLog.Services
                     byte[] data;
                     if (!r.Files.TryGetValue(norm, out data)) { r.Problems.Add("文件缺失（manifest 清单）：" + norm); continue; }
                     if (data.LongLength != fe.Length) r.Problems.Add("大小不符（manifest 清单）：" + norm);
-                    else if (!string.Equals(Sha256Helper.ComputeBytes(data), fe.Sha256, StringComparison.OrdinalIgnoreCase)) r.Problems.Add("哈希不符（manifest 清单）：" + norm);
+                    else if (!string.Equals(Sha256Helper.ComputeBytes(data), fe.Sha256, StringComparison.OrdinalIgnoreCase)) r.Problems.Add("文件内容与清单不一致：" + norm);
                 }
                 foreach (var kv in r.Files)
                 {
@@ -264,7 +264,7 @@ namespace FieldCommissioningLog.Services
                 var integ = r.Integrity;
                 if (!string.Equals(integ.Algorithm, "SHA-256", StringComparison.OrdinalIgnoreCase))
                 {
-                    r.Problems.Add("integrity.json 哈希算法不受支持：" + integ.Algorithm);
+                    r.Problems.Add("完整性清单算法不受支持：" + integ.Algorithm);
                 }
                 var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 if (integ.Files != null)
@@ -279,7 +279,7 @@ namespace FieldCommissioningLog.Services
                         byte[] data;
                         if (!r.Files.TryGetValue(norm, out data)) { r.Problems.Add("文件缺失：" + norm); continue; }
                         if (data.LongLength != fe.Length) r.Problems.Add("大小不符：" + norm);
-                        else if (!string.Equals(Sha256Helper.ComputeBytes(data), fe.Sha256, StringComparison.OrdinalIgnoreCase)) r.Problems.Add("哈希不符（内容被替换/修改）：" + norm);
+                        else if (!string.Equals(Sha256Helper.ComputeBytes(data), fe.Sha256, StringComparison.OrdinalIgnoreCase)) r.Problems.Add("文件内容被修改或替换：" + norm);
                     }
                 }
                 foreach (var kv in r.Files)
@@ -319,7 +319,7 @@ namespace FieldCommissioningLog.Services
             {
                 r.SignatureStatus = ArchiveSignatureStatus.NotProvided;
                 r.SignatureText = "可信来源签名：未提供";
-                r.SignatureDetail = "归档未包含数字签名，仅提供哈希完整性校验；哈希只能证明内容与清单一致，不证明来源身份。";
+                r.SignatureDetail = "归档未包含公司证书数字签名；当前仅执行文件完整性校验，不证明来源身份。";
                 return;
             }
             ArchiveSignatureFile sf;
@@ -470,7 +470,7 @@ namespace FieldCommissioningLog.Services
                 r.SignatureStatus = ArchiveSignatureStatus.Valid;
                 r.SignatureText = ArchiveSignatureStatus.Display(r.SignatureStatus);
                 r.SignatureDetail = "签名有效，证书链受信任（" + (systemTrusted ? "系统证书信任" : "受信任证书目录/信任锚") + "）。签名证书：" + cert.Subject +
-                                    "（指纹 " + cert.Thumbprint + "）；有效期至 " + r.CertNotAfter + "；吊销状态未在线检查。";
+                                    "；有效期至 " + r.CertNotAfter + "；吊销状态未在线检查。";
                 return;
             }
             r.SignatureStatus = ArchiveSignatureStatus.Untrusted;
@@ -527,7 +527,7 @@ namespace FieldCommissioningLog.Services
         {
             r.IntegrityOk = r.Problems.Count == 0;
             r.IntegrityText = r.IntegrityOk
-                ? "完整性校验通过（" + r.Files.Count + " 个文件，SHA-256 与清单一致）"
+                ? "完整性校验通过（" + r.Files.Count + " 个文件）"
                 : "完整性校验失败（" + r.Problems.Count + " 项问题）：" + r.Problems[0];
             if (string.IsNullOrEmpty(r.SignatureText)) r.SignatureText = ArchiveSignatureStatus.Display(r.SignatureStatus);
         }

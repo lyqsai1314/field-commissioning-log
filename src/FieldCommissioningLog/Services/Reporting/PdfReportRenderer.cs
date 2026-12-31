@@ -78,10 +78,10 @@ namespace FieldCommissioningLog.Services.Reporting
                 var rows = new List<string[]>();
                 foreach (var b in data.Batches)
                 {
-                    rows.Add(new[] { b.TimeText, b.ModeText, b.FileName, b.SizeText, b.OperatorText, b.Summary + (string.IsNullOrEmpty(b.Note) ? "" : "\n备注: " + b.Note), b.Sha256 });
+                    rows.Add(new[] { b.TimeText, b.ModeText, b.FileName, b.SizeText, b.OperatorText, b.Summary + (string.IsNullOrEmpty(b.Note) ? "" : "\n备注: " + b.Note) });
                 }
-                w.Table(new[] { "时间", "模式", "文件名", "大小", "操作人", "摘要", "文件 SHA-256" },
-                    new[] { 64.0, 40.0, 82.0, 40.0, 52.0, 88.0, 157.28 }, rows, 7.2);
+                w.Table(new[] { "时间", "模式", "文件名", "大小", "操作人", "摘要" },
+                    new[] { 64.0, 40.0, 82.0, 40.0, 52.0, 245.28 }, rows, 7.2);
             }
 
             w.Section("五、参与人员与会话");
@@ -192,7 +192,7 @@ namespace FieldCommissioningLog.Services.Reporting
                     string result = u.ResultText + (string.IsNullOrEmpty(u.Remark) ? "" : "\n备注: " + u.Remark);
                     rows.Add(new[] { u.TimeText, u.SoftwareName, u.OperationText, u.VersionText, u.ModelText, u.PathsText, u.OperatorText, result, u.FileText });
                 }
-                w.Table(new[] { "时间", "软件", "操作", "版本", "型号", "安装/备份路径", "操作人", "结果", "文件与 SHA-256" },
+                w.Table(new[] { "时间", "软件", "操作", "版本", "产品型号", "安装/备份路径", "操作人", "结果", "文件" },
                     new[] { 48.0, 44.0, 36.0, 48.0, 46.0, 78.0, 48.0, 36.0, 139.28 }, rows, 6.8);
             }
 
@@ -236,10 +236,10 @@ namespace FieldCommissioningLog.Services.Reporting
                 var rows = new List<string[]>();
                 foreach (var a in data.Attachments)
                 {
-                    rows.Add(new[] { a.FileName, a.LinkText, a.SizeText, a.AddedByText, a.TimeText, a.Sha256, a.PathText });
+                    rows.Add(new[] { a.FileName, a.LinkText, a.SizeText, a.AddedByText, a.TimeText, a.PathText });
                 }
-                w.Table(new[] { "文件名", "关联对象", "大小", "添加人", "时间", "SHA-256", "相对路径 / 状态" },
-                    new[] { 74.0, 62.0, 36.0, 40.0, 58.0, 128.0, 125.28 }, rows, 7.0);
+                w.Table(new[] { "文件名", "关联对象", "大小", "添加人", "时间", "相对路径 / 状态" },
+                    new[] { 74.0, 62.0, 36.0, 40.0, 58.0, 253.28 }, rows, 7.0);
             }
 
             w.Section("十二、图片附件摘录");
@@ -275,14 +275,13 @@ namespace FieldCommissioningLog.Services.Reporting
             foreach (var line in data.BackfillLines) w.Paragraph("· " + line, w.FontSmall);
 
             w.Section("十四、导出与校验");
-            w.Paragraph("本报告由“现场调试台账 V1.0”在本地离线生成。报告内容 SHA-256 用于标识报告内容快照；PDF 文件 SHA-256 在导出后写入同目录校验文件（" +
-                        data.SidecarFileName + "）并记入本机导出记录。SHA-256 用于检测文件变化，不构成防篡改证明。", w.FontSmall);
+            w.Paragraph("本报告由“现场调试台账 V1.0”在本地离线生成，导出时已完成文件完整性校验，供打印与归档使用。", w.FontSmall);
             w.Paragraph("导出人：" + data.ExporterName + "（" + data.ExporterEmployeeNo + "）　导出时间：" + data.ExportTimeText + "　归档编号：" +
                         (data.ArchiveNo.Length > 0 ? data.ArchiveNo : "（未填写）") + "　总页数：" + (totalPages > 0 ? totalPages.ToString() : "—") + " 页", w.FontSmall);
 
             // ---------- 现场确认签名（最后一节，位于报告末页） ----------
             w.Section("十五、现场确认签名");
-            w.Paragraph("报告版本：R" + data.ReportVersion + "　预览数据摘要：" + (data.SnapshotSha256 ?? string.Empty), w.FontSmall);
+            w.Paragraph("报告版本：R" + data.ReportVersion, w.FontSmall);
             if (data.IsSigned && data.SignaturePng != null && data.SignaturePng.Length > 0)
             {
                 if (!w.TryDrawImageBytes(data.SignaturePng, 210, 92, "现场手写签名（签署人：" + data.SignerName + "）"))

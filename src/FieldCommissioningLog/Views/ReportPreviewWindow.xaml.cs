@@ -91,7 +91,7 @@ namespace FieldCommissioningLog.Views
                 Mouse.OverrideCursor = Cursors.Wait;
                 BuildFreshPreview();
                 Mouse.OverrideCursor = null;
-                BottomHint.Text = "已刷新预览 · " + DateTime.Now.ToString("HH:mm:ss") + " · 数据快照 " + ShortSha(_preview.SnapshotSha256);
+                BottomHint.Text = "已刷新预览 · " + DateTime.Now.ToString("HH:mm:ss") + " · 数据已锁定";
             }
             catch (Exception ex)
             {
@@ -105,12 +105,6 @@ namespace FieldCommissioningLog.Views
             }
         }
 
-        private static string ShortSha(string sha)
-        {
-            if (string.IsNullOrEmpty(sha)) return "—";
-            return sha.Length > 12 ? sha.Substring(0, 12) + "…" : sha;
-        }
-
         private void UpdateHeader()
         {
             if (_preview == null || _preview.Data == null) return;
@@ -122,7 +116,7 @@ namespace FieldCommissioningLog.Views
             SnapshotBadgeText.Text = _stale ? "快照已过期" : "数据快照已绑定";
             SnapshotBadge.Background = _stale ? Res("BrushDangerBg") : Res("BrushAccentSoft");
             SnapshotBadgeText.Foreground = _stale ? Res("BrushDanger") : Res("BrushAccent");
-            SnapshotBadge.ToolTip = "预览数据快照摘要（SHA-256）：\n" + _preview.SnapshotSha256 + "\n签署与导出均绑定此摘要";
+            SnapshotBadge.ToolTip = "预览数据已锁定：签署与导出均绑定当前预览内容；若业务数据发生变化需刷新预览。";
         }
 
         private static Brush Res(string key)
@@ -335,8 +329,7 @@ namespace FieldCommissioningLog.Views
                 sb.AppendLine();
                 sb.AppendLine("报告版本：R" + exp.ReportVersion + "　签名：" + (!string.IsNullOrEmpty(exp.SignatureId) ? "已签署（" + _user.Name + "）" : "未签署"));
                 sb.AppendLine("PDF：Reports\\" + exp.FileName + "（" + RowFactory.Size(exp.FileSize) + "）");
-                sb.AppendLine("PDF SHA-256：" + exp.PdfSha256);
-                sb.AppendLine("校验：" + (pdfOk ? "文件哈希与记录一致 · 同目录 .sha256 校验文件已生成" : "文件哈希与记录不一致或校验文件缺失"));
+                sb.AppendLine("完整性校验：" + (pdfOk ? "通过" : "异常：生成后的报告文件与记录不一致或校验文件缺失"));
                 if (!string.IsNullOrEmpty(archivePath))
                 {
                     sb.AppendLine("归档：Archives\\" + Path.GetFileName(archivePath) + "（重新打开校验通过）");

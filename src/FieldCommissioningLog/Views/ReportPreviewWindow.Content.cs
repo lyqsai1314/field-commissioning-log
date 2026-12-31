@@ -105,7 +105,7 @@ namespace FieldCommissioningLog.Views
             foreach (var line in d.BackfillLines) AddParagraph("· " + line, 11.5);
 
             AddSection("十三、导出与校验说明");
-            AddParagraph("本预览由当前真实业务数据实时生成；预览与最终 PDF 均绑定同一数据快照摘要。最终 PDF 另含页码/总页数、斜向水印、PDF 文件 SHA-256 与同目录 .sha256 校验文件，并生成 .fclogx 专用归档。", 11.5);
+            AddParagraph("本预览由当前真实业务数据实时生成；预览与最终 PDF 均锁定同一份数据。最终 PDF 另含页码/总页数、斜向水印，并生成 .fclogx 专用归档。", 11.5);
             AddParagraph("导出人：" + d.ExporterName + "（" + d.ExporterEmployeeNo + "）　归档编号：" + (d.ArchiveNo.Length > 0 ? d.ArchiveNo : "（未填写）") + "　预览时间：" + d.ExportTimeText, 11.5);
 
             AddSignatureArea(d);
@@ -121,7 +121,7 @@ namespace FieldCommissioningLog.Views
             if (_curPageRoot.Children.Count > 0 && _curHeight + 360 > PageCapacity) NewPage();
             AddSection("十四、现场确认签名");
             AddParagraph("签名性质：本签名为软件内部现场确认记录，不等同于 CA 认证或法定电子签名。签署人身份取自当前登录账号：" + _user.Name + "（" + _user.EmployeeNo + "）。", 11.5);
-            AddParagraph("报告版本：R" + _preview.NextVersion + "（生成时确定）　数据快照摘要：" + _preview.SnapshotSha256, 10.5, true);
+            AddParagraph("报告版本：R" + _preview.NextVersion + "（生成时确定）", 10.5, true);
 
             var pad = new InkCanvas
             {

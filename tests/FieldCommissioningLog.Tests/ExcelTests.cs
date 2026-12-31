@@ -40,8 +40,9 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.True(p.TaskInfoFromFile);
                 AssertEx.Equal("SC-2026-001", p.TaskInfo.TaskNo);
                 AssertEx.Equal("换型调试", p.TaskInfo.TaskName);
-                AssertEx.Equal("M100", p.TaskInfo.OldProductModel);
+                AssertEx.Equal("M200", p.TaskInfo.ProductModel, "产品型号统一取单一值（兼容旧模板优先新产品型号）");
                 AssertEx.Equal("M200", p.TaskInfo.NewProductModel);
+                AssertEx.Equal(string.Empty, p.TaskInfo.OldProductModel, "不再保留原/新产品型号区分");
                 AssertEx.Equal(3, p.TotalRows);
                 AssertEx.Equal(3, p.ValidRows);
                 AssertEx.Equal(0, p.ErrorRows);

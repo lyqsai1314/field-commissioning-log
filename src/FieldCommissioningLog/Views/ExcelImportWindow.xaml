@@ -14,7 +14,6 @@
         <Border Grid.Row="0" Style="{StaticResource PanelCard}" Padding="10,6" Margin="0,0,0,8">
             <StackPanel>
                 <TextBlock x:Name="FileInfoText" Style="{StaticResource TextBase}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                <TextBlock x:Name="FileShaText" Style="{StaticResource TextCaption}" FontFamily="{StaticResource MonoFont}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
                 <Button x:Name="UseExcelComBtn" Content="用 Excel 只读打开（公司加密文档）" Style="{StaticResource BtnLink}" Height="26" Padding="6,0" Margin="0,2,0,0"
                         HorizontalAlignment="Left" Click="UseExcelCom_Click"
                         ToolTip="通过当前 Windows 用户已授权的 Microsoft Excel 只读打开（由 Office/公司授权插件解密），不绕过权限、不执行宏、不刷新外部链接、不修改原文件" />
@@ -91,27 +90,16 @@
                                 <Border Height="1" Background="{StaticResource BrushBorder}" Margin="0,10,0,4" />
                                 <TextBlock Text="任务信息（带 * 为必填）" Style="{StaticResource TextSectionTitle}" FontSize="13" Margin="0,0,0,0" />
                                 <TextBlock x:Name="TaskInfoHint" Style="{StaticResource HintText}" Margin="0,2,0,0" />
+                                <TextBlock Text="项目（可选；同一项目填相同项目名称，便于归档汇总）" Style="{StaticResource FieldLabel}" />
+                                <TextBox x:Name="TxtProject" Style="{StaticResource InputBase}" MaxLength="160" />
                                 <TextBlock Text="任务编号 *" Style="{StaticResource FieldLabel}" />
                                 <TextBox x:Name="TxtTaskNo" Style="{StaticResource InputBase}" MaxLength="80" />
                                 <TextBlock Text="任务名称 *" Style="{StaticResource FieldLabel}" />
                                 <TextBox x:Name="TxtTaskName" Style="{StaticResource InputBase}" MaxLength="200" />
-                                <TextBlock Text="设备 / 产线" Style="{StaticResource FieldLabel}" />
+                                <TextBlock Text="设备（可选）" Style="{StaticResource FieldLabel}" />
                                 <TextBox x:Name="TxtEquipment" Style="{StaticResource InputBase}" MaxLength="200" />
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="10" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0">
-                                        <TextBlock Text="原产品型号" Style="{StaticResource FieldLabel}" />
-                                        <TextBox x:Name="TxtOldModel" Style="{StaticResource InputBase}" MaxLength="120" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2">
-                                        <TextBlock Text="新产品型号" Style="{StaticResource FieldLabel}" />
-                                        <TextBox x:Name="TxtNewModel" Style="{StaticResource InputBase}" MaxLength="120" />
-                                    </StackPanel>
-                                </Grid>
+                                <TextBlock Text="产品型号" Style="{StaticResource FieldLabel}" />
+                                <TextBox x:Name="TxtProductModel" Style="{StaticResource InputBase}" MaxLength="120" />
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />

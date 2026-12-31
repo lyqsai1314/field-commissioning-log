@@ -163,7 +163,7 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.Equal(1, data.Updates.Count);
                 AssertEx.Equal("视觉检测软件", data.Updates[0].SoftwareName);
                 AssertEx.Contains("2.0 → 2.1", data.Updates[0].VersionText);
-                AssertEx.Contains("M100 → M200", data.Updates[0].ModelText);
+                AssertEx.Equal("M200", data.Updates[0].ModelText, "软件更新只展示单一产品型号，不再显示原/新对比");
                 AssertEx.Equal(1, data.Issues.Count);
                 AssertEx.True(data.Issues[0].IsClosed);
                 AssertEx.Equal(5, data.Issues[0].Logs.Count, "问题日志应覆盖 发现/处理/附件/复测/关闭");

@@ -55,6 +55,7 @@ namespace FieldCommissioningLog.Services
                         TaskId = Guid.NewGuid().ToString("D"),
                         TaskNo = taskNo,
                         TaskName = taskName,
+                        ProjectName = (info.ProjectName ?? string.Empty).Trim(),
                         Equipment = (info.Equipment ?? string.Empty).Trim(),
                         OldProductModel = (info.OldProductModel ?? string.Empty).Trim(),
                         NewProductModel = (info.NewProductModel ?? string.Empty).Trim(),

@@ -221,7 +221,7 @@ namespace FieldCommissioningLog.ViewModels
                 VersionText = (string.IsNullOrEmpty(u.OldVersion) && string.IsNullOrEmpty(u.NewVersion))
                     ? "—"
                     : (string.IsNullOrEmpty(u.OldVersion) ? "—" : u.OldVersion) + " → " + (string.IsNullOrEmpty(u.NewVersion) ? "—" : u.NewVersion),
-                ModelText = (string.IsNullOrEmpty(u.OldProductModel) && string.IsNullOrEmpty(u.NewProductModel)) ? "—" : (u.OldProductModel ?? "") + " → " + (u.NewProductModel ?? ""),
+                ModelText = string.IsNullOrEmpty(u.NewProductModel) ? (string.IsNullOrEmpty(u.OldProductModel) ? "—" : u.OldProductModel) : u.NewProductModel,
                 InstallPath = u.InstallPath,
                 BackupPath = u.BackupPath,
                 OperatorText = UserName(users, u.OperatorUserId),
@@ -341,7 +341,7 @@ namespace FieldCommissioningLog.ViewModels
                 {
                     string actual = Sha256Helper.ComputeFile(absolutePath);
                     if (string.Equals(actual, e.PdfSha256, StringComparison.OrdinalIgnoreCase)) { verify = "校验一致"; fg = UiBrushes.SuccessFg; }
-                    else { verify = "哈希不一致"; fg = UiBrushes.DangerFg; }
+                    else { verify = "内容不一致"; fg = UiBrushes.DangerFg; }
                 }
                 catch { verify = "读取失败"; fg = UiBrushes.DangerFg; }
             }

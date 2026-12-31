@@ -271,12 +271,9 @@ namespace FieldCommissioningLog.Views
             TaskTitleText.ToolTip = task.TaskName;
             var meta = new List<string>();
             meta.Add(task.TaskNo);
+            if (!string.IsNullOrEmpty(task.ProjectName)) meta.Add("项目 " + task.ProjectName);
             if (!string.IsNullOrEmpty(task.Equipment)) meta.Add(task.Equipment);
-            if (!string.IsNullOrEmpty(task.OldProductModel) || !string.IsNullOrEmpty(task.NewProductModel))
-            {
-                meta.Add((string.IsNullOrEmpty(task.OldProductModel) ? "—" : task.OldProductModel) + " → "
-                         + (string.IsNullOrEmpty(task.NewProductModel) ? "—" : task.NewProductModel));
-            }
+            if (!string.IsNullOrEmpty(task.ProductModelText)) meta.Add("产品型号 " + task.ProductModelText);
             if (!string.IsNullOrEmpty(task.ListVersion)) meta.Add("清单版本 " + task.ListVersion);
             bool archived = task.IsArchived || !string.IsNullOrEmpty(task.ArchiveNo);
             if (archived && !string.IsNullOrEmpty(task.ArchiveNo)) meta.Add("归档编号 " + task.ArchiveNo);
@@ -383,7 +380,7 @@ namespace FieldCommissioningLog.Views
         private void OpenArchive_Click(object sender, RoutedEventArgs e)
         {
             if (_svc == null) return;
-            var w = new ArchiveViewerWindow(_svc) { Owner = Owner };
+            var w = new ArchiveLibraryWindow(_svc) { Owner = Owner };
             w.ShowDialog();
             if (w.ImportedResult != null)
             {

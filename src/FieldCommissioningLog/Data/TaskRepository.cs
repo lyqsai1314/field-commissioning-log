@@ -14,6 +14,7 @@ namespace FieldCommissioningLog.Data
                 TaskId = r.S("task_id"),
                 TaskNo = r.S("task_no"),
                 TaskName = r.S("task_name"),
+                ProjectName = r.S("project_name"),
                 Equipment = r.S("equipment"),
                 OldProductModel = r.S("old_product_model"),
                 NewProductModel = r.S("new_product_model"),
@@ -35,9 +36,9 @@ namespace FieldCommissioningLog.Data
         public static void Insert(SQLiteConnection c, SQLiteTransaction t, CommissioningTask task)
         {
             Sql.Exec(c, t,
-                "INSERT INTO tasks(task_id, task_no, task_name, equipment, old_product_model, new_product_model, task_type, list_version, department, remark, created_by, created_at_utc, created_at_offset_min, archive_no, is_archived) " +
-                "VALUES(@id, @no, @name, @eq, @oldm, @newm, @type, @ver, @dept, @remark, @by, @at, @off, '', 0);",
-                ("@id", task.TaskId), ("@no", task.TaskNo), ("@name", task.TaskName), ("@eq", task.Equipment ?? string.Empty),
+                "INSERT INTO tasks(task_id, task_no, task_name, project_name, equipment, old_product_model, new_product_model, task_type, list_version, department, remark, created_by, created_at_utc, created_at_offset_min, archive_no, is_archived) " +
+                "VALUES(@id, @no, @name, @proj, @eq, @oldm, @newm, @type, @ver, @dept, @remark, @by, @at, @off, '', 0);",
+                ("@id", task.TaskId), ("@no", task.TaskNo), ("@name", task.TaskName), ("@proj", task.ProjectName ?? string.Empty), ("@eq", task.Equipment ?? string.Empty),
                 ("@oldm", task.OldProductModel ?? string.Empty), ("@newm", task.NewProductModel ?? string.Empty),
                 ("@type", task.TaskType ?? string.Empty), ("@ver", task.ListVersion ?? string.Empty),
                 ("@dept", task.Department ?? string.Empty), ("@remark", task.Remark ?? string.Empty),

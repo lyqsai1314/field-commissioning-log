@@ -190,8 +190,7 @@ namespace FieldCommissioningLog.Views
                 UpdateRestoreBtn();
                 ShowBackupResult(true,
                     "完整备份成功：数据库 + 附件库（" + res.AttachmentCount + " 个附件）已通过完整性校验",
-                    "数据库一致性快照 + 完整附件库，逐文件 SHA-256 清单校验通过 · " + RowFactory.Size(res.FileSize) +
-                    " · 备份包 SHA-256：" + res.PackageSha256,
+                    "数据库一致性快照 + 完整附件库，逐文件完整性校验通过 · " + RowFactory.Size(res.FileSize),
                     res.FilePath);
                 Toast("完整备份完成：" + res.FileName);
             }
@@ -278,7 +277,7 @@ namespace FieldCommissioningLog.Views
             var owner = Window.GetWindow(this);
             string confirmText = row.IsFullBackup
                 ? "将用以下完整备份覆盖当前数据库与附件库：\n" + row.FileName + "（修改时间 " + row.TimeText + "，" + row.SizeText + "，" + row.KindText + "）\n\n" +
-                  "· 恢复前会完整校验备份包（结构/逐文件 SHA-256/数据库完整性），并自动对当前数据创建保护性完整备份；\n" +
+                  "· 恢复前会完整校验备份包（结构、文件完整性与数据库完整性），并自动对当前数据创建保护性完整备份；\n" +
                   "· 恢复成功后会核对数据库附件记录与附件文件实体；\n" +
                   "· 任一阶段失败都会自动回滚到恢复前的数据库与附件库；\n" +
                   "· 恢复成功后需要重新登录。\n\n确定恢复吗？"

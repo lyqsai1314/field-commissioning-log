@@ -148,7 +148,6 @@ namespace FieldCommissioningLog.Views
             DInstall.Text = Dash(row.InstallPath);
             DBackup.Text = Dash(row.BackupPath);
             DFile.Text = Dash(row.FileText);
-            DSha.Text = Dash(row.Sha256);
             DRemark.Text = Dash(row.Remark);
             DFlags.Visibility = string.IsNullOrEmpty(row.FlagsText) ? Visibility.Collapsed : Visibility.Visible;
             DFlags.Text = "审计标记：" + row.FlagsText;
@@ -158,7 +157,6 @@ namespace FieldCommissioningLog.Views
             DHistory.Text = hasHistory ? row.HistoryText : string.Empty;
             OpenDirBtn.IsEnabled = !string.IsNullOrEmpty(row.SourceFilePath);
             CopyPathBtn.IsEnabled = !string.IsNullOrEmpty(row.SourceFilePath) || !string.IsNullOrEmpty(row.InstallPath);
-            CopyShaBtn.IsEnabled = !string.IsNullOrEmpty(row.Sha256);
         }
 
         private void SetHint(string text, bool error)
@@ -228,13 +226,6 @@ namespace FieldCommissioningLog.Views
             CopyToClipboard(path, "路径");
         }
 
-        private void CopySha_Click(object sender, RoutedEventArgs e)
-        {
-            var row = UpdateGrid.SelectedItem as UpdateRow;
-            if (row == null) return;
-            if (string.IsNullOrEmpty(row.Sha256)) { SetHint("该记录未关联文件，没有 SHA-256。", true); return; }
-            CopyToClipboard(row.Sha256, " SHA-256");
-        }
 
         /// <summary>上下文上传更新文件/日志：自动关联当前软件更新记录（UpdateId）。</summary>
         private void AddUpdateFile_Click(object sender, RoutedEventArgs e)

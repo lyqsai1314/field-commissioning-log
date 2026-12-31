@@ -252,7 +252,7 @@ namespace FieldCommissioningLog.Services
         {
             var known = new HashSet<string>(new[]
             {
-                "任务编号", "任务名称", "设备/产线", "设备", "原产品型号", "新产品型号", "任务类型", "清单版本", "部门", "备注"
+                "任务编号", "任务名称", "项目", "项目名称", "设备/产线", "设备", "机台", "产品型号", "原产品型号", "新产品型号", "任务类型", "清单版本", "部门", "备注"
             });
             var values = new Dictionary<string, string>();
             var rows = new Dictionary<string, int>();
@@ -276,9 +276,14 @@ namespace FieldCommissioningLog.Services
             var t = preview.TaskInfo;
             t.TaskNo = Get(values, "任务编号");
             t.TaskName = Get(values, "任务名称");
-            t.Equipment = Get(values, "设备/产线").Length > 0 ? Get(values, "设备/产线") : Get(values, "设备");
-            t.OldProductModel = Get(values, "原产品型号");
-            t.NewProductModel = Get(values, "新产品型号");
+            t.ProjectName = Get(values, "项目").Length > 0 ? Get(values, "项目") : Get(values, "项目名称");
+            t.Equipment = Get(values, "机台").Length > 0 ? Get(values, "机台")
+                : (Get(values, "设备").Length > 0 ? Get(values, "设备") : Get(values, "设备/产线"));
+            string productModel = Get(values, "产品型号");
+            if (productModel.Length == 0) productModel = Get(values, "新产品型号");
+            if (productModel.Length == 0) productModel = Get(values, "原产品型号");
+            t.OldProductModel = string.Empty;
+            t.ProductModel = productModel;
             t.TaskType = Get(values, "任务类型");
             t.ListVersion = Get(values, "清单版本");
             t.Department = Get(values, "部门");
