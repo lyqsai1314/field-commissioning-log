@@ -386,6 +386,20 @@ namespace FieldCommissioningLog.Views
             heading.Children.Add(Text("时间范围：" + (person.FirstActionText ?? "未知") + " 至 " + (person.LastActionText ?? "未知"), MutedBrush, 11));
             _content.Children.Add(heading);
 
+            int personStatusTotal = person.StatusCompleted + person.StatusNotCompleted + person.StatusAbnormal
+                + person.StatusNotApplicable + person.StatusNotRecorded;
+            var personStatus = Panel("个人状态操作分布", Text("按本人实际发起的状态变更事件统计；同一检查项多次变更会分别计数，不等同于当前最终状态。", MutedBrush, 11));
+            if (personStatusTotal == 0) AddPanelChild(personStatus, Empty("归档中没有可确认的个人状态变更记录"));
+            else
+            {
+                AddStatusBar(personStatus, "完成", person.StatusCompleted, personStatusTotal, SuccessBrush, delegate { });
+                AddStatusBar(personStatus, "未完成", person.StatusNotCompleted, personStatusTotal, WarningBrush, delegate { });
+                AddStatusBar(personStatus, "异常", person.StatusAbnormal, personStatusTotal, DangerBrush, delegate { });
+                AddStatusBar(personStatus, "不适用", person.StatusNotApplicable, personStatusTotal, Brush("#8C83B8"), delegate { });
+                AddStatusBar(personStatus, "未记录", person.StatusNotRecorded, personStatusTotal, NeutralBrush, delegate { });
+            }
+            _content.Children.Add(personStatus);
+
             var projectPanel = Panel("参与项目", Text("按实际执行事件所在归档归类。", MutedBrush, 11));
             foreach (var name in person.ProjectNames)
                 AddPanelChild(projectPanel, CompactRow(name, "点击查看项目状态与机台分布", AccentBrush,
@@ -419,6 +433,20 @@ namespace FieldCommissioningLog.Views
                 + " 次执行/复核 · 来源归档 " + machine.SourceArchiveCount, MutedBrush, 12));
             heading.Children.Add(Text("注意：这是个人在该机台上的活动汇总，不是机台整体体检报告。", WarningBrush, 11));
             _content.Children.Add(heading);
+            int machineStatusTotal = machine.StatusCompleted + machine.StatusNotCompleted + machine.StatusAbnormal
+                + machine.StatusNotApplicable + machine.StatusNotRecorded;
+            var statusPanel = Panel("该人员在本机台的状态操作分布",
+                Text("统计本人在此机台发起的状态变更事件；不代表机台全部人员的最终检查状态。", MutedBrush, 11));
+            if (machineStatusTotal == 0) AddPanelChild(statusPanel, Empty("没有可确认的状态变更记录"));
+            else
+            {
+                AddStatusBar(statusPanel, "完成", machine.StatusCompleted, machineStatusTotal, SuccessBrush, delegate { });
+                AddStatusBar(statusPanel, "未完成", machine.StatusNotCompleted, machineStatusTotal, WarningBrush, delegate { });
+                AddStatusBar(statusPanel, "异常", machine.StatusAbnormal, machineStatusTotal, DangerBrush, delegate { });
+                AddStatusBar(statusPanel, "不适用", machine.StatusNotApplicable, machineStatusTotal, Brush("#8C83B8"), delegate { });
+                AddStatusBar(statusPanel, "未记录", machine.StatusNotRecorded, machineStatusTotal, NeutralBrush, delegate { });
+            }
+            _content.Children.Add(statusPanel);
             var panel = Panel("个人执行来源记录", null);
             var entries = _aggregate.LatestPerTask.Where(e => machine.ArchivePaths.Contains(e.FilePath, StringComparer.OrdinalIgnoreCase)
                 && string.Equals(e.MachineIdentity, machineIdentity, StringComparison.Ordinal)).ToList();
