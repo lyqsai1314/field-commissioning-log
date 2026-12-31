@@ -14,6 +14,7 @@ namespace FieldCommissioningLog.Tests
         public static void Register(List<KeyValuePair<string, Action>> tests)
         {
             tests.Add(new KeyValuePair<string, Action>("MachineHealth_CrossTaskMachineMerge", CrossTaskMachineMerge));
+            tests.Add(new KeyValuePair<string, Action>("MachineHealth_MachineFieldWhitespaceVariants", MachineFieldWhitespaceVariants));
             tests.Add(new KeyValuePair<string, Action>("MachineHealth_LatestSnapshotCaseInsensitive", LatestSnapshotCaseInsensitive));
             tests.Add(new KeyValuePair<string, Action>("MachineHealth_StatusPriority", StatusPriority));
             tests.Add(new KeyValuePair<string, Action>("MachineHealth_ExportWorkbook", ExportWorkbook));
@@ -65,6 +66,16 @@ namespace FieldCommissioningLog.Tests
             AssertEx.Equal(20, machineA.ActiveItems);
             AssertEx.Equal("项目乙、项目甲", machineA.ProjectsText);
             AssertEx.Equal(2, machineA.Sources.Count);
+        }
+
+        private static void MachineFieldWhitespaceVariants()
+        {
+            var fields = new List<KeyValuePair<string, string>>
+            {
+                new KeyValuePair<string, string>("设备／机台", "  机台-兼容  ")
+            };
+            AssertEx.Equal("机台-兼容", ArchiveStatsRules.MachineField(fields),
+                "设备/机台字段应兼容空格与全角斜杠差异");
         }
 
         private static void LatestSnapshotCaseInsensitive()
