@@ -19,9 +19,9 @@ namespace FieldCommissioningLog.Tests
 
         public static void Register(List<KeyValuePair<string, Action>> list)
         {
-            list.Add(new KeyValuePair<string, Action>("完整备份：创建 .fclbackup（数据库+附件）→ 校验通过 → 删除/新增后完整恢复 → 附件核对与审计", FullBackup_CreateAndRestore));
-            list.Add(new KeyValuePair<string, Action>("完整备份：篡改附件/移除附件/替换数据库/注入文件/路径穿越均被检测并拒绝恢复", FullBackup_TamperDetection));
-            list.Add(new KeyValuePair<string, Action>("完整备份：恢复中途失败（附件已切换 / 数据库已写入）自动回滚数据库与附件", FullBackup_RestoreFailure_RollsBackBoth));
+            list.Add(new KeyValuePair<string, Action>("完整备份：创建 .fclbackup（数据库+附件+正式归档）→ 校验通过 → 删除/新增后完整恢复 → 文件核对与审计", FullBackup_CreateAndRestore));
+            list.Add(new KeyValuePair<string, Action>("完整备份：篡改/移除附件与正式归档、替换数据库、注入文件/路径穿越均被检测并拒绝恢复", FullBackup_TamperDetection));
+            list.Add(new KeyValuePair<string, Action>("完整备份：恢复中途失败（附件/归档已切换 / 数据库已写入）自动回滚数据库、附件与正式归档", FullBackup_RestoreFailure_RollsBackBoth));
             list.Add(new KeyValuePair<string, Action>("完整备份：保护性备份失败中止恢复；附件缺失时创建明确失败不生成“完整备份成功”", FullBackup_AnomaliesAndProtectiveFailure));
             list.Add(new KeyValuePair<string, Action>("旧格式 .db 恢复明确提示不含附件且不回滚附件库", LegacyDbRestore_DoesNotTouchAttachments));
             list.Add(new KeyValuePair<string, Action>("软件更新：操作类型校验、条件字段、旧数据推断与报告/归档一致", SoftwareUpdate_OperationType));
