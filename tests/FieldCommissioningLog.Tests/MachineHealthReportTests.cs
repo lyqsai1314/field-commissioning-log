@@ -71,10 +71,14 @@ namespace FieldCommissioningLog.Tests
         {
             var older = Entry("Machine-A", "TASK-CASE", "项目", 3, 5, time: "2026-12-30 10:00");
             older.ExporterUserId = "user-1";
+            older.TaskNoRecognized = true;
+            older.MachineIdentity = ArchiveStatsRules.MachineIdentity(older);
             older.ExportTimeUtc = "2026-12-30T02:00:00Z";
             older.Parsed = true;
             var latest = Entry(" machine-a ", "TASK-CASE", "项目", 5, 5, time: "2026-12-31 10:00");
             latest.ExporterUserId = "user-1";
+            latest.TaskNoRecognized = true;
+            latest.MachineIdentity = ArchiveStatsRules.MachineIdentity(latest);
             latest.ExportTimeUtc = "2026-12-31T02:00:00Z";
             latest.Parsed = true;
 
