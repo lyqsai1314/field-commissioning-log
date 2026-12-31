@@ -38,6 +38,8 @@ namespace FieldCommissioningLog.Tests
             AssertEx.Equal(1, zhang.ProjectCount);
             AssertEx.Equal(2, zhang.MachineCount);
             AssertEx.Equal(2, zhang.SourceArchiveCount);
+            AssertEx.Equal(8, zhang.StatusCompleted);
+            AssertEx.Equal(2, zhang.StatusAbnormal);
             AssertEx.Equal("2026-12-01 09:00:00", zhang.FirstActionText);
             AssertEx.Equal("2026-12-02 10:00:00", zhang.LastActionText);
 
@@ -45,6 +47,7 @@ namespace FieldCommissioningLog.Tests
             AssertEx.Equal(2, personalMachines.Count);
             AssertEx.Equal(5, personalMachines.Single(x => x.MachineName == "机台A").ActionCount);
             AssertEx.Equal(3, personalMachines.Single(x => x.MachineName == "机台B").ActionCount);
+            AssertEx.Equal(5, personalMachines.Single(x => x.MachineName == "机台A").StatusCompleted);
             AssertEx.True(personalMachines.All(x => x.PersonKey == zhang.IdentityKey));
             AssertEx.Equal(0, service.BuildPersonMachines(aggregate, "不存在|E99").Count);
         }
@@ -76,6 +79,8 @@ namespace FieldCommissioningLog.Tests
                         Name = person,
                         EmployeeNo = employeeNo,
                         ActionCount = actions,
+                        StatusCompleted = actions,
+                        StatusAbnormal = 1,
                         FirstActionText = first,
                         LastActionText = last
                     }
