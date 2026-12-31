@@ -242,7 +242,6 @@ namespace FieldCommissioningLog.Views
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
-            Grid.SetColumn(Text(label, MutedBrush, 12), 0);
             var labelText = Text(label, MutedBrush, 12);
             Grid.SetColumn(labelText, 0);
             row.Children.Add(labelText);
@@ -299,6 +298,20 @@ namespace FieldCommissioningLog.Views
             left.Children.Add(Text(name, TextBrush, 12, FontWeights.SemiBold));
             left.Children.Add(Text(archives + " 份归档 · 完成 " + completed + " / " + active
                 + " · 异常 " + abnormal + " · 未完成 " + notCompleted, MutedBrush, 10));
+            var track = new Border
+            {
+                Background = Brush("#EEF1F5"), CornerRadius = new CornerRadius(4),
+                Height = 7, Width = 250, HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 7, 0, 0)
+            };
+            track.Child = new Border
+            {
+                Background = rate.HasValue && rate.Value >= 100 ? SuccessBrush : AccentBrush,
+                CornerRadius = new CornerRadius(4), Height = 7,
+                Width = rate.HasValue ? 250.0 * Math.Max(0, Math.Min(100, rate.Value)) / 100.0 : 0,
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
+            left.Children.Add(track);
             grid.Children.Add(left);
             var right = Text(rate.HasValue ? rate.Value + "%" : "—", rate.HasValue && rate.Value >= 100 ? SuccessBrush : AccentBrush, 15, FontWeights.SemiBold);
             right.VerticalAlignment = VerticalAlignment.Center;
