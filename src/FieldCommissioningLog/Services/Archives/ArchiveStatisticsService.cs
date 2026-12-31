@@ -507,7 +507,7 @@ namespace FieldCommissioningLog.Services
             // 同一任务编号出现在不同机台（单机单装复用编号）时各机台事件集相互独立，必须都保留，不得按任务编号合并丢失；
             // 同一机台任务的多导出视图事件集相同，只取最新一份防重复累计。
             agg.LatestPerTask = agg.Trusted
-                .GroupBy(e => e.MachineIdentity, StringComparer.Ordinal)
+                .GroupBy(e => e.MachineIdentity, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.OrderByDescending(ArchiveStatsRules.VersionSortKey).First())
                 .ToList();
 
