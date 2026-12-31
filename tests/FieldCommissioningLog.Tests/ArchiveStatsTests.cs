@@ -31,6 +31,7 @@ namespace FieldCommissioningLog.Tests
             list.Add(new KeyValuePair<string, Action>("归档统计：机台按任务+机台文本组合识别不按名称合并；空项目/空机台归类不丢弃", Stats_Machine_Project_Identity));
             list.Add(new KeyValuePair<string, Action>("归档统计：缺少机台标识时按归档文件隔离，不自动去重", Stats_MissingMachine_Identity));
             list.Add(new KeyValuePair<string, Action>("归档统计：members.json 缺失时仍保留 history 执行人", Stats_MergeExecutors_WithoutMembersPayload));
+            list.Add(new KeyValuePair<string, Action>("机台体检：同一机台名称跨任务编号与项目汇总，排除无机台名称记录", MachineHealth_CrossTaskProject));
             list.Add(new KeyValuePair<string, Action>("归档统计：口径规则单元校验（完成率分母/去重键/人员键/签名分层）", Stats_Rules_Unit));
         }
 
@@ -675,6 +676,54 @@ namespace FieldCommissioningLog.Tests
             AssertEx.Equal(1, merged.Count, "members.json 是可选载荷，不能阻断 history 中已识别的执行人");
             AssertEx.Equal("张三", merged[0].Name);
             AssertEx.Equal(2, merged[0].ActionCount);
+        }
+
+        private static void MachineHealth_CrossTaskProject()
+        {
+            var aggregate = new ArchiveStatsAggregate();
+            aggregate.LatestPerTask = new List<ArchiveStatsEntry>
+            {
+                new ArchiveStatsEntry
+                {
+                    TaskNo = "T-001", TaskName = "换型调试", ProjectName = "项目甲", MachineName = "机台 A",
+                    ActiveItems = 3, Completed = 2, NotCompleted = 1, ExportTimeText = "2026-12-30 10:00"
+                },
+                new ArchiveStatsEntry
+                {
+                    TaskNo = "T-102", TaskName = "软件升级", ProjectName = "项目乙", MachineName = " 机台 a ",
+                    ActiveItems = 4, Completed = 4, IssueCount = 2, OpenIssueCount = 1,
+                    UpdateCount = 1, ExportTimeText = "2026-12-31 09:00"
+                },
+                new ArchiveStatsEntry
+                {
+                    TaskNo = "T-003", TaskName = "另一台设备", ProjectName = "项目甲", MachineName = "机台 B",
+                    ActiveItems = 2, Completed = 2, ExportTimeText = "2026-12-31 08:00"
+                },
+                new ArchiveStatsEntry
+                {
+                    TaskNo = "T-004", TaskName = "未填写机台", ProjectName = "项目丙", MachineName = ArchiveStatsRules.NoMachine,
+                    ActiveItems = 5, Completed = 5
+                }
+            };
+            // Counted 中的历史版本不应再次参与机台体检；构建器只读取 LatestPerTask。
+            aggregate.Counted = new List<ArchiveStatsEntry>
+            {
+                new ArchiveStatsEntry { TaskNo = "T-001", MachineName = "机台 A", ActiveItems = 99, Completed = 99 }
+            };
+
+            var rows = new MachineHealthReportService().Build(aggregate);
+            AssertEx.Equal(2, rows.Count, "同一机台跨任务/项目合并；缺少机台名称的归档不猜测归属");
+            var machineA = rows.First(x => string.Equals(x.MachineName, "机台 A", StringComparison.OrdinalIgnoreCase));
+            AssertEx.Equal(2, machineA.TaskCount, "同一物理机台的两个任务都应纳入");
+            AssertEx.Equal(6, machineA.ActiveItems, "只累计最新任务归档视图，不使用 Counted 历史集合");
+            AssertEx.Equal(6, machineA.Completed);
+            AssertEx.Equal(1, machineA.NotCompleted);
+            AssertEx.Equal(1, machineA.OpenIssueCount);
+            AssertEx.Equal(1, machineA.UpdateCount);
+            AssertEx.Equal("需处理", machineA.HealthStatus, "未关闭问题应将机台提升为需处理");
+            AssertEx.True(machineA.ProjectsText.Contains("项目甲") && machineA.ProjectsText.Contains("项目乙"),
+                "跨项目归档应合并展示涉及项目");
+            AssertEx.Equal(1, rows.First(x => x.MachineName == "机台 B").TaskCount);
         }
 
         private static void Stats_Rules_Unit()
