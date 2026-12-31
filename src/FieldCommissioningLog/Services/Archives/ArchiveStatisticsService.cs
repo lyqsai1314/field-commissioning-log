@@ -25,6 +25,25 @@ namespace FieldCommissioningLog.Services
         public string IdentityKey { get { return ArchiveStatsRules.PersonKey(Name, EmployeeNo); } }
     }
 
+    /// <summary>可追溯到原归档的实际执行/复核事件。</summary>
+    public sealed class ArchiveStatsExecutionRecord
+    {
+        public string PersonKey { get; set; }
+        public string PersonName { get; set; }
+        public string EmployeeNo { get; set; }
+        public string ActionType { get; set; }
+        public string CheckCode { get; set; }
+        public string ItemName { get; set; }
+        public string StatusText { get; set; }
+        public string TimeText { get; set; }
+        public string Remark { get; set; }
+        public string FilePath { get; set; }
+        public string TaskNo { get; set; }
+        public string MachineIdentity { get; set; }
+        public string MachineName { get; set; }
+        public string ProjectName { get; set; }
+    }
+
     /// <summary>
     /// 单份 .fclogx 归档的可信统计条目（阶段 2 统计口径的唯一数据源）。
     /// 全部字段来自归档快照本身（ArchiveVerifier 校验后的载荷 JSON），不读取当前工作台状态。
@@ -90,6 +109,7 @@ namespace FieldCommissioningLog.Services
         // ---------- 人员 ----------
         /// <summary>实际执行人（ActionCount&gt;0）；为空表示该归档没有可确认的执行事件。</summary>
         public List<ArchiveStatsExecutor> Executors { get; set; }
+        public List<ArchiveStatsExecutionRecord> ExecutionRecords { get; set; }
         /// <summary>members.json 是否存在且解析成功（false 时人员统计标注“人员信息不完整”）。</summary>
         public bool HasMemberPayload { get; set; }
 
@@ -97,6 +117,7 @@ namespace FieldCommissioningLog.Services
         {
             Problems = new List<string>();
             Executors = new List<ArchiveStatsExecutor>();
+            ExecutionRecords = new List<ArchiveStatsExecutionRecord>();
         }
 
         /// <summary>统计版本去重键（同一机台任务 + 同一导出人只计最新一份；任务编号或机台标识缺失时按文件隔离）。</summary>
@@ -418,7 +439,10 @@ namespace FieldCommissioningLog.Services
                         {
                             if (ev == null) continue;
                             if (!IsExecutionEvent(ev.EventText)) continue;
-                            Touch(entry.Executors, ev.OperatorText, ev.TimeText, StatusAfterChange(ev.StatusChangeText));
+                            string status = StatusAfterChange(ev.StatusChangeText);
+                            Touch(entry.Executors, ev.OperatorText, ev.TimeText, status);
+                            entry.ExecutionRecords.Add(CreateExecutionRecord(entry, ev.OperatorText, ev.EventText,
+                                ev.Code, ev.Name, status, ev.TimeText, ev.Remark));
                         }
                     }
                     if (history.Reviews != null)
@@ -427,6 +451,8 @@ namespace FieldCommissioningLog.Services
                         {
                             if (rw == null) continue;
                             Touch(entry.Executors, rw.ReviewerText, rw.TimeText);
+                            entry.ExecutionRecords.Add(CreateExecutionRecord(entry, rw.ReviewerText, "验收复核",
+                                rw.Code, rw.Name, rw.ResultText, rw.TimeText, rw.Remark));
                         }
                     }
                     entry.Executors.Sort((a, b) => b.ActionCount.CompareTo(a.ActionCount));
@@ -556,6 +582,37 @@ namespace FieldCommissioningLog.Services
                     v != null ? Convert.ToString(v) : string.Empty));
             }
             return fields;
+        }
+
+        private static ArchiveStatsExecutionRecord CreateExecutionRecord(ArchiveStatsEntry entry, string operatorText,
+            string actionType, string checkCode, string itemName, string statusText, string timeText, string remark)
+        {
+            string text = (operatorText ?? string.Empty).Trim();
+            string name = text;
+            string employeeNo = string.Empty;
+            int open = text.IndexOf('（'), close = text.LastIndexOf('）');
+            if (open > 0 && close == text.Length - 1 && close > open)
+            {
+                name = text.Substring(0, open).Trim();
+                employeeNo = text.Substring(open + 1, close - open - 1).Trim();
+            }
+            return new ArchiveStatsExecutionRecord
+            {
+                PersonKey = ArchiveStatsRules.PersonKey(name, employeeNo),
+                PersonName = name,
+                EmployeeNo = employeeNo,
+                ActionType = actionType,
+                CheckCode = checkCode,
+                ItemName = itemName,
+                StatusText = statusText,
+                TimeText = timeText,
+                Remark = remark,
+                FilePath = entry.FilePath,
+                TaskNo = entry.TaskNo,
+                MachineIdentity = entry.MachineIdentity,
+                MachineName = entry.MachineName,
+                ProjectName = entry.ProjectName
+            };
         }
 
         /// <summary>解析「姓名（工号）」操作人文本；解析失败时以原文为键，不猜测归属。</summary>
