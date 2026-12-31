@@ -509,7 +509,9 @@ namespace FieldCommissioningLog.Views
                 Background = primary ? Brush("#3975C6") : Brushes.White,
                 Foreground = primary ? Brushes.White : TextBrush,
                 BorderBrush = primary ? Brush("#3975C6") : BorderBrushSoft,
-                BorderThickness = new Thickness(1)
+                BorderThickness = new Thickness(1),
+                FocusVisualStyle = null,
+                Template = CreateActionButtonTemplate()
             };
             button.Click += handler;
             return button;
