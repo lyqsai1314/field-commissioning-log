@@ -22,6 +22,8 @@ namespace FieldCommissioningLog.Views
         private List<ArchiveStatsEntry> _entries = new List<ArchiveStatsEntry>();
         private ArchiveStatsAggregate _aggregate = new ArchiveStatsAggregate();
 
+        public event Action<ArchiveImportResult> ArchiveImported;
+
         private static readonly Brush PageBrush = Brush("#F4F6F9");
         private static readonly Brush BorderBrushSoft = Brush("#E5E9F0");
         private static readonly Brush TextBrush = Brush("#202938");
@@ -203,7 +205,7 @@ namespace FieldCommissioningLog.Views
                     string meta = e.ProjectName + " · " + (IsMachineIdentified(e) ? e.MachineName : "机台未记录")
                         + " · " + (e.ExportTimeText ?? "时间未记录") + " · " + e.FileName;
                     AddPanelChild(recent, CompactRow(e.TaskNo + "  " + (e.TaskName ?? string.Empty), meta, AccentBrush,
-                        delegate { OpenArchiveLibrary(new[] { e.FilePath }); }));
+                        delegate { OpenArchiveViewer(e.FilePath); }));
                 }
             _content.Children.Add(recent);
 
@@ -369,6 +371,15 @@ namespace FieldCommissioningLog.Views
             };
             button.Click += handler;
             return button;
+        }
+
+        private void OpenArchiveViewer(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return;
+            var window = new ArchiveViewerWindow(_svc, path) { Owner = this };
+            window.ShowDialog();
+            if (window.ImportedResult != null && ArchiveImported != null)
+                ArchiveImported(window.ImportedResult);
         }
 
         private void OpenArchiveLibrary(IEnumerable<string> paths)
