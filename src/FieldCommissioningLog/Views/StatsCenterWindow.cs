@@ -432,6 +432,29 @@ namespace FieldCommissioningLog.Views
                     }
                     if (machine.Sources.Count > 8)
                         AddPanelChild(panel, Text("另有 " + (machine.Sources.Count - 8) + " 份来源归档，完整明细可在导出的 XLSX 中查看。", MutedBrush, 10));
+
+                    var issueRows = machine.Issues ?? new List<MachineHealthIssueRow>();
+                    if (issueRows.Count > 0)
+                    {
+                        AddPanelChild(panel, Text("问题追踪（" + issueRows.Count + " 条，未关闭 " + issueRows.Count(x => !x.IsClosed) + " 条）",
+                            TextBrush, 11, FontWeights.SemiBold));
+                        foreach (var issue in issueRows.OrderBy(x => x.IsClosed).ThenByDescending(x => x.ArchiveTime).Take(10))
+                        {
+                            var capturedIssue = issue;
+                            string issueLine = (issue.IsClosed ? "已关闭" : "处理中") + " · "
+                                + (issue.Title ?? "未命名问题") + " · " + (issue.TaskNo ?? "任务未记录")
+                                + (string.IsNullOrWhiteSpace(issue.MetaText) ? "" : " · " + issue.MetaText);
+                            string issueDetail = (issue.Description ?? "无问题描述").Trim();
+                            if (issueDetail.Length > 100) issueDetail = issueDetail.Substring(0, 100) + "…";
+                            AddPanelChild(panel, CompactRow(issueLine,
+                                issueDetail + " · 处理日志 " + issue.LogCount + " 条 · 点击查看来源归档",
+                                issue.IsClosed ? SuccessBrush : DangerBrush,
+                                delegate { OpenArchiveViewer(capturedIssue.FilePath); }));
+                        }
+                        if (issueRows.Count > 10)
+                            AddPanelChild(panel, Text("另有 " + (issueRows.Count - 10) + " 条问题，完整内容可在 XLSX「机台问题追踪」工作表中查看。",
+                                MutedBrush, 10));
+                    }
                     machineList.Children.Add(panel);
                 }
             };
