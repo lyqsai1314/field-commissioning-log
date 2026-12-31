@@ -18,7 +18,7 @@ namespace FieldCommissioningLog.Services
         public string FileName { get; set; }
         public long FileSize { get; set; }
         public DateTime ModifiedLocal { get; set; }
-        /// <summary>full = 完整备份（数据库+附件）；db = 仅数据库；pre-restore = 恢复前保护性备份；pre-migrate = 迁移前备份。</summary>
+        /// <summary>full = 完整备份（数据库+附件+正式归档）；db = 仅数据库；pre-restore = 恢复前保护性备份；pre-migrate = 迁移前备份。</summary>
         public string Kind { get; set; }
         /// <summary>列表展示的类型文本（清晰区分完整备份与旧格式仅数据库备份）。</summary>
         public string KindText { get; set; }
@@ -35,7 +35,7 @@ namespace FieldCommissioningLog.Services
         public string PackageSha256 { get; set; }
         public int AttachmentCount { get; set; }
         public long AttachmentTotalBytes { get; set; }
-        /// <summary>true 表示数据库与附件库完全一致；保护性备份在当前数据已有异常时为 false。</summary>
+        /// <summary>true 表示数据库、附件库与正式归档库检查无异常；保护性备份在当前数据已有异常时为 false。</summary>
         public bool Complete { get; set; }
         public int AnomalyCount { get; set; }
         public FullBackupVerifyResult Verify { get; set; }
@@ -46,7 +46,7 @@ namespace FieldCommissioningLog.Services
     {
         public bool Success { get; set; }
         public string BackupPath { get; set; }
-        /// <summary>true = 从 .fclbackup 完整备份恢复（数据库 + 附件）；false = 从旧格式 .db 仅恢复数据库。</summary>
+        /// <summary>true = 从 .fclbackup 完整备份恢复（数据库 + 附件 + 正式归档）；false = 从旧格式 .db 仅恢复数据库。</summary>
         public bool IsFullBackup { get; set; }
         public int RestoredAttachmentCount { get; set; }
         /// <summary>完整备份恢复后的附件核对结果（数据库记录数、文件数、缺失/多余/哈希不符）。</summary>
@@ -292,8 +292,8 @@ namespace FieldCommissioningLog.Services
         // =====================================================================
 
         /// <summary>
-        /// 创建完整备份包（数据库一致性快照 + 完整附件库 + manifest + integrity），校验通过后原子改名。
-        /// 严格模式（默认）：数据库附件记录存在缺失文件或哈希不一致时，显式报错且不生成“完整备份成功”。
+        /// 创建完整备份包（数据库一致性快照 + 完整附件库 + 正式归档库 + manifest + integrity），校验通过后原子改名。
+        /// 严格模式（默认）：数据库附件/正式归档记录存在缺失文件或哈希不一致时，显式报错且不生成“完整备份成功”。
         /// </summary>
         public FullBackupCreateResult CreateFullBackup(string label, User user, string sessionId)
         {
