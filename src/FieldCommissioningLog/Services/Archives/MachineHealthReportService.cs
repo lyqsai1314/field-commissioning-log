@@ -25,11 +25,32 @@ namespace FieldCommissioningLog.Services
         public string HealthStatus { get; set; }
         public string LatestArchiveTime { get; set; }
         public List<ArchiveStatsEntry> Sources { get; set; }
+        public List<MachineHealthIssueRow> Issues { get; set; }
 
         public MachineHealthSummaryRow()
         {
             Sources = new List<ArchiveStatsEntry>();
+            Issues = new List<MachineHealthIssueRow>();
         }
+    }
+
+    /// <summary>可追溯到来源归档的机台问题明细。</summary>
+    public sealed class MachineHealthIssueRow
+    {
+        public string MachineName { get; set; }
+        public string ProjectName { get; set; }
+        public string TaskNo { get; set; }
+        public string TaskName { get; set; }
+        public string Title { get; set; }
+        public string MetaText { get; set; }
+        public string Description { get; set; }
+        public string ProcessText { get; set; }
+        public string RetestText { get; set; }
+        public string CloseText { get; set; }
+        public bool IsClosed { get; set; }
+        public int LogCount { get; set; }
+        public string FilePath { get; set; }
+        public string ArchiveTime { get; set; }
     }
 
     /// <summary>
@@ -77,7 +98,26 @@ namespace FieldCommissioningLog.Services
                         CompletionRate = rate,
                         HealthStatus = status,
                         LatestArchiveTime = sources[0].ExportTimeText ?? "时间未记录",
-                        Sources = sources
+                        Sources = sources,
+                        Issues = sources.SelectMany(source => (source.Issues ?? new List<ReportIssueRow>())
+                            .Where(issue => issue != null)
+                            .Select(issue => new MachineHealthIssueRow
+                            {
+                                MachineName = source.MachineName,
+                                ProjectName = source.ProjectName,
+                                TaskNo = source.TaskNo,
+                                TaskName = source.TaskName,
+                                Title = issue.Title,
+                                MetaText = issue.MetaText,
+                                Description = issue.Description,
+                                ProcessText = issue.ProcessText,
+                                RetestText = issue.RetestText,
+                                CloseText = issue.CloseText,
+                                IsClosed = issue.IsClosed,
+                                LogCount = issue.Logs != null ? issue.Logs.Count : 0,
+                                FilePath = source.FilePath,
+                                ArchiveTime = source.ExportTimeText
+                            })).ToList()
                     };
                 })
                 .OrderByDescending(x => x.HealthStatus == "需处理")
