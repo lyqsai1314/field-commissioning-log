@@ -71,7 +71,7 @@ namespace FieldCommissioningLog.Services
     /// - 旧格式 .db：SQLite BackupDatabase 一致性数据库备份（明确标注“仅数据库，不含附件”）；
     /// - 新格式 .fclbackup：数据库一致性快照 + 完整 Attachments/ 附件库 + Archives/ 正式归档 + manifest（逐文件长度/SHA-256）+ integrity 清单；
     ///   创建后自校验再原子改名；恢复前先校验备份包并生成保护性完整备份，采用附件目录暂存切换 + 数据库恢复，失败自动回滚并明确反馈；
-    /// - 附件入库（AttachmentService）与完整备份/恢复快照共用同一协调锁，保证数据库记录与附件文件集合对应。
+    /// - 附件入库、正式归档导出与完整备份/恢复分别通过协调锁串行化，避免文件目录扫描/切换与业务写入交错。
     /// </summary>
     public sealed class BackupService
     {
