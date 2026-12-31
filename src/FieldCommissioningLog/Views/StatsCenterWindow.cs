@@ -349,7 +349,6 @@ namespace FieldCommissioningLog.Views
                 Foreground = TextBrush,
                 ToolTip = "按设备 / 机台名称搜索"
             };
-            machineSearch.TextChanged += delegate { ApplyMachineFilter(); };
             var statusFilter = new ComboBox
             {
                 Height = 34,
@@ -358,7 +357,6 @@ namespace FieldCommissioningLog.Views
                 ItemsSource = new[] { "全部状态", "需处理", "待确认", "正常", "数据不足" },
                 SelectedIndex = 0
             };
-            statusFilter.SelectionChanged += delegate { ApplyMachineFilter(); };
             var machineResultText = Text("", MutedBrush, 11);
             machineResultText.VerticalAlignment = VerticalAlignment.Center;
             machineResultText.Margin = new Thickness(14, 0, 2, 0);
