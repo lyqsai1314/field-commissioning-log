@@ -864,16 +864,45 @@ namespace FieldCommissioningLog.Views
 
         private void OpenArchiveViewer(string path, string checkCode, string itemName)
         {
-            var window = new ArchiveViewerWindow(_svc, path, checkCode, itemName) { Owner = Owner ?? this };
-            window.ShowDialog();
+            var window = new ArchiveViewerWindow(_svc, path, checkCode, itemName);
+            ShowOwnedDialog(window);
             if (window.ImportedResult != null && ArchiveImported != null)
                 ArchiveImported(window.ImportedResult);
         }
 
         private void OpenArchiveLibrary(IEnumerable<string> paths)
         {
-            var window = new ArchiveLibraryWindow(_svc, paths) { Owner = this };
-            window.ShowDialog();
+            var window = new ArchiveLibraryWindow(_svc, paths);
+            ShowOwnedDialog(window);
+        }
+
+        /// <summary>
+        /// 统计页面可能被嵌入归档库窗口，StatsCenterWindow 本身并不一定显示过。
+        /// 必须以当前实际承载该控件的可见窗口作为 Owner，不能回退到 this。
+        /// </summary>
+        private void ShowOwnedDialog(Window dialog)
+        {
+            if (dialog == null) return;
+            var host = Window.GetWindow(this);
+            if (host != null && host.IsVisible && !ReferenceEquals(host, dialog))
+            {
+                dialog.Owner = host;
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            }
+            else
+            {
+                var active = DialogService.ResolveOwner(null);
+                if (active != null && active.IsVisible && !ReferenceEquals(active, dialog))
+                {
+                    dialog.Owner = active;
+                    dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+                }
+                else
+                {
+                    dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                }
+            }
+            dialog.ShowDialog();
         }
 
         private static SolidColorBrush Brush(string color)
