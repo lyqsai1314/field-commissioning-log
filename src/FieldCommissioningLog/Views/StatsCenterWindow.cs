@@ -378,10 +378,13 @@ namespace FieldCommissioningLog.Views
                 DialogService.Warn(Window.GetWindow(this), "导出机台体检汇总", "当前没有可导出的机台体检数据。");
                 return;
             }
+            string reportDir = _svc != null && _svc.Paths != null ? _svc.Paths.ReportsDir : string.Empty;
+            try { if (!string.IsNullOrWhiteSpace(reportDir)) Directory.CreateDirectory(reportDir); } catch { }
             var dialog = new SaveFileDialog
             {
                 Title = "导出机台整体体检汇总",
                 Filter = "Excel 工作簿 (*.xlsx)|*.xlsx",
+                InitialDirectory = reportDir,
                 FileName = "机台整体体检报告_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".xlsx",
                 AddExtension = true,
                 DefaultExt = ".xlsx",
