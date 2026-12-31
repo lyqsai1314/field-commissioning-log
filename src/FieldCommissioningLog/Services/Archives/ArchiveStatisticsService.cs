@@ -154,8 +154,12 @@ namespace FieldCommissioningLog.Services
         {
             if (e == null) return "archive|（空条目）";
             // 任务编号或机台标识缺失时不猜测版本关系，逐份归档独立计数。
-            if (!e.TaskNoRecognized || string.IsNullOrWhiteSpace(e.MachineName)
-                || string.Equals(e.MachineName, NoMachine, StringComparison.Ordinal))
+            bool hasMachineIdentity = !string.IsNullOrWhiteSpace(e.MachineName)
+                && !string.Equals(e.MachineName, NoMachine, StringComparison.Ordinal);
+            bool hasExporterIdentity = !string.IsNullOrWhiteSpace(e.ExporterUserId)
+                || !string.IsNullOrWhiteSpace(e.ExporterName)
+                || !string.IsNullOrWhiteSpace(e.ExporterEmployeeNo);
+            if (!e.TaskNoRecognized || !hasMachineIdentity || !hasExporterIdentity)
                 return "archive|" + ArchiveFileIdentity(e);
             string exporter = !string.IsNullOrWhiteSpace(e.ExporterUserId)
                 ? "u:" + e.ExporterUserId
@@ -492,6 +496,7 @@ namespace FieldCommissioningLog.Services
                 if (e == null || e.Executors == null) continue; // members.json 是可选载荷，执行人以 history.json 实际事件为准
                 foreach (var x in e.Executors)
                 {
+                    if (x == null || string.IsNullOrWhiteSpace(x.IdentityKey)) continue;
                     ArchiveStatsExecutor cur;
                     if (!map.TryGetValue(x.IdentityKey, out cur))
                     {
