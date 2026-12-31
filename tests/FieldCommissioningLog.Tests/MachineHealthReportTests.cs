@@ -127,6 +127,10 @@ namespace FieldCommissioningLog.Tests
             {
                 var entry = Entry("机台-导出", "T-EXPORT", "导出项目", 5, 5);
                 entry.Issues.Add(new ReportIssueRow { Title = "通讯异常", Description = "设备通讯中断", ProcessText = "检查网线", RetestText = "复测正常", CloseText = "已恢复", IsClosed = true });
+                entry.Issues.Add(new ReportIssueRow { Title = "传感器告警", Description = "告警仍待确认", IsClosed = false });
+                // 故意让来源计数字段与明细不一致，验证机台报告以实际追踪明细为准。
+                entry.IssueCount = 99;
+                entry.OpenIssueCount = 99;
                 entry.Updates.Add(new ReportUpdateRow { TimeText = "2026-12-31 08:30:00", SoftwareName = "PLC程序", VersionText = "V2.3", OperatorText = "张工", ResultText = "更新成功", PathsText = @"D:\Update\plc.zip" });
                 entry.Updates.Add(new ReportUpdateRow { TimeText = "2026-12-30T08:30:00Z", SoftwareName = "旧版程序", VersionText = "V2.2" });
                 entry.UpdateCount = 2;
@@ -139,7 +143,10 @@ namespace FieldCommissioningLog.Tests
                 };
                 var rows = new MachineHealthReportService().Build(aggregate);
                 AssertEx.Equal(1, rows.Count, "应生成一台机台汇总");
+                AssertEx.Equal(2, rows[0].IssueCount, "问题总数应与实际追踪明细一致，不受来源计数字段偏差影响");
+                AssertEx.Equal(1, rows[0].OpenIssueCount, "未关闭问题数应按实际问题明细状态计算");
                 AssertEx.Equal(2, rows[0].Updates.Count, "机台汇总应保留真实软件更新明细");
+                AssertEx.Equal(2, rows[0].UpdateCount, "软件更新数应与实际更新追踪明细一致");
                 AssertEx.Equal("PLC程序", rows[0].Updates[0].SoftwareName, "更新软件名称应来自归档载荷");
                 AssertEx.Equal("旧版程序", rows[0].Updates[1].SoftwareName, "机台更新明细应按真实更新时间倒序排列");
                 AssertEx.Equal(entry.FilePath, rows[0].Updates[0].FilePath, "软件更新应保留来源归档路径");
