@@ -269,9 +269,9 @@ namespace FieldCommissioningLog.Services
                             details.Cell(detailRow, 8).Value = source.Abnormal;
                             details.Cell(detailRow, 9).Value = source.NotRecorded;
                             details.Cell(detailRow, 10).Value = source.NotApplicable;
-                            details.Cell(detailRow, 11).Value = source.UpdateCount;
-                            details.Cell(detailRow, 12).Value = source.IssueCount;
-                            details.Cell(detailRow, 13).Value = source.OpenIssueCount;
+                            details.Cell(detailRow, 11).Value = (source.Updates ?? new List<ReportUpdateRow>()).Count(update => update != null);
+                            details.Cell(detailRow, 12).Value = (source.Issues ?? new List<ReportIssueRow>()).Count(issue => issue != null);
+                            details.Cell(detailRow, 13).Value = (source.Issues ?? new List<ReportIssueRow>()).Count(issue => issue != null && !issue.IsClosed);
                             details.Cell(detailRow, 14).Value = source.IntegrityText ?? (source.IntegrityOk ? "通过" : "失败");
                             details.Cell(detailRow, 15).Value = source.SignatureText ?? "未提供";
                             details.Cell(detailRow, 16).Value = source.FilePath ?? string.Empty;
