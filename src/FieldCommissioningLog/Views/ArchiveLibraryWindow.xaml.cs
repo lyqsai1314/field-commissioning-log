@@ -98,7 +98,8 @@ namespace FieldCommissioningLog.Views
             InitializeComponent();
 
             // 统计总览嵌入同一归档工作区，避免统计中心与归档库形成并列子窗口。
-            var overviewWindow = new StatsCenterWindow(svc) { Owner = this };
+            // 统计窗口只作为本窗口的嵌入内容使用，从未独立 Show；不能将尚未显示的本窗口设为其 Owner。
+            var overviewWindow = new StatsCenterWindow(svc);
             overviewWindow.ArchiveImported += result => ImportedResult = result;
             var overviewContent = overviewWindow.DetachContent();
             if (overviewContent != null)
