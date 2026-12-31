@@ -1,0 +1,363 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using FieldCommissioningLog.Services;
+
+namespace FieldCommissioningLog.Views
+{
+    /// <summary>
+    /// 阶段 3 统计中心全局总览。只读本机正式归档目录，不改变现场工作台与归档原文件。
+    /// 项目/人员/机台详情在后续阶段接入同一统计工作区。
+    /// </summary>
+    public sealed class StatsCenterWindow : Window
+    {
+        private readonly AppServices _svc;
+        private readonly StackPanel _content;
+        private TextBlock _sourceText;
+        private List<ArchiveStatsEntry> _entries = new List<ArchiveStatsEntry>();
+        private ArchiveStatsAggregate _aggregate = new ArchiveStatsAggregate();
+
+        private static readonly Brush PageBrush = Brush("#F4F6F9");
+        private static readonly Brush BorderBrushSoft = Brush("#E5E9F0");
+        private static readonly Brush TextBrush = Brush("#202938");
+        private static readonly Brush MutedBrush = Brush("#687386");
+        private static readonly Brush AccentBrush = Brush("#3975C6");
+        private static readonly Brush SuccessBrush = Brush("#31966B");
+        private static readonly Brush WarningBrush = Brush("#D69A31");
+        private static readonly Brush DangerBrush = Brush("#D45B58");
+        private static readonly Brush NeutralBrush = Brush("#9AA4B2");
+
+        public StatsCenterWindow(AppServices svc)
+        {
+            if (svc == null) throw new ArgumentNullException(nameof(svc));
+            _svc = svc;
+            Title = "统计中心 · 全局总览";
+            Width = 1180;
+            Height = 820;
+            MinWidth = 920;
+            MinHeight = 640;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            Background = PageBrush;
+            FontFamily = new FontFamily("Microsoft YaHei UI");
+            BuildLayout();
+            Loaded += delegate { RefreshData(); };
+        }
+
+        private void BuildLayout()
+        {
+            var root = new DockPanel { LastChildFill = true, Background = PageBrush };
+            var header = new Border
+            {
+                Background = Brushes.White,
+                BorderBrush = BorderBrushSoft,
+                BorderThickness = new Thickness(0, 0, 0, 1),
+                Padding = new Thickness(26, 17, 26, 15)
+            };
+            DockPanel.SetDock(header, Dock.Top);
+            var headerGrid = new Grid();
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var titleStack = new StackPanel();
+            titleStack.Children.Add(new TextBlock { Text = "统计中心", FontSize = 22, FontWeight = FontWeights.SemiBold, Foreground = TextBrush });
+            titleStack.Children.Add(new TextBlock { Text = "全局总览 · 基于正式归档的只读统计", FontSize = 12, Foreground = MutedBrush, Margin = new Thickness(0, 5, 0, 0) });
+            headerGrid.Children.Add(titleStack);
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            actions.Children.Add(ActionButton("打开归档库", false, delegate { OpenArchiveLibrary(null); }));
+            actions.Children.Add(ActionButton("刷新数据", true, delegate { RefreshData(); }));
+            Grid.SetColumn(actions, 1);
+            headerGrid.Children.Add(actions);
+            header.Child = headerGrid;
+            root.Children.Add(header);
+
+            var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            _content = new StackPanel { Margin = new Thickness(26, 22, 26, 26) };
+            scroll.Content = _content;
+            root.Children.Add(scroll);
+            Content = root;
+        }
+
+        private void RefreshData()
+        {
+            try
+            {
+                string dir = _svc.Paths.ArchivesDir;
+                var files = Directory.Exists(dir)
+                    ? Directory.GetFiles(dir, "*" + ArchiveFormat.Extension, SearchOption.TopDirectoryOnly)
+                    : new string[0];
+                _entries = _svc.ArchiveStatistics.Build(files);
+                _aggregate = _svc.ArchiveStatistics.Aggregate(_entries, true);
+                RenderOverview();
+            }
+            catch (Exception ex)
+            {
+                _content.Children.Clear();
+                _content.Children.Add(Panel("统计数据读取失败", Text("未能读取本机归档：" + ex.Message, MutedBrush, 13)));
+            }
+        }
+
+        private void RenderOverview()
+        {
+            _content.Children.Clear();
+            var counted = _aggregate.Counted;
+            int machineCount = counted.Where(IsMachineIdentified).Select(e => e.MachineIdentity).Distinct(StringComparer.Ordinal).Count();
+            int projectCount = counted.Where(e => !string.IsNullOrWhiteSpace(e.ProjectName)
+                    && e.ProjectName != ArchiveStatsRules.NoProject)
+                .Select(e => e.ProjectName).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+            int attentionCount = counted.Where(NeedsAttention).Select(e => e.MachineIdentity).Distinct(StringComparer.Ordinal).Count();
+
+            _sourceText = Text("数据来源：本机正式归档目录  ·  只读读取 .fclogx，不修改原始归档", MutedBrush, 12);
+            _sourceText.Margin = new Thickness(0, 0, 0, 16);
+            _content.Children.Add(_sourceText);
+
+            var kpis = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 18) };
+            kpis.Children.Add(Kpi("设备 / 机台", machineCount.ToString(), "按可识别的任务与机台组合", AccentBrush));
+            kpis.Children.Add(Kpi("项目数", projectCount.ToString(), "不含未填写项目", AccentBrush));
+            kpis.Children.Add(Kpi("有效归档", counted.Count.ToString(), "已排除失败、签名风险及历史版本", SuccessBrush));
+            kpis.Children.Add(Kpi("待关注机台", attentionCount.ToString(), "存在异常、未完成或未关闭问题", attentionCount > 0 ? WarningBrush : SuccessBrush));
+            _content.Children.Add(kpis);
+
+            var statusPanel = Panel("检查项总体情况", Text("按有效归档的导出人视图汇总；不适用单独统计，不计入完成率分母。", MutedBrush, 12));
+            var statusGrid = new Grid { Margin = new Thickness(0, 14, 0, 0) };
+            statusGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            statusGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) });
+            var total = Math.Max(0, _aggregate.TotalActive);
+            var rate = _aggregate.CompletionRate.HasValue ? _aggregate.CompletionRate.Value + "%" : "—";
+            var statusBars = new StackPanel();
+            AddStatusBar(statusBars, "完成", _aggregate.TotalCompleted, total, SuccessBrush);
+            AddStatusBar(statusBars, "未完成", _aggregate.TotalNotCompleted, total, WarningBrush);
+            AddStatusBar(statusBars, "异常", _aggregate.TotalAbnormal, total, DangerBrush);
+            AddStatusBar(statusBars, "未记录", _aggregate.TotalNotRecorded, total, NeutralBrush);
+            AddStatusBar(statusBars, "不适用", _aggregate.TotalNotApplicable, total, Brush("#8C83B8"));
+            statusGrid.Children.Add(statusBars);
+            var rateCard = new Border { Background = Brush("#F6F8FC"), CornerRadius = new CornerRadius(10), Padding = new Thickness(18), Margin = new Thickness(18, 0, 0, 0) };
+            var rateStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            rateStack.Children.Add(Text("总体完成率", MutedBrush, 12));
+            rateStack.Children.Add(Text(rate, TextBrush, 30, FontWeights.SemiBold));
+            rateStack.Children.Add(Text(_aggregate.TotalCompleted + " / " + Math.Max(0, total - _aggregate.TotalNotApplicable) + " 项有效检查", MutedBrush, 11));
+            rateCard.Child = rateStack;
+            Grid.SetColumn(rateCard, 1);
+            statusGrid.Children.Add(rateCard);
+            statusPanel.Children.Add(statusGrid);
+            _content.Children.Add(statusPanel);
+
+            var columns = new Grid { Margin = new Thickness(0, 18, 0, 0) };
+            columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.15, GridUnitType.Star) });
+            columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.85, GridUnitType.Star) });
+            var projects = Panel("项目检查情况", Text("按项目汇总有效归档，最多显示前 8 个项目。", MutedBrush, 12));
+            var projectRows = counted.GroupBy(e => e.ProjectName ?? ArchiveStatsRules.NoProject)
+                .Select(g => new
+                {
+                    Name = g.Key,
+                    Active = g.Sum(x => x.ActiveItems),
+                    Completed = g.Sum(x => x.Completed),
+                    NotApplicable = g.Sum(x => x.NotApplicable),
+                    Abnormal = g.Sum(x => x.Abnormal),
+                    NotCompleted = g.Sum(x => x.NotCompleted),
+                    Archives = g.Count()
+                })
+                .OrderByDescending(x => x.Abnormal + x.NotCompleted)
+                .ThenByDescending(x => x.Active)
+                .Take(8).ToList();
+            if (projectRows.Count == 0)
+                projects.Children.Add(Empty("暂无可统计的项目归档"));
+            else
+                foreach (var p in projectRows)
+                {
+                    int? pct = ArchiveStatsRules.CompletionRate(p.Active, p.Completed, p.NotApplicable);
+                    projects.Children.Add(ProjectRow(p.Name, p.Archives, p.Completed, p.Active, pct, p.Abnormal, p.NotCompleted));
+                }
+            columns.Children.Add(projects);
+
+            var attention = Panel("待关注", Text("优先列出存在异常、未完成或未关闭问题的机台归档。", MutedBrush, 12));
+            var attentionRows = counted.Where(NeedsAttention)
+                .OrderByDescending(e => e.Abnormal)
+                .ThenByDescending(e => e.NotCompleted)
+                .ThenByDescending(e => e.OpenIssueCount)
+                .Take(8).ToList();
+            if (attentionRows.Count == 0)
+                attention.Children.Add(Empty("当前没有待关注归档"));
+            else
+                foreach (var e in attentionRows)
+                {
+                    string machine = IsMachineIdentified(e) ? e.MachineName : "机台未记录";
+                    string detail = e.ProjectName + " · " + e.TaskNo + " · 异常 " + e.Abnormal
+                        + " / 未完成 " + e.NotCompleted + " / 未关闭问题 " + e.OpenIssueCount;
+                    attention.Children.Add(CompactRow(machine, detail, DangerBrush));
+                }
+            Grid.SetColumn(attention, 1);
+            columns.Children.Add(attention);
+            _content.Children.Add(columns);
+
+            var recent = Panel("最近归档", Text("按归档导出时间排序，展示最新 8 份有效归档。", MutedBrush, 12));
+            var recentRows = counted.OrderByDescending(ArchiveStatsRules.VersionSortKey).Take(8).ToList();
+            if (recentRows.Count == 0)
+                recent.Children.Add(Empty("暂无可显示的有效归档"));
+            else
+                foreach (var e in recentRows)
+                {
+                    string meta = e.ProjectName + " · " + (IsMachineIdentified(e) ? e.MachineName : "机台未记录")
+                        + " · " + (e.ExportTimeText ?? "时间未记录") + " · " + e.FileName;
+                    recent.Children.Add(CompactRow(e.TaskNo + "  " + (e.TaskName ?? string.Empty), meta, AccentBrush,
+                        delegate { OpenArchiveLibrary(new[] { e.FilePath }); }));
+                }
+            _content.Children.Add(recent);
+
+            if (_aggregate.Failed.Count > 0 || _aggregate.SignatureRisk.Count > 0)
+            {
+                var excluded = Panel("未计入正常统计的归档", Text("以下归档仍保留原文件，可在归档库中查看具体原因。", MutedBrush, 12));
+                if (_aggregate.Failed.Count > 0)
+                    excluded.Children.Add(CompactRow("校验或载荷失败", _aggregate.Failed.Count + " 份归档已排除", DangerBrush,
+                        delegate { OpenArchiveLibrary(_aggregate.Failed.Select(x => x.FilePath).ToArray()); }));
+                if (_aggregate.SignatureRisk.Count > 0)
+                    excluded.Children.Add(CompactRow("签名风险", _aggregate.SignatureRisk.Count + " 份归档已隔离", WarningBrush,
+                        delegate { OpenArchiveLibrary(_aggregate.SignatureRisk.Select(x => x.FilePath).ToArray()); }));
+                _content.Children.Add(excluded);
+            }
+
+            if (_entries.Count == 0)
+                _content.Children.Add(Panel("暂无归档数据", Empty("本机归档目录中尚未找到 .fclogx 文件。完成现场任务并导出正式归档后，这里会自动显示统计结果。")));
+        }
+
+        private static bool IsMachineIdentified(ArchiveStatsEntry e)
+        {
+            return e != null && !string.IsNullOrWhiteSpace(e.MachineName)
+                && e.MachineName != ArchiveStatsRules.NoMachine;
+        }
+
+        private static bool NeedsAttention(ArchiveStatsEntry e)
+        {
+            return e != null && (e.Abnormal > 0 || e.NotCompleted > 0 || e.OpenIssueCount > 0);
+        }
+
+        private static void AddStatusBar(Panel parent, string label, int count, int total, Brush color)
+        {
+            var row = new Grid { Margin = new Thickness(0, 5, 12, 5) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
+            Grid.SetColumn(Text(label, MutedBrush, 12), 0);
+            var labelText = Text(label, MutedBrush, 12);
+            Grid.SetColumn(labelText, 0);
+            row.Children.Add(labelText);
+            var track = new Border { Background = Brush("#EEF1F5"), CornerRadius = new CornerRadius(5), Height = 10, VerticalAlignment = VerticalAlignment.Center };
+            var fill = new Border { Background = color, CornerRadius = new CornerRadius(5), Height = 10, HorizontalAlignment = HorizontalAlignment.Left, Width = total > 0 ? 360.0 * count / total : 0 };
+            track.Child = fill;
+            Grid.SetColumn(track, 1);
+            row.Children.Add(track);
+            var value = Text(count.ToString("N0"), TextBrush, 12, FontWeights.SemiBold);
+            value.HorizontalAlignment = HorizontalAlignment.Right;
+            Grid.SetColumn(value, 2);
+            row.Children.Add(value);
+            parent.Children.Add(row);
+        }
+
+        private static Border Kpi(string label, string value, string note, Brush accent)
+        {
+            var stack = new StackPanel();
+            stack.Children.Add(Text(label, MutedBrush, 12));
+            stack.Children.Add(Text(value, TextBrush, 27, FontWeights.SemiBold));
+            stack.Children.Add(Text(note, MutedBrush, 10));
+            return new Border
+            {
+                Background = Brushes.White, BorderBrush = BorderBrushSoft, BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(10), Padding = new Thickness(17, 14, 17, 13),
+                Margin = new Thickness(0, 0, 12, 0), Child = stack
+            };
+        }
+
+        private static Border Panel(string title, UIElement subtitle)
+        {
+            var stack = new StackPanel();
+            stack.Children.Add(Text(title, TextBrush, 15, FontWeights.SemiBold));
+            if (subtitle != null) stack.Children.Add(subtitle);
+            return new Border
+            {
+                Background = Brushes.White, BorderBrush = BorderBrushSoft, BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(10), Padding = new Thickness(18), Child = stack
+            };
+        }
+
+        private static UIElement ProjectRow(string name, int archives, int completed, int active, int? rate, int abnormal, int notCompleted)
+        {
+            var grid = new Grid { Margin = new Thickness(0, 12, 0, 0) };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var left = new StackPanel();
+            left.Children.Add(Text(name, TextBrush, 12, FontWeights.SemiBold));
+            left.Children.Add(Text(archives + " 份归档 · 完成 " + completed + " / " + active
+                + " · 异常 " + abnormal + " · 未完成 " + notCompleted, MutedBrush, 10));
+            grid.Children.Add(left);
+            var right = Text(rate.HasValue ? rate.Value + "%" : "—", rate.HasValue && rate.Value >= 100 ? SuccessBrush : AccentBrush, 15, FontWeights.SemiBold);
+            right.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(right, 1);
+            grid.Children.Add(right);
+            return grid;
+        }
+
+        private static UIElement CompactRow(string title, string detail, Brush accent, Action action = null)
+        {
+            var stack = new StackPanel();
+            stack.Children.Add(Text(title, TextBrush, 12, FontWeights.SemiBold));
+            stack.Children.Add(Text(detail, MutedBrush, 10));
+            var border = new Border
+            {
+                Background = Brush("#FAFBFD"), BorderBrush = BorderBrushSoft, BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(7), Padding = new Thickness(11, 9, 11, 9),
+                Margin = new Thickness(0, 10, 0, 0), Child = stack
+            };
+            if (action == null) return border;
+            var button = new Button
+            {
+                Content = border, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+                Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Cursor = System.Windows.Input.Cursors.Hand
+            };
+            button.Click += delegate { action(); };
+            return button;
+        }
+
+        private static UIElement Empty(string message)
+        {
+            return Text(message, MutedBrush, 12);
+        }
+
+        private static TextBlock Text(string value, Brush foreground, double size, FontWeight? weight = null)
+        {
+            return new TextBlock
+            {
+                Text = value ?? string.Empty, Foreground = foreground, FontSize = size,
+                FontWeight = weight ?? FontWeights.Normal, TextWrapping = TextWrapping.Wrap
+            };
+        }
+
+        private static Button ActionButton(string label, bool primary, RoutedEventHandler handler)
+        {
+            var button = new Button
+            {
+                Content = label, Height = 34, MinWidth = 92, Margin = new Thickness(8, 0, 0, 0),
+                Padding = new Thickness(12, 0, 12, 0), Cursor = System.Windows.Input.Cursors.Hand,
+                Background = primary ? Brush("#3975C6") : Brushes.White,
+                Foreground = primary ? Brushes.White : TextBrush,
+                BorderBrush = primary ? Brush("#3975C6") : BorderBrushSoft,
+                BorderThickness = new Thickness(1)
+            };
+            button.Click += handler;
+            return button;
+        }
+
+        private void OpenArchiveLibrary(IEnumerable<string> paths)
+        {
+            var window = new ArchiveLibraryWindow(_svc, paths) { Owner = this };
+            window.ShowDialog();
+        }
+
+        private static SolidColorBrush Brush(string color)
+        {
+            return new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
+        }
+    }
+}
