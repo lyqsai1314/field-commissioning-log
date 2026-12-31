@@ -62,7 +62,7 @@ namespace FieldCommissioningLog
             catch (Exception ex)
             {
                 LogService.Error("启动失败", ex);
-                DialogService.Error(null, "现场调试台账", "程序启动失败：" + ex.Message + "\n\n日志文件位于数据目录的 Logs/ 下。");
+                DialogService.Error(null, "现场调试台账", "程序启动失败：" + ex.Message + "\n\n如果数据目录已成功初始化，可在其中的 Logs/ 查看日志；若配置读取阶段失败，可能尚未创建本次启动日志。");
                 Shutdown(3);
             }
         }
