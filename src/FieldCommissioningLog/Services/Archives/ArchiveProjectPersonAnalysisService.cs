@@ -154,6 +154,20 @@ namespace FieldCommissioningLog.Services
                 .ToList();
         }
 
+        public List<ArchiveStatsExecutionRecord> BuildRecentExecutions(ArchiveStatsAggregate aggregate, string personKey,
+            string machineIdentity = null, int limit = 30)
+        {
+            if (aggregate == null || string.IsNullOrWhiteSpace(personKey))
+                return new List<ArchiveStatsExecutionRecord>();
+            return (aggregate.LatestPerTask ?? new List<ArchiveStatsEntry>())
+                .Where(e => machineIdentity == null || string.Equals(e.MachineIdentity, machineIdentity, StringComparison.Ordinal))
+                .SelectMany(e => e.ExecutionRecords ?? new List<ArchiveStatsExecutionRecord>())
+                .Where(x => x != null && string.Equals(x.PersonKey, personKey, StringComparison.Ordinal))
+                .OrderByDescending(x => x.TimeText ?? string.Empty, StringComparer.Ordinal)
+                .Take(Math.Max(1, limit))
+                .ToList();
+        }
+
         public List<ArchivePersonMachineAnalysis> BuildPersonMachines(ArchiveStatsAggregate aggregate, string personKey)
         {
             if (aggregate == null || string.IsNullOrWhiteSpace(personKey))
