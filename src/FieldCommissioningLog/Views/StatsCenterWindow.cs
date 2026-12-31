@@ -449,7 +449,7 @@ namespace FieldCommissioningLog.Views
                     + (string.IsNullOrWhiteSpace(record.StatusText) ? "" : " · " + record.StatusText)
                     + (string.IsNullOrWhiteSpace(record.Remark) ? "" : " · " + record.Remark);
                 AddPanelChild(recentPanel, CompactRow(title, detail, AccentBrush,
-                    delegate { OpenArchiveViewer(record.FilePath); }));
+                    delegate { OpenArchiveViewer(record); }));
             }
             _content.Children.Add(recentPanel);
         }
@@ -474,7 +474,7 @@ namespace FieldCommissioningLog.Views
                     + (record.ItemName ?? record.ActionType);
                 string detail = (record.TimeText ?? "时间未记录") + " · " + record.ActionType
                     + (string.IsNullOrWhiteSpace(record.Remark) ? "" : " · " + record.Remark);
-                AddPanelChild(panel, CompactRow(title, detail, AccentBrush, delegate { OpenArchiveViewer(record.FilePath); }));
+                AddPanelChild(panel, CompactRow(title, detail, AccentBrush, delegate { OpenArchiveViewer(record); }));
             }
             _content.Children.Add(panel);
         }
@@ -518,7 +518,7 @@ namespace FieldCommissioningLog.Views
                     + (string.IsNullOrWhiteSpace(record.StatusText) ? "" : " · " + record.StatusText)
                     + (string.IsNullOrWhiteSpace(record.Remark) ? "" : " · " + record.Remark);
                 AddPanelChild(recentPanel, CompactRow(title, detail, AccentBrush,
-                    delegate { OpenArchiveViewer(record.FilePath); }));
+                    delegate { OpenArchiveViewer(record); }));
             }
             _content.Children.Add(recentPanel);
             var panel = Panel("个人执行来源归档", null);
@@ -803,7 +803,18 @@ namespace FieldCommissioningLog.Views
         private void OpenArchiveViewer(string path)
         {
             if (string.IsNullOrWhiteSpace(path)) return;
-            var window = new ArchiveViewerWindow(_svc, path) { Owner = Owner ?? this };
+            OpenArchiveViewer(path, null, null);
+        }
+
+        private void OpenArchiveViewer(ArchiveStatsExecutionRecord record)
+        {
+            if (record == null || string.IsNullOrWhiteSpace(record.FilePath)) return;
+            OpenArchiveViewer(record.FilePath, record.CheckCode, record.ItemName);
+        }
+
+        private void OpenArchiveViewer(string path, string checkCode, string itemName)
+        {
+            var window = new ArchiveViewerWindow(_svc, path, checkCode, itemName) { Owner = Owner ?? this };
             window.ShowDialog();
             if (window.ImportedResult != null && ArchiveImported != null)
                 ArchiveImported(window.ImportedResult);
