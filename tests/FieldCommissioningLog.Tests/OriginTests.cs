@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using ClosedXML.Excel;
 using FieldCommissioningLog.Data;
 using FieldCommissioningLog.Helpers;
@@ -19,6 +20,7 @@ namespace FieldCommissioningLog.Tests
             list.Add(new KeyValuePair<string, Action>("§7.5 个人归属：仅创建者本人可修改/撤销本人新增条目，他人被拒绝", Origin_ManualOwnerOnly));
             list.Add(new KeyValuePair<string, Action>("§7.5 替换清单：旧批次与原始快照/个人变更保留，新批次作为新来源版本", Origin_ReplaceList_Traceability));
             list.Add(new KeyValuePair<string, Action>("§7.5 一致性：来源基线与个人变更在数据库、界面口径、PDF 报告数据与 XLSX 中一致", Origin_Consistency_Db_Report_Xlsx_Pdf));
+            list.Add(new KeyValuePair<string, Action>("§7.5 修订异常：AfterJson 损坏时有效视图退回来源内容并写入 Logs 日志", Origin_CorruptRevision_Fallback_Log));
             list.Add(new KeyValuePair<string, Action>("§7.6 更新履历：两个本地账号共享全部更新条目及操作人/时间，修改/补充保留历史", Updates_SharedAcrossAccounts));
         }
 
@@ -36,6 +38,56 @@ namespace FieldCommissioningLog.Tests
                 DefaultRemark = it.DefaultRemark,
                 Supplement = string.Empty
             };
+        }
+
+        /// <summary>修订 AfterJson 损坏（历史异常数据）时：有效视图退回来源内容、不崩溃，且必须写入 Logs 日志留痕。</summary>
+        private static void Origin_CorruptRevision_Fallback_Log()
+        {
+            using (var env = new TestEnv())
+            {
+                LogService.Init(env.Paths.LogsDir);
+                try
+                {
+                    var (u1, sid1) = env.NewUserAndLogin("王强", "E7201");
+                    var (u2, sid2) = env.NewUserAndLogin("赵敏", "E7202");
+                    string taskId = TestData.CreateTask(env, u1, sid1, "OR-010", "修订异常退回测试", "V1",
+                        TestData.RowSpec("OR-010", "检查急停按钮", "按下后立即停机", "是", "", "电气", "OP20"));
+                    var item = env.S.Tasks.ListItems(taskId).Single();
+
+                    // 正常产生一条个人修订
+                    env.Clock.Advance(TimeSpan.FromMinutes(1));
+                    var f = FieldsOf(item);
+                    f.ItemName = "检查急停按钮（修订）";
+                    f.CheckStandard = "按下后 0.5 秒内停机";
+                    AssertEx.True(env.S.Execution.UpdateItem(u2, sid2, item.TaskItemId, f, "破坏前的正常修订"));
+                    AssertEx.Equal(1, env.S.Tasks.ListItemChanges(taskId).Count);
+
+                    // 直接在数据库中把该修订记录的 AfterJson 破坏（模拟历史异常数据）
+                    env.S.Db.Write((c, t) => Sql.Exec(c, t,
+                        "UPDATE item_changes SET after_json = '{\"检查项目\": 损坏的JSON' WHERE task_item_id = @id;",
+                        ("@id", item.TaskItemId)));
+
+                    // 解析失败：修订人有效视图退回来源内容，不抛异常、不崩溃
+                    var changes = env.S.Tasks.ListItemChanges(taskId);
+                    var effU2 = ItemContentResolver.Effective(item, changes, u2.UserId);
+                    AssertEx.Equal("检查急停按钮", effU2.ItemName, "AfterJson 损坏时修订人有效视图应退回来源内容");
+                    AssertEx.Equal("按下后立即停机", effU2.CheckStandard, "AfterJson 损坏时标准字段也应退回来源内容");
+                    var effU1 = ItemContentResolver.Effective(item, changes, u1.UserId);
+                    AssertEx.Equal("检查急停按钮", effU1.ItemName, "他人有效视图不受损坏修订影响");
+
+                    // 留痕：必须写入 Logs 日志（避免损坏修订被静默忽略）
+                    string logFile = Path.Combine(env.Paths.LogsDir, "app-" + DateTime.Now.ToString("yyyyMMdd") + ".log");
+                    AssertEx.True(File.Exists(logFile), "AfterJson 解析失败必须写入 Logs 日志文件: " + logFile);
+                    string logText = File.ReadAllText(logFile, Encoding.UTF8);
+                    AssertEx.Contains("AfterJson 解析失败", logText, "日志应包含修订解析失败标记");
+                    AssertEx.Contains(item.TaskItemId, logText, "日志应记录出问题的条目 ID");
+                    AssertEx.Contains("WARN", logText, "解析失败应为 WARN 级别");
+                }
+                finally
+                {
+                    LogService.Init(null); // 还原：不影响其他用例写日志
+                }
+            }
         }
 
         private static void Origin_ImportImmutable_Changes()

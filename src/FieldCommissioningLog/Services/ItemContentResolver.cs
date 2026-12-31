@@ -69,8 +69,14 @@ namespace FieldCommissioningLog.Services
             {
                 afterRaw = JsonHelper.DeserializeDict(rev.AfterJson);
             }
-            catch
+            catch (Exception ex)
             {
+                // 修订 JSON 损坏时退回来源内容（保证展示/导出不中断），
+                // 但必须写入 Logs 日志留痕，避免损坏的修订记录被静默忽略、用户误以为修订不存在。
+                LogService.Warn("个人修订 AfterJson 解析失败，已退回来源内容。TaskItemId=" + rev.TaskItemId
+                    + " ChangeId=" + rev.ChangeId + " VersionAfter=" + rev.VersionAfter
+                    + " OperatorUserId=" + rev.OperatorUserId
+                    + " | " + ex.GetType().Name + ": " + ex.Message);
                 return clone;
             }
             if (afterRaw == null) return clone;

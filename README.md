@@ -29,7 +29,7 @@ V1.0 已实现并可运行，仓库内包含：
 | 内容 | 位置 |
 |---|---|
 | WPF 主程序（C# / .NET Framework 4.8 / x64） | `src/FieldCommissioningLog/` |
-| 自动化测试（64 项，控制台程序） | `tests/FieldCommissioningLog.Tests/` |
+| 自动化测试（65 项，控制台程序） | `tests/FieldCommissioningLog.Tests/` |
 | 单 EXE 便携版（x64） | `publish/FieldCommissioningLog.exe` |
 | 依赖清单与许可证 | `docs/依赖清单与许可证.md` |
 | 构建、测试与发布说明 | `docs/构建与发布说明.md` |
@@ -37,7 +37,7 @@ V1.0 已实现并可运行，仓库内包含：
 已验证（开发机，命令行构建）：
 
 - Debug / Release x64 构建通过，0 警告 0 错误；
-- 自动化测试 Release x64：**64 / 64 通过**（`TOTAL: PASS=64 FAIL=0`）；
+- 自动化测试 Release x64：**65 / 65 通过**（`TOTAL: PASS=65 FAIL=0`）；
 - `publish/FieldCommissioningLog.exe` 单独放入空目录：`--self-test` 自检 PASS（SQLite 外键/WAL/事务/备份、ClosedXML 中文 XLSX、PDFsharp 中文/水印/页码/SHA-256）；首次启动自动创建 `FieldLog_Data/`（`fieldlog.db`、`Attachments/`、`Reports/`、`Backups/`、`Logs/`）；
 - 界面冒烟（开发机自动化操作 + 截图核对，100% 缩放）：登录页、任务工作台、6 个任务页签（含「汇总与导出」3 个子页）与详情弹框、设置页、主要弹窗在 1440×900 下无裁切、无重叠；真实走通「生成新归档 → 无签名导出 → 成功固定结果区 → 单击归档行查看详情 → 只读归档查看器」。
 
@@ -133,7 +133,7 @@ dotnet build FieldCommissioningLog.sln -c Release -p:Platform=x64
 
 # 运行自动化测试（每个用例独立子进程隔离）
 tests\FieldCommissioningLog.Tests\bin\x64\Release\net48\FieldCommissioningLog.Tests.exe
-# 期望输出：TOTAL: PASS=64 FAIL=0
+# 期望输出：TOTAL: PASS=65 FAIL=0
 
 # 发布：把 Release 输出中的单个 EXE 复制到 publish/
 copy src\FieldCommissioningLog\bin\x64\Release\net48\FieldCommissioningLog.exe publish\FieldCommissioningLog.exe
@@ -149,8 +149,8 @@ publish\FieldCommissioningLog.exe --self-test %TEMP%\stage0.txt
 
 | 项 | 结果 |
 |---|---|
-| Release x64 构建 + 测试 | 0 警告 0 错误；`TOTAL: PASS=64 FAIL=0`（含完整备份/恢复/回滚、软件更新操作类型、账号隔离、导入内容两层保护、节流时间回拨防护、执行汇总等） |
-| 发布包单 EXE（publish/FieldCommissioningLog.exe，6,557,696 字节，SHA-256 `a018b297266a6cf007999e6b893dee828199ef35762f1cd25553a5d92daf3ee0`） | 空目录 `--self-test` PASS；首次启动自动创建 `FieldLog_Data/` 五项内容 |
+| Release x64 构建 + 测试 | 0 警告 0 错误；`TOTAL: PASS=65 FAIL=0`（含完整备份/恢复/回滚、软件更新操作类型、账号隔离、导入内容两层保护、修订 JSON 损坏退回来源并留痕、节流时间回拨防护、执行汇总等） |
+| 发布包单 EXE（publish/FieldCommissioningLog.exe，6,557,696 字节，SHA-256 `8bdc85f1471587d2d0fa39800d6e35a2780b28946b95d71eb548ccb8d48b9852`） | 空目录 `--self-test` PASS；首次启动自动创建 `FieldLog_Data/` 五项内容 |
 | 界面冒烟（开发机，100% 缩放） | 1440×900：登录、任务工作台、合并后的「汇总与导出」三个子页、正式归档列表/详情、只读归档查看器总览、附件页集中库状态与备份覆盖、生成新归档（未签名导出）成功固定结果区；无裁切/重叠 |
 | **待目标 Win10 离线机人工验证** | 见 `docs/验收清单.md`：重点为缺 .NET 4.8 提示、125%/150% DPI、目标机字体与 PDF 输出、断网启动、长时间运行与异常断电恢复、U 盘拷出 PDF 等 |
 
