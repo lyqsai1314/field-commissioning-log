@@ -23,6 +23,7 @@ namespace FieldCommissioningLog.Views
         private bool _suppressTaskSelection;
         private bool _showSettings;
         private DispatcherTimer _sessionTimer;
+        private StatsCenterWindow _statsWindow;
 
         public event Action LockRequested;
         public event Action LogoutRequested;
@@ -184,6 +185,11 @@ namespace FieldCommissioningLog.Views
         {
             FlushDrafts();
             StopSessionClock();
+            if (_statsWindow != null)
+            {
+                try { _statsWindow.Close(); } catch { }
+                _statsWindow = null;
+            }
             _ctx.Task = null;
             _selectedTaskId = null;
             _suppressTaskSelection = true;
@@ -394,6 +400,21 @@ namespace FieldCommissioningLog.Views
             if (!archived) return true;
             return DialogService.ConfirmDanger(Owner, "已归档任务",
                 "当前任务已归档（归档编号 " + (string.IsNullOrEmpty(task.ArchiveNo) ? "—" : task.ArchiveNo) + "）。\n\n继续「" + action + "」会在已归档任务上追加/变更数据（事件与审计会记录操作人与时间）。确定继续吗？", "继续", "取消");
+        }
+
+        private void OpenStatistics_Click(object sender, RoutedEventArgs e)
+        {
+            if (_svc == null) return;
+            if (_statsWindow != null)
+            {
+                if (_statsWindow.WindowState == WindowState.Minimized)
+                    _statsWindow.WindowState = WindowState.Normal;
+                _statsWindow.Activate();
+                return;
+            }
+            _statsWindow = new StatsCenterWindow(_svc) { Owner = Owner };
+            _statsWindow.Closed += delegate { _statsWindow = null; };
+            _statsWindow.Show();
         }
 
         private void OpenArchive_Click(object sender, RoutedEventArgs e)
