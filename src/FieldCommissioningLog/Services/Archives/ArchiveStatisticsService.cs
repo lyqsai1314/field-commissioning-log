@@ -14,6 +14,11 @@ namespace FieldCommissioningLog.Services
         public string Name { get; set; }
         public string EmployeeNo { get; set; }
         public int ActionCount { get; set; }
+        public int StatusCompleted { get; set; }
+        public int StatusNotCompleted { get; set; }
+        public int StatusAbnormal { get; set; }
+        public int StatusNotApplicable { get; set; }
+        public int StatusNotRecorded { get; set; }
         public string FirstActionText { get; set; }
         public string LastActionText { get; set; }
         /// <summary>人员识别键：姓名 + 工号（工号缺失时仅姓名，不与其他同名者合并）。</summary>
@@ -413,7 +418,7 @@ namespace FieldCommissioningLog.Services
                         {
                             if (ev == null) continue;
                             if (!IsExecutionEvent(ev.EventText)) continue;
-                            Touch(entry.Executors, ev.OperatorText, ev.TimeText);
+                            Touch(entry.Executors, ev.OperatorText, ev.TimeText, StatusAfterChange(ev.StatusChangeText));
                         }
                     }
                     if (history.Reviews != null)
@@ -554,7 +559,7 @@ namespace FieldCommissioningLog.Services
         }
 
         /// <summary>解析「姓名（工号）」操作人文本；解析失败时以原文为键，不猜测归属。</summary>
-        internal static void Touch(List<ArchiveStatsExecutor> executors, string operatorText, string timeText)
+        internal static void Touch(List<ArchiveStatsExecutor> executors, string operatorText, string timeText, string statusText = null)
         {
             string text = (operatorText ?? string.Empty).Trim();
             if (text.Length == 0) return;
@@ -573,9 +578,36 @@ namespace FieldCommissioningLog.Services
                 executors.Add(cur);
             }
             cur.ActionCount++;
+            switch ((statusText ?? string.Empty).Trim())
+            {
+                case "完成": cur.StatusCompleted++; break;
+                case "未完成": cur.StatusNotCompleted++; break;
+                case "异常": cur.StatusAbnormal++; break;
+                case "不适用": cur.StatusNotApplicable++; break;
+                case "未记录": cur.StatusNotRecorded++; break;
+            }
             // 事件按遍历顺序到达，首末时间按时间文本比较维护（不依赖遍历顺序）；空时间不参与比较
             cur.FirstActionText = EarlierTime(cur.FirstActionText, timeText);
             cur.LastActionText = LaterTime(cur.LastActionText, timeText);
+        }
+
+        private static string StatusAfterChange(string statusChangeText)
+        {
+            if (string.IsNullOrWhiteSpace(statusChangeText)) return null;
+            int arrow = statusChangeText.LastIndexOf("→", StringComparison.Ordinal);
+            if (arrow < 0) return null;
+            string value = statusChangeText.Substring(arrow + 1).Trim();
+            switch (value)
+            {
+                case "完成":
+                case "未完成":
+                case "异常":
+                case "不适用":
+                case "未记录":
+                    return value;
+                default:
+                    return null;
+            }
         }
 
         /// <summary>取较早的时间文本（定宽 yyyy-MM-dd HH:mm:ss 字典序即时间序；空值视为未知，返回另一个值）。</summary>
