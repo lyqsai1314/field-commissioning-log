@@ -420,9 +420,10 @@ namespace FieldCommissioningLog.Services
                     }
 
                     long attachmentBytes = fileEntries.Sum(x => x.Length);
+                    long archiveBytes = archiveEntries.Sum(x => x.Length);
                     long dbSize = 0;
                     try { dbSize = new FileInfo(_db.DbPath).Length; } catch { }
-                    EnsureFreeSpace(_paths.BackupsDir, dbSize + attachmentBytes + 4 * 1024 * 1024, "创建完整备份");
+                    EnsureFreeSpace(_paths.BackupsDir, dbSize + attachmentBytes + archiveBytes + 4 * 1024 * 1024, "创建完整备份");
 
                     var credit = _db.Write((conn, tx) => _time.CaptureForWrite(conn, tx));
                     string backupId = Guid.NewGuid().ToString("D");
@@ -767,9 +768,9 @@ namespace FieldCommissioningLog.Services
                 if (result.RollbackSucceeded)
                 {
                     TryDeleteDirectory(stage);
-                    result.CurrentStateText = "恢复失败，已自动回滚到恢复前的数据库与附件库并通过完整性校验；可继续使用。保护性备份：" + protective;
+                    result.CurrentStateText = "恢复失败，已自动回滚到恢复前的数据库、附件库与正式归档库并通过完整性校验；可继续使用。保护性备份：" + protective;
                     result.UserMessage =
-                        "恢复失败：已自动回滚到恢复前的数据库与附件库（完整性校验通过）。\n" +
+                        "恢复失败：已自动回滚到恢复前的数据库、附件库与正式归档库（完整性校验通过）。\n" +
                         "失败原因：" + ex.Message + "\n" +
                         "保护性完整备份：" + protective;
                 }
@@ -779,14 +780,14 @@ namespace FieldCommissioningLog.Services
                     string keepOldArchives = (movedOldArchives && !rolledBackArchives) ? oldArchives : null;
                     string steps = BuildFullManualRecoverySteps(protective, packagePath, keepOldAtt, keepOldArchives);
                     result.CurrentStateText =
-                        "回滚未完成：当前数据库或附件库可能处于不完整状态。" +
+                        "回滚未完成：当前数据库、附件库或正式归档库可能处于不完整状态。" +
                         "（目标完整备份：" + packagePath + "；恢复前保护性完整备份：" + protective + "）";
                     result.ManualRecoverySteps = steps;
                     result.UserMessage =
                         "恢复失败，且自动回滚也失败！当前数据可能不可用，请按以下步骤手工恢复。\n" +
                         "失败原因：" + ex.Message + "\n" +
                         "回滚失败原因：" + (rollbackError ?? "未知") + "\n" +
-                        "保护性完整备份（含恢复前的数据库与附件库）：" + protective + "\n" +
+                        "保护性完整备份（含恢复前的数据库、附件库与正式归档库）：" + protective + "\n" +
                         "当前数据状态：" + result.CurrentStateText + "\n" +
                         "手工恢复步骤：\n" + steps;
                 }
