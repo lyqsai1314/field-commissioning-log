@@ -403,11 +403,11 @@ namespace FieldCommissioningLog.Views
             if (personStatusTotal == 0) AddPanelChild(personStatus, Empty("归档中没有可确认的个人状态变更记录"));
             else
             {
-                AddStatusBar(personStatus, "完成", person.StatusCompleted, personStatusTotal, SuccessBrush, null);
-                AddStatusBar(personStatus, "未完成", person.StatusNotCompleted, personStatusTotal, WarningBrush, null);
-                AddStatusBar(personStatus, "异常", person.StatusAbnormal, personStatusTotal, DangerBrush, null);
-                AddStatusBar(personStatus, "不适用", person.StatusNotApplicable, personStatusTotal, Brush("#8C83B8"), null);
-                AddStatusBar(personStatus, "未记录", person.StatusNotRecorded, personStatusTotal, NeutralBrush, null);
+                AddStatusBar(personStatus, "完成", person.StatusCompleted, personStatusTotal, SuccessBrush, delegate { ShowPersonExecutionRecords(personKey, "完成", null, delegate { RenderPersonDetail(personKey); }); });
+                AddStatusBar(personStatus, "未完成", person.StatusNotCompleted, personStatusTotal, WarningBrush, delegate { ShowPersonExecutionRecords(personKey, "未完成", null, delegate { RenderPersonDetail(personKey); }); });
+                AddStatusBar(personStatus, "异常", person.StatusAbnormal, personStatusTotal, DangerBrush, delegate { ShowPersonExecutionRecords(personKey, "异常", null, delegate { RenderPersonDetail(personKey); }); });
+                AddStatusBar(personStatus, "不适用", person.StatusNotApplicable, personStatusTotal, Brush("#8C83B8"), delegate { ShowPersonExecutionRecords(personKey, "不适用", null, delegate { RenderPersonDetail(personKey); }); });
+                AddStatusBar(personStatus, "未记录", person.StatusNotRecorded, personStatusTotal, NeutralBrush, delegate { ShowPersonExecutionRecords(personKey, "未记录", null, delegate { RenderPersonDetail(personKey); }); });
             }
             _content.Children.Add(personStatus);
 
@@ -454,6 +454,31 @@ namespace FieldCommissioningLog.Views
             _content.Children.Add(recentPanel);
         }
 
+        private void ShowPersonExecutionRecords(string personKey, string statusText, string machineIdentity, Action returnAction)
+        {
+            var records = new ArchiveProjectPersonAnalysisService()
+                .BuildRecentExecutions(_aggregate, personKey, machineIdentity, 500)
+                .Where(x => string.Equals(x.StatusText, statusText, StringComparison.Ordinal))
+                .ToList();
+            _content.Children.Clear();
+            var heading = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
+            heading.Children.Add(ActionButton("← 返回上一级", false, delegate { if (returnAction != null) returnAction(); }));
+            heading.Children.Add(Text("个人执行记录 · " + statusText, TextBrush, 20, FontWeights.SemiBold));
+            heading.Children.Add(Text("共 " + records.Count + " 条本人实际发起的状态变更事件；同一检查项多次变更会分别保留。", MutedBrush, 12));
+            _content.Children.Add(heading);
+            var panel = Panel("来源记录", null);
+            if (records.Count == 0) AddPanelChild(panel, Empty("没有匹配的个人执行记录"));
+            foreach (var record in records)
+            {
+                string title = (string.IsNullOrWhiteSpace(record.CheckCode) ? "" : record.CheckCode + " · ")
+                    + (record.ItemName ?? record.ActionType);
+                string detail = (record.TimeText ?? "时间未记录") + " · " + record.ActionType
+                    + (string.IsNullOrWhiteSpace(record.Remark) ? "" : " · " + record.Remark);
+                AddPanelChild(panel, CompactRow(title, detail, AccentBrush, delegate { OpenArchiveViewer(record.FilePath); }));
+            }
+            _content.Children.Add(panel);
+        }
+
         private void RenderPersonMachineDetail(string personKey, string machineIdentity)
         {
             var service = new ArchiveProjectPersonAnalysisService();
@@ -475,11 +500,11 @@ namespace FieldCommissioningLog.Views
             if (machineStatusTotal == 0) AddPanelChild(statusPanel, Empty("没有可确认的状态变更记录"));
             else
             {
-                AddStatusBar(statusPanel, "完成", machine.StatusCompleted, machineStatusTotal, SuccessBrush, null);
-                AddStatusBar(statusPanel, "未完成", machine.StatusNotCompleted, machineStatusTotal, WarningBrush, null);
-                AddStatusBar(statusPanel, "异常", machine.StatusAbnormal, machineStatusTotal, DangerBrush, null);
-                AddStatusBar(statusPanel, "不适用", machine.StatusNotApplicable, machineStatusTotal, Brush("#8C83B8"), null);
-                AddStatusBar(statusPanel, "未记录", machine.StatusNotRecorded, machineStatusTotal, NeutralBrush, null);
+                AddStatusBar(statusPanel, "完成", machine.StatusCompleted, machineStatusTotal, SuccessBrush, delegate { ShowPersonExecutionRecords(personKey, "完成", machineIdentity, delegate { RenderPersonMachineDetail(personKey, machineIdentity); }); });
+                AddStatusBar(statusPanel, "未完成", machine.StatusNotCompleted, machineStatusTotal, WarningBrush, delegate { ShowPersonExecutionRecords(personKey, "未完成", machineIdentity, delegate { RenderPersonMachineDetail(personKey, machineIdentity); }); });
+                AddStatusBar(statusPanel, "异常", machine.StatusAbnormal, machineStatusTotal, DangerBrush, delegate { ShowPersonExecutionRecords(personKey, "异常", machineIdentity, delegate { RenderPersonMachineDetail(personKey, machineIdentity); }); });
+                AddStatusBar(statusPanel, "不适用", machine.StatusNotApplicable, machineStatusTotal, Brush("#8C83B8"), delegate { ShowPersonExecutionRecords(personKey, "不适用", machineIdentity, delegate { RenderPersonMachineDetail(personKey, machineIdentity); }); });
+                AddStatusBar(statusPanel, "未记录", machine.StatusNotRecorded, machineStatusTotal, NeutralBrush, delegate { ShowPersonExecutionRecords(personKey, "未记录", machineIdentity, delegate { RenderPersonMachineDetail(personKey, machineIdentity); }); });
             }
             _content.Children.Add(statusPanel);
             var recentPanel = Panel("该人员在本机台的执行记录", Text("只显示该人员在此机台发生的状态操作和复核事件。", MutedBrush, 11));
