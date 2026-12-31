@@ -254,6 +254,9 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.Equal(1, e.Executors[0].StatusNotCompleted);
                 AssertEx.Equal(1, e.Executors[0].StatusAbnormal);
                 AssertEx.Equal(1, e.Executors[0].StatusNotApplicable);
+                AssertEx.Equal(4, e.ExecutionRecords.Count, "应保留可追溯的实际执行事件");
+                AssertEx.True(e.ExecutionRecords.Any(x => x.PersonName == "张三" && x.StatusText == "完成" && x.CheckCode == "SW-001"),
+                    "个人执行事件应保留人员、状态、检查编号和来源归档");
 
                 var agg = Stats(env).Aggregate(entries, false);
                 AssertEx.Equal(1, agg.ViewCount);
