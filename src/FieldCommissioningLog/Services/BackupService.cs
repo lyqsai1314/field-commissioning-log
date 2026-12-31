@@ -404,7 +404,7 @@ namespace FieldCommissioningLog.Services
                         string rel = NormalizeAttachmentRel(rec.RelativePath);
                         if (rel.StartsWith("Archives/", StringComparison.OrdinalIgnoreCase))
                             rel = rel.Substring("Archives/".Length);
-                        BackupAttachmentEntry diskArchive;
+                        BackupAttachmentEntry diskArchive = null;
                         if (rel.Length > 0 && !archiveByPath.TryGetValue(rel, out diskArchive))
                             anomalies.Add("正式归档文件缺失（数据库有记录但文件不存在）：" + rec.FileName);
                         else if (diskArchive != null &&
