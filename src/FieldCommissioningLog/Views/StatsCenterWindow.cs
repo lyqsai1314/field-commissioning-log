@@ -347,7 +347,6 @@ namespace FieldCommissioningLog.Views
 
             int needsAction = machines.Count(x => x.Level == "需处理");
             int pending = machines.Count(x => x.Level == "待确认");
-            int healthy = machines.Count(x => x.Level == "正常");
             int openIssueTotal = machines.Sum(x => x.OpenIssues);
             var kpis = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 18) };
             kpis.Children.Add(Kpi("可识别机台", machines.Count.ToString(), "按任务编号 + 机台名称识别", AccentBrush, null));
@@ -401,12 +400,15 @@ namespace FieldCommissioningLog.Views
                 status.Children.Add(rateCard);
                 AddPanelChild(panel, status);
 
-                var archiveLines = machine.Rows.Take(5).Select(x =>
-                    x.TaskNo + " · " + (x.TaskName ?? "未命名任务") + " · " + (x.ExportTimeText ?? "时间未记录")
-                    + " · 完成 " + x.Completed + " / 未完成 " + x.NotCompleted + " / 异常 " + x.Abnormal).ToList();
-                AddPanelChild(panel, Text("来源归档", TextBrush, 11, FontWeights.SemiBold));
-                foreach (var line in archiveLines)
-                    AddPanelChild(panel, CompactRow(line, "有效归档视图 · " + machine.Name, AccentBrush));
+                AddPanelChild(panel, Text("来源归档（点击定位到归档详情）", TextBrush, 11, FontWeights.SemiBold));
+                foreach (var source in machine.Rows.Take(5))
+                {
+                    var captured = source;
+                    string line = captured.TaskNo + " · " + (captured.TaskName ?? "未命名任务") + " · " + (captured.ExportTimeText ?? "时间未记录")
+                        + " · 完成 " + captured.Completed + " / 未完成 " + captured.NotCompleted + " / 异常 " + captured.Abnormal;
+                    AddPanelChild(panel, CompactRow(line, "有效归档视图 · " + machine.Name, AccentBrush,
+                        delegate { OpenArchiveViewer(captured.FilePath); }));
+                }
                 if (machine.Rows.Count > 5)
                     AddPanelChild(panel, Text("另有 " + (machine.Rows.Count - 5) + " 份来源归档，完整列表仍可在归档明细中查看。", MutedBrush, 10));
                 _content.Children.Add(panel);
@@ -1002,11 +1004,8 @@ namespace FieldCommissioningLog.Views
             var archiveHost = Window.GetWindow(this) as ArchiveLibraryWindow;
             if (archiveHost != null)
             {
-                // 统计总览嵌在归档工作区时，交由宿主先关闭当前子页，再由工作台打开查看器。
-                archiveHost.RequestedViewerPath = path;
-                archiveHost.RequestedCheckCode = checkCode;
-                archiveHost.RequestedItemName = itemName;
-                archiveHost.Close();
+                // 统计页嵌入归档工作区时，优先切回归档明细并显示统一详情层，不再叠加子窗口。
+                archiveHost.FocusArchive(path);
                 return;
             }
             var window = new ArchiveViewerWindow(_svc, path, checkCode, itemName);

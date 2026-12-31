@@ -127,6 +127,20 @@ namespace FieldCommissioningLog.Views
             FooterHint.Text = text;
         }
 
+        /// <summary>在当前归档工作区内定位指定归档并显示统一详情层，不额外创建子窗口。</summary>
+        public void FocusArchive(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return;
+            var row = _allRows.FirstOrDefault(x => string.Equals(x.FilePath, path, StringComparison.OrdinalIgnoreCase));
+            if (row == null) return;
+            ViewTabs.SelectedItem = DetailTabItem;
+            ArchiveGrid.SelectedItem = row;
+            ArchiveGrid.ScrollIntoView(row);
+            ShowArchiveDetail(row);
+        }
+
+
+
         private static string SelectedTag(ComboBox cb)
         {
             if (cb == null) return string.Empty;
