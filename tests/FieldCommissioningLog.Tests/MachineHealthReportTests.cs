@@ -93,6 +93,7 @@ namespace FieldCommissioningLog.Tests
             try
             {
                 var entry = Entry("机台-导出", "T-EXPORT", "导出项目", 5, 5);
+                entry.Issues.Add(new ReportIssueRow { Title = "通讯异常", Description = "设备通讯中断", ProcessText = "检查网线", RetestText = "复测正常", CloseText = "已恢复", IsClosed = true });
                 var aggregate = new ArchiveStatsAggregate
                 {
                     LatestPerTask = new List<ArchiveStatsEntry> { entry },
@@ -106,12 +107,14 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.True(File.Exists(path), "应生成机台体检 XLSX");
                 using (var wb = new XLWorkbook(path))
                 {
-                    AssertEx.Equal(4, wb.Worksheets.Count, "应包含四个约定工作表");
+                    AssertEx.Equal(5, wb.Worksheets.Count, "应包含五个约定工作表");
                     AssertEx.Equal("机台体检汇总", wb.Worksheet(1).Name);
                     AssertEx.Equal("机台-导出", wb.Worksheet("机台体检汇总").Cell(2, 1).GetString());
                     AssertEx.Equal("来源归档明细", wb.Worksheet(2).Name);
-                    AssertEx.Equal("未纳入体检的归档", wb.Worksheet(3).Name);
-                    AssertEx.Equal("统计口径", wb.Worksheet(4).Name);
+                    AssertEx.Equal("机台问题追踪", wb.Worksheet(3).Name);
+                    AssertEx.Equal("通讯异常", wb.Worksheet("机台问题追踪").Cell(2, 5).GetString());
+                    AssertEx.Equal("未纳入体检的归档", wb.Worksheet(4).Name);
+                    AssertEx.Equal("统计口径", wb.Worksheet(5).Name);
                 }
             }
             finally
