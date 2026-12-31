@@ -22,7 +22,11 @@ namespace FieldCommissioningLog.Views
 
             // 一、现场执行情况
             AddSection("一、现场执行情况");
-            AddKeyValues(d.TaskFields.Where(kv => kv.Key != "任务 ID（系统）").ToList());
+            // 首页只保留现场最关心的任务字段（空值不显示）；其余任务字段移到末尾技术信息页
+            string[] headlineKeys = { "任务编号", "任务名称", "项目", "设备 / 机台", "产品型号" };
+            AddKeyValues(d.TaskFields
+                .Where(kv => headlineKeys.Contains(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
+                .ToList());
             double activeItems = s.ActiveItems;
             double ratePct = activeItems > 0 ? s.ActiveCompleted * 100.0 / activeItems : 0;
             AddParagraph("执行结果：完成 " + s.ActiveCompleted + " / " + s.ActiveItems + " 项"
@@ -117,6 +121,16 @@ namespace FieldCommissioningLog.Views
             // 十一、报告与归档信息（技术信息与完整统计）
             AddSection("十一、报告与归档信息（技术信息与完整统计）");
             AddKeyValues(d.ReportFields);
+            // 首页未展示的补充任务字段集中在末尾，保证信息不丢失
+            string[] supplementKeys = { "任务编号", "任务名称", "项目", "设备 / 机台", "产品型号", "任务 ID（系统）" };
+            var supplementFields = d.TaskFields
+                .Where(kv => !supplementKeys.Contains(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
+                .ToList();
+            if (supplementFields.Count > 0)
+            {
+                AddSubHeading("任务补充信息");
+                AddKeyValues(supplementFields);
+            }
             AddSubHeading("条目统计摘要（与明细同一统计口径）");
             AddKeyValues(new List<KeyValuePair<string, string>>
             {

@@ -260,6 +260,33 @@ namespace FieldCommissioningLog.Services
             return ListBackups().FirstOrDefault(b => b.IsFullBackup);
         }
 
+        /// <summary>
+        /// 读取完整备份包内的 manifest（含逐附件 RelativePath + SHA256），用于可靠核对附件备份覆盖情况。
+        /// 包损坏或 manifest 缺失时返回 null（调用方应回退到保守判断）。
+        /// </summary>
+        public BackupManifest ReadFullBackupManifest(string backupFilePath)
+        {
+            if (string.IsNullOrEmpty(backupFilePath) || !File.Exists(backupFilePath)) return null;
+            try
+            {
+                using (var zip = ZipFile.OpenRead(backupFilePath))
+                {
+                    var me = zip.GetEntry(BackupFormat.ManifestPath);
+                    if (me == null) return null;
+                    using (var s = me.Open())
+                    using (var ms = new MemoryStream())
+                    {
+                        s.CopyTo(ms);
+                        return JsonHelper.Deserialize<BackupManifest>(Encoding.UTF8.GetString(ms.ToArray()));
+                    }
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         // =====================================================================
         // 新格式：完整备份 .fclbackup（数据库 + 附件库）
         // =====================================================================

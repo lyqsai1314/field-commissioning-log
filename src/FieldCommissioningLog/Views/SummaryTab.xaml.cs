@@ -79,9 +79,9 @@ namespace FieldCommissioningLog.Views
                 PendingEmpty.Visibility = Visibility.Visible;
                 MineDoneText.Text = MineNotDoneText.Text = MineAbnormalText.Text = MineTotalText.Text = "—";
                 RateText.Text = string.Empty;
+                LegendPanel.Children.Clear();
                 SegDone.Width = SegNotDone.Width = SegAbnormal.Width = SegNA.Width = SegUnrec.Width = new GridLength(1, GridUnitType.Star);
-                return;
-            }
+                return;}
             var s = _ctx.Svc.Summary.Build(_ctx.Task.TaskId, _ctx.User.UserId);
             _summary = s;
             SubTitle.Text = s.Task.TaskNo + " · " + s.Task.TaskName;
@@ -94,26 +94,22 @@ namespace FieldCommissioningLog.Views
             double active = s.ActiveCount;
             double rate = active > 0 ? s.Completed * 100.0 / active : 0;
             int rateRound = (int)Math.Round(rate);
-            RateText.Text = active > 0
-                ? "完成率 " + rateRound.ToString("0.#") + "%（完成 " + s.Completed + " / " + s.ActiveCount + " 项；未完成 " + s.NotCompleted +
-                  " · 异常 " + s.Abnormal + " · 不适用 " + s.NotApplicable + " · 未记录 " + s.Unrecorded + "）"
-                : "—";
-            // 状态分布条：星号列按各状态占比分配（非零段至少 0.5 保证可见）
-            SegDone.Width = new GridLength(s.Completed > 0 ? Math.Max(s.Completed * 100.0 / active, 0.5) : 0, GridUnitType.Star);
-            SegNotDone.Width = new GridLength(s.NotCompleted > 0 ? Math.Max(s.NotCompleted * 100.0 / active, 0.5) : 0, GridUnitType.Star);
-            SegAbnormal.Width = new GridLength(s.Abnormal > 0 ? Math.Max(s.Abnormal * 100.0 / active, 0.5) : 0, GridUnitType.Star);
-            SegNA.Width = new GridLength(s.NotApplicable > 0 ? Math.Max(s.NotApplicable * 100.0 / active, 0.5) : 0, GridUnitType.Star);
-            SegUnrec.Width = new GridLength(s.Unrecorded > 0 ? Math.Max(s.Unrecorded * 100.0 / active, 0.5) : 0, GridUnitType.Star);
+            RateText.Text = active > 0 ? "完成率 " + rateRound.ToString("0.#") + "%（完成 " + s.Completed + " / " + s.ActiveCount + " 项）· 点击图例可按状态查看清单" : "—";
+            // 状态分布条：宽度严格对应各状态数量占比（极小占比由图例呈现计数，不放大约束）
+            SegDone.Width = new GridLength(active > 0 ? s.Completed * 100.0 / active : 0, GridUnitType.Star);
+            SegNotDone.Width = new GridLength(active > 0 ? s.NotCompleted * 100.0 / active : 0, GridUnitType.Star);
+            SegAbnormal.Width = new GridLength(active > 0 ? s.Abnormal * 100.0 / active : 0, GridUnitType.Star);
+            SegNA.Width = new GridLength(active > 0 ? s.NotApplicable * 100.0 / active : 0, GridUnitType.Star);
+            SegUnrec.Width = new GridLength(active > 0 ? s.Unrecorded * 100.0 / active : 0, GridUnitType.Star);
+            BuildLegend(s, active);
 
-            // 二级：其他记录与次要状态
+            // 二级：本任务记录（任务级共享数据，与上方“我的执行情况”口径不同）
             var extra = new List<string>();
-            extra.Add("不适用 " + s.NotApplicable);
-            extra.Add("未记录 " + s.Unrecorded);
             extra.Add("问题 " + s.IssueTotal + " 条（待处理 " + s.IssueOpen + "）");
             extra.Add("软件更新 " + s.UpdateCount + " 条");
             extra.Add("附件 " + s.AttachmentCount + " 个");
             if (s.VoidedCount > 0) extra.Add("已撤销 " + s.VoidedCount + " 条（不计入统计）");
-            OverviewLine.Text = string.Join("　·　", extra);
+            OverviewLine.Text = "本任务记录：" + string.Join("　·　", extra);
 
             // 一级：待处理项目（异常优先，其次未完成；内容取本人有效视图）
             PendingList.ItemsSource = BuildPendingRows(s.Task.TaskId, s.ScopeUserId);
@@ -175,6 +171,55 @@ namespace FieldCommissioningLog.Views
             PendingList.SelectedItem = null;
             _suppress = false;
             if (ItemRequested != null) ItemRequested(row.TaskItemId);
+        }
+
+        /// <summary>构建状态图例：色点 + 计数，全部可点击（完成/未完成/异常/不适用/未记录 → 检查清单按状态筛选）。</summary>
+        private void BuildLegend(ExecutionSummary s, double active)
+        {
+            LegendPanel.Children.Clear();
+            AddLegendItem("完成", s.Completed, "BrushSuccess", s.Completed > 0 ? "Completed" : null, active);
+            AddLegendItem("未完成", s.NotCompleted, "BrushWarning", s.NotCompleted > 0 ? "NotCompleted" : null, active);
+            AddLegendItem("异常", s.Abnormal, "BrushDanger", s.Abnormal > 0 ? "Abnormal" : null, active);
+            AddLegendItem("不适用", s.NotApplicable, "BrushTextMuted", s.NotApplicable > 0 ? "NotApplicable" : null, active);
+            AddLegendItem("未记录", s.Unrecorded, "BrushSurfaceAlt", s.Unrecorded > 0 ? "NONE" : null, active);
+        }
+
+        private void AddLegendItem(string label, int count, string brushKey, string filterTag, double active)
+        {
+            var item = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 14, 2) };
+            if (!string.IsNullOrEmpty(filterTag) && StatusRequested != null)
+            {
+                item.Cursor = System.Windows.Input.Cursors.Hand;
+                item.Background = Brushes.Transparent;
+                item.Tag = filterTag;
+                item.MouseLeftButtonDown += Legend_Click;
+                ToolTipService.SetToolTip(item, "点击查看全部" + label + "项目");
+            }
+            var dot = new Border
+            {
+                Width = 10, Height = 10, CornerRadius = new CornerRadius(3),
+                Background = TryFindResource(brushKey) as Brush ?? Brushes.Gray,
+                VerticalAlignment = VerticalAlignment.Center,
+                Opacity = brushKey == "BrushTextMuted" ? 0.35 : 1
+            };
+            var text = new TextBlock
+            {
+                Text = " " + label + " " + count,
+                FontSize = 12.5,
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = TryFindResource("BrushTextSecondary") as Brush ?? Brushes.DimGray
+            };
+            item.Children.Add(dot);
+            item.Children.Add(text);
+            LegendPanel.Children.Add(item);
+        }
+
+        /// <summary>点击图例项：按对应状态筛选检查清单。</summary>
+        private void Legend_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (StatusRequested == null) return;
+            string tag = (sender as FrameworkElement)?.Tag as string;
+            if (!string.IsNullOrEmpty(tag)) StatusRequested(tag);
         }
 
         /// <summary>点击统计大数字：完成/未完成/异常/全部 → 跳转检查清单并按对应状态筛选。</summary>

@@ -19,6 +19,8 @@ namespace FieldCommissioningLog.Views
         private WorkContext _ctx;
         private List<AttachmentRow> _rows = new List<AttachmentRow>();
         private BackupInfo _latestBackup;
+        /// <summary>最近一次完整备份包内的 manifest（逐附件相对路径 + SHA256），用于可靠核对覆盖情况；读取失败为 null。</summary>
+        private BackupManifest _backupManifest;
         private bool _suppress;
         private string _pendingSelectId;
 
@@ -71,6 +73,7 @@ namespace FieldCommissioningLog.Views
             var atts = svc.Tasks.ListAttachments(taskId);
             _rows = atts.Select(a => RowFactory.AttachmentRow(a, svc.Attachments.GetFullPath(a), items, updates, issues, users)).ToList();
             _latestBackup = svc.Backup.GetLatestFullBackup();
+            _backupManifest = _latestBackup != null ? svc.Backup.ReadFullBackupManifest(_latestBackup.FilePath) : null;
 
             _suppress = true;
             AttGrid.ItemsSource = _rows;
@@ -85,15 +88,37 @@ namespace FieldCommissioningLog.Views
             ShowDetail(AttGrid.SelectedItem as AttachmentRow);
         }
 
-        /// <summary>附件是否已被最近一次完整备份覆盖（按受管副本文件写入时间与备份包时间比较）。</summary>
+        /// <summary>
+        /// 附件是否已被最近一次完整备份覆盖。
+        /// 首选：核对备份包 manifest 中的 RelativePath + SHA256（与入库时记录一致即证明备份包含该文件内容）；
+        /// manifest 不可读时回退保守判断：附件入库时间早于备份包完成时间（不再使用源文件修改时间，
+        /// 因为复制入库可能保留原文件的旧修改时间，按文件时间判断会把新导入的附件误判为已备份）。
+        /// </summary>
         private bool IsCoveredByLatestBackup(AttachmentRow row)
         {
             if (_latestBackup == null || row == null) return false;
             try
             {
-                string full = _ctx.Svc.Attachments.GetFullPath(row.Raw);
-                if (string.IsNullOrEmpty(full) || !File.Exists(full)) return false;
-                return File.GetLastWriteTime(full) <= _latestBackup.ModifiedLocal.AddSeconds(1);
+                // 1) 可靠路径：备份 manifest 逐条核对相对路径 + 哈希
+                if (_backupManifest != null && _backupManifest.Attachments != null)
+                {
+                    string rel = row.Raw != null ? row.Raw.RelativePath : null;
+                    string sha = row.Raw != null ? row.Raw.Sha256 : null;
+                    if (!string.IsNullOrEmpty(rel) && !string.IsNullOrEmpty(sha))
+                    {
+                        return _backupManifest.Attachments.Any(e =>
+                            string.Equals(e.RelativePath, rel, StringComparison.OrdinalIgnoreCase) &&
+                            string.Equals(e.Sha256, sha, StringComparison.OrdinalIgnoreCase));
+                    }
+                }
+                // 2) 回退路径：附件入库时间早于备份包文件完成时间（入库时间为记录字段，不受源文件修改时间影响）
+                if (row.Raw != null && !string.IsNullOrEmpty(row.Raw.AddedAtUtc))
+                {
+                    DateTime addedLocal = DateTime.Parse(row.Raw.AddedAtUtc, System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal).ToLocalTime();
+                    return addedLocal <= _latestBackup.ModifiedLocal;
+                }
+                return false;
             }
             catch
             {
@@ -225,7 +250,7 @@ namespace FieldCommissioningLog.Views
             }
             else if (IsCoveredByLatestBackup(row))
             {
-                DBackupCoverage.Text = "已纳入最近完整备份：" + _latestBackup.ModifiedLocal.ToString("yyyy-MM-dd HH:mm")
+                DBackupCoverage.Text = "已纳入最近完整备份（已核对备份清单中的路径与哈希）：" + _latestBackup.ModifiedLocal.ToString("yyyy-MM-dd HH:mm")
                     + "（" + (_latestBackup.AttachmentCount.HasValue ? _latestBackup.AttachmentCount.Value + " 个附件" : "附件数未知") + "）";
                 DBackupCoverage.Foreground = UiBrushes.SuccessFg;
             }

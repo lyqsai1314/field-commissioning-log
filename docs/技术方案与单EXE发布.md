@@ -66,7 +66,7 @@ FieldCommissioningLog/
 
 ```text
 FieldCommissioningLog/
-├─ FieldCommissioningLog.exe
+├─ 现场调试台账.exe
 └─ FieldLog_Data/
    ├─ fieldlog.db
    ├─ Attachments/
@@ -159,9 +159,9 @@ Excel 不要求人工填写数据库主键。人工只维护业务可读的“�
 | SQLite | `System.Data.SQLite.Core` 1.0.119；每连接 `PRAGMA foreign_keys = ON;`；PoC 通过后启用 WAL；schema 版本用 `PRAGMA user_version` 管理迁移（`Data/Schema.cs`）；业务写入与 `audit_events` 同事务提交 |
 | Excel | `ClosedXML` 0.102.3（MIT）；导入在内存预览阶段完成校验/差异/重复/移除项判断，确认后单事务提交；两类 XLSX 导出（清单模板、执行明细） |
 | PDF | 选定 `PDFsharp` 6.2.4（MIT）；`Services/Reporting/SystemFontResolver.cs` 在运行时读取目标机 `C:\Windows\Fonts\`（优先 `msyh.ttc`/`msyhbd.ttc`，其次 `simhei.ttf`/`simsun.ttc`），并直接解析 TTC 字体面；不随包分发任何字体文件 |
-| 单 EXE | `Costura.Fody` 6.0.0（MIT，构建期）合并托管依赖，x64 `SQLite.Interop.dll` 以 `costura_win_x64.SQLite.Interop.dll` 资源内嵌；`publish/FieldCommissioningLog.exe` 单文件即可运行（无需 `.exe.config` 与 `x64\SQLite.Interop.dll`） |
+| 单 EXE | `Costura.Fody` 6.0.0（MIT，构建期）合并托管依赖，x64 `SQLite.Interop.dll` 以 `costura_win_x64.SQLite.Interop.dll` 资源内嵌；`publish/现场调试台账.exe` 单文件即可运行（无需 `.exe.config` 与 `x64\SQLite.Interop.dll`） |
 | 运行时边界 | `app.manifest`：`asInvoker`（不要求管理员），`dpiAware / PerMonitorV2`；应用代码无网络请求、无注册表读写；锁屏/会话策略等用户设置写入 `%LOCALAPPDATA%\FieldCommissioningLog\settings.ini` |
-| 自检入口 | `FieldCommissioningLog.exe --self-test <输出文件>`（`Diagnostics/Stage0SelfTest.cs`）：SQLite 外键/WAL/事务/备份、ClosedXML 中文 XLSX、PDFsharp 中文/水印/页码/SHA-256 |
+| 自检入口 | `现场调试台账.exe --self-test <输出文件>`（`Diagnostics/Stage0SelfTest.cs`）：SQLite 外键/WAL/事务/备份、ClosedXML 中文 XLSX、PDFsharp 中文/水印/页码/SHA-256 |
 | 验证状态 | 开发机：Debug/Release x64 构建通过、29/29 测试通过、空目录 `--self-test` PASS、空目录首次启动创建 `FieldLog_Data/`；**真实 Windows 10 x64 离线目标机的现场验收尚未执行**，见《验收清单.md》 |
 
 依赖名称、版本与许可证详见《依赖清单与许可证.md》；构建、测试与发布步骤详见《构建与发布说明.md》。
