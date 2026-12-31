@@ -741,6 +741,12 @@ namespace FieldCommissioningLog.Tests
                     ExportTimeText = "2026-12-31 10:00", IntegrityOk = true, IntegrityText = "通过",
                     SignatureText = "未提供", ActiveItems = 2, Completed = 2, UpdateCount = 1
                 });
+                aggregate.LatestPerTask.Add(new ArchiveStatsEntry
+                {
+                    FileName = "no_machine.fclogx", FilePath = @"C:\\archives\\no_machine.fclogx",
+                    TaskNo = "T-201", TaskName = "机台信息缺失", MachineName = ArchiveStatsRules.NoMachine,
+                    IntegrityOk = true, IntegrityText = "通过", SignatureText = "未提供"
+                });
                 var summary = new MachineHealthReportService().Build(aggregate);
                 new MachineHealthReportService().ExportXlsx(aggregate, summary, path, "2026-12-31 12:00");
 
@@ -753,6 +759,8 @@ namespace FieldCommissioningLog.Tests
                     AssertEx.True(wb.Worksheets.Any(x => x.Name == "统计口径"));
                     AssertEx.Equal("机台 A", wb.Worksheet("机台体检汇总").Cell(2, 1).GetString());
                     AssertEx.Equal("T-200", wb.Worksheet("来源归档明细").Cell(2, 3).GetString());
+                    AssertEx.Equal("no_machine.fclogx", wb.Worksheet("未纳入体检的归档").Cell(2, 1).GetString());
+                    AssertEx.True(wb.Worksheet("未纳入体检的归档").Cell(2, 6).GetString().Contains("缺少设备"));
                 }
             }
             finally
