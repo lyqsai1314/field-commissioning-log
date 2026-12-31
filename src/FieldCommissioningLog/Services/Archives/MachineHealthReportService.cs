@@ -190,6 +190,17 @@ namespace FieldCommissioningLog.Services
                             excluded.Cell(excludedRow, 7).Value = source.FilePath ?? string.Empty;
                             excludedRow++;
                         }
+                        foreach (var source in (aggregate.LatestPerTask ?? new List<ArchiveStatsEntry>()).Where(x => !HasMachineName(x)))
+                        {
+                            excluded.Cell(excludedRow, 1).Value = source.FileName ?? string.Empty;
+                            excluded.Cell(excludedRow, 2).Value = source.TaskNo ?? string.Empty;
+                            excluded.Cell(excludedRow, 3).Value = source.MachineName ?? string.Empty;
+                            excluded.Cell(excludedRow, 4).Value = source.IntegrityText ?? "通过";
+                            excluded.Cell(excludedRow, 5).Value = source.SignatureText ?? "未提供";
+                            excluded.Cell(excludedRow, 6).Value = "缺少设备 / 机台名称，无法确认物理机台归属，未纳入机台汇总。";
+                            excluded.Cell(excludedRow, 7).Value = source.FilePath ?? string.Empty;
+                            excludedRow++;
+                        }
                     }
                     FormatTable(excluded, excludedRow - 1, excludedHeaders.Length);
                     double[] excludedWidths = { 32, 18, 22, 14, 24, 60, 60 };
