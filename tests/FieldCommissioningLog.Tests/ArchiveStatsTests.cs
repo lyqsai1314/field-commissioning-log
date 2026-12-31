@@ -747,10 +747,10 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.True(File.Exists(path), "XLSX 文件应生成");
                 using (var wb = new XLWorkbook(path))
                 {
-                    AssertEx.True(wb.Worksheets.Contains("机台体检汇总"));
-                    AssertEx.True(wb.Worksheets.Contains("来源归档明细"));
-                    AssertEx.True(wb.Worksheets.Contains("未纳入体检的归档"));
-                    AssertEx.True(wb.Worksheets.Contains("统计口径"));
+                    AssertEx.True(wb.Worksheets.Any(x => x.Name == "机台体检汇总"));
+                    AssertEx.True(wb.Worksheets.Any(x => x.Name == "来源归档明细"));
+                    AssertEx.True(wb.Worksheets.Any(x => x.Name == "未纳入体检的归档"));
+                    AssertEx.True(wb.Worksheets.Any(x => x.Name == "统计口径"));
                     AssertEx.Equal("机台 A", wb.Worksheet("机台体检汇总").Cell(2, 1).GetString());
                     AssertEx.Equal("T-200", wb.Worksheet("来源归档明细").Cell(2, 3).GetString());
                 }
