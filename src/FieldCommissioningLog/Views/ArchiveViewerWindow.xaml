@@ -281,7 +281,7 @@
             <TabItem Header="PDF 报告">
                 <Border Style="{StaticResource PanelCard}" Padding="18,16">
                     <StackPanel>
-                        <TextBlock Text="归档内正式报告 report.pdf" Style="{StaticResource TextSectionTitle}" />
+                        <TextBlock Text="归档内正式报告 PDF" Style="{StaticResource TextSectionTitle}" />
                         <TextBlock x:Name="PdfInfoText" Style="{StaticResource TextBase}" Margin="0,8,0,0" TextWrapping="Wrap" Text="—" />
                         <Button x:Name="OpenPdfBtn" Content="用系统默认 PDF 程序打开（受控临时副本）" Style="{StaticResource BtnBase}" Height="34" Padding="14,0" Margin="0,12,0,0" HorizontalAlignment="Left"
                                 Click="OpenPdf_Click" IsEnabled="False" />

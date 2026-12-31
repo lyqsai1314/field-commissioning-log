@@ -8,7 +8,6 @@ using System.Windows.Media;
 using FieldCommissioningLog.Helpers;
 using FieldCommissioningLog.Services;
 using FieldCommissioningLog.ViewModels;
-using Microsoft.Win32;
 
 namespace FieldCommissioningLog.Views
 {
@@ -226,35 +225,6 @@ namespace FieldCommissioningLog.Views
             CopyToClipboard(path, "路径");
         }
 
-
-        /// <summary>上下文上传更新文件/日志：自动关联当前软件更新记录（UpdateId）。</summary>
-        private void AddUpdateFile_Click(object sender, RoutedEventArgs e)
-        {
-            if (_ctx == null || _ctx.Task == null) return;
-            var row = UpdateGrid.SelectedItem as UpdateRow;
-            if (row == null) return;
-            var dlg = new OpenFileDialog
-            {
-                Title = "选择更新文件/日志（JPG / PNG / TXT / LOG / CSV）",
-                Filter = "允许的附件 (*.jpg;*.jpeg;*.png;*.txt;*.log;*.csv)|*.jpg;*.jpeg;*.png;*.txt;*.log;*.csv|所有文件 (*.*)|*.*",
-                CheckFileExists = true
-            };
-            if (dlg.ShowDialog(Owner) != true) return;
-            string note = PromptWindow.Show(Owner, "添加更新文件", "用途/说明（可选，例如安装日志、版本截图）：", "软件更新文件", false, false);
-            if (note == null) return;
-            try
-            {
-                var att = _ctx.Svc.Attachments.AddAttachment(_ctx.User, _ctx.SessionId, _ctx.Task.TaskId, dlg.FileName, null, row.UpdateId, null,
-                    string.IsNullOrWhiteSpace(note) ? "软件更新文件：" + row.SoftwareName : note.Trim());
-                _ctx.NotifyChanged();
-                Toast("已添加更新文件：" + att.FileName + "（关联 " + row.SoftwareName + "）");
-            }
-            catch (Exception ex)
-            {
-                LogService.Error("添加上下文更新文件失败", ex);
-                Toast("添加失败：" + ex.Message, true);
-            }
-        }
 
         private void EditUpdate_Click(object sender, RoutedEventArgs e)
         {

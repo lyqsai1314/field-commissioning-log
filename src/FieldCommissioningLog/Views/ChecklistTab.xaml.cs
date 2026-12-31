@@ -253,16 +253,9 @@ namespace FieldCommissioningLog.Views
                                  || Contains(r.OriginText, kw) || Contains(r.ChangesText, kw));
             }
             _rows = q.ToList();
-            // 信息分级：检测大类作为分组标题（未分类排最后），组内保持条目原排序
-            _rows = _rows
-                .OrderBy(r => string.IsNullOrWhiteSpace(r.Category) ? 1 : 0)
-                .ThenBy(r => (r.Category ?? string.Empty).Trim(), StringComparer.CurrentCulture)
-                .ToList();
 
             _suppressGridEvent = true;
-            var view = new System.Windows.Data.CollectionViewSource { Source = _rows };
-            view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription("CategoryText"));
-            ItemGrid.ItemsSource = view.View;
+            ItemGrid.ItemsSource = _rows;
             // 详情抽屉关闭时默认不选中任何行；仅在保持当前详情或指定选中项（如新增检查项）时选中
             ItemRow sel = _rows.FirstOrDefault(r => r.TaskItemId == preferItemId);
             ItemGrid.SelectedItem = sel;

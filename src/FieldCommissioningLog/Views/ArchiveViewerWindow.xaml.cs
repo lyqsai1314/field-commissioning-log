@@ -961,7 +961,10 @@ namespace FieldCommissioningLog.Views
         {
             try
             {
-                string p = ExtractToTemp(ArchiveFormat.ReportPath, "report.pdf");
+                // 提取到临时目录时使用中文命名（归档容器内的条目名 report.pdf 是格式常量，不对外展示）
+                string taskNo = (ArchiveService.SafeFileName(_verify.TaskNo ?? string.Empty) ?? string.Empty).Trim();
+                string pdfName = (taskNo.Length > 0 ? taskNo : "归档报告") + "_完整报告.pdf";
+                string p = ExtractToTemp(ArchiveFormat.ReportPath, pdfName);
                 if (p == null) return;
                 ShellHelper.OpenFile(p);
             }
@@ -993,7 +996,7 @@ namespace FieldCommissioningLog.Views
                 {
                     pages = "无法解析";
                 }
-                PdfInfoText.Text = "文件：report.pdf ｜ 大小：" + FormatSize(v.ReportPdf.Length) + " ｜ 页数：" + pages +
+                PdfInfoText.Text = "文件：完整报告 PDF ｜ 大小：" + FormatSize(v.ReportPdf.Length) + " ｜ 页数：" + pages +
                                    "\n报告版本：R" + (v.Manifest != null ? v.Manifest.ReportVersion : 0) + " ｜ 现场手写签名：" +
                                    (v.Manifest != null && v.Manifest.Signed ? "已签署" : "未签署") +
                                    "\n完整性校验：" + (v.IntegrityOk ? "通过" : "失败") + " ｜ " + v.SignatureText;
@@ -1001,7 +1004,7 @@ namespace FieldCommissioningLog.Views
             }
             else
             {
-                PdfInfoText.Text = "归档中不包含 report.pdf（文件缺失）。";
+                PdfInfoText.Text = "归档中不包含完整报告 PDF（文件缺失）。";
                 OpenPdfBtn.IsEnabled = false;
             }
 

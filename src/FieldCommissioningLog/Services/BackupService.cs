@@ -123,7 +123,7 @@ namespace FieldCommissioningLog.Services
             Directory.CreateDirectory(_paths.BackupsDir);
             string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
             string safeLabel = SanitizeLabel(label);
-            string dest = Path.Combine(_paths.BackupsDir, "fieldlog_" + stamp + "_" + safeLabel + ".db");
+            string dest = Path.Combine(_paths.BackupsDir, "台账备份_" + stamp + "_" + safeLabel + ".db");
             string temp = dest + ".tmp";
             if (File.Exists(temp)) File.Delete(temp);
 
@@ -280,7 +280,7 @@ namespace FieldCommissioningLog.Services
                 Directory.CreateDirectory(_paths.BackupsDir);
                 string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff", CultureInfo.InvariantCulture);
                 string safeLabel = SanitizeLabel(label);
-                string fileName = "fieldlog_full_" + stamp + "_" + safeLabel + BackupFormat.Extension;
+                string fileName = "台账完整备份_" + stamp + "_" + safeLabel + BackupFormat.Extension;
                 string dest = Path.Combine(_paths.BackupsDir, fileName);
                 string temp = dest + ".tmp";
                 if (File.Exists(temp)) File.Delete(temp);

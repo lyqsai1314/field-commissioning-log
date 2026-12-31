@@ -205,12 +205,8 @@
                                     <TabItem x:Name="ChecklistTabItem" Header="检查清单"><views:ChecklistTab x:Name="TabChecklist" /></TabItem>
                                     <TabItem Header="软件更新"><views:UpdatesTab x:Name="TabUpdates" /></TabItem>
                                     <TabItem Header="问题整改"><views:IssuesTab x:Name="TabIssues" /></TabItem>
-                                    <TabItem Header="更多记录">
-                                        <TabControl x:Name="MoreTabs" Style="{StaticResource SubTabControlStyle}">
-                                            <TabItem Header="变更历史"><views:HistoryTab x:Name="TabHistory" /></TabItem>
-                                            <TabItem Header="附件"><views:AttachmentsTab x:Name="TabAttachments" /></TabItem>
-                                        </TabControl>
-                                    </TabItem>
+                                    <TabItem Header="变更历史"><views:HistoryTab x:Name="TabHistory" /></TabItem>
+                                    <TabItem Header="附件"><views:AttachmentsTab x:Name="TabAttachments" /></TabItem>
                                 </TabControl>
                             </TabItem>
                             <TabItem x:Name="SummaryTabItem" Header="查看结果">
