@@ -677,14 +677,18 @@ namespace FieldCommissioningLog.Services
 
                 // 正式归档目录与附件目录一并切换，保证数据库中的归档路径仍可用。
                 // 旧版完整备份没有 archives/ 条目：为避免升级前的归档被清空，保持当前归档目录不变。
-                if (Directory.Exists(stagedArchives))
+                bool backupHasArchiveManifest = verify.Manifest != null && verify.Manifest.Archives != null;
+                if (backupHasArchiveManifest)
                 {
                     if (Directory.Exists(archivesDir))
                     {
                         Directory.Move(archivesDir, oldArchives);
                         movedOldArchives = true;
                     }
-                    Directory.Move(stagedArchives, archivesDir);
+                    if (Directory.Exists(stagedArchives))
+                        Directory.Move(stagedArchives, archivesDir);
+                    else
+                        Directory.CreateDirectory(archivesDir); // 新版备份明确记录 0 份归档，也必须恢复为空目录
                     placedNewArchives = true;
                 }
                 else if (!Directory.Exists(archivesDir))
