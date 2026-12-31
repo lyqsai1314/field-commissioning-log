@@ -397,15 +397,20 @@ namespace FieldCommissioningLog.Services
                         }
                     }
                     archiveEntries = archiveEntries.OrderBy(x => x.RelativePath, StringComparer.Ordinal).ToList();
-                    var archiveFilesOnDisk = new HashSet<string>(archiveEntries.Select(x => x.RelativePath), StringComparer.OrdinalIgnoreCase);
+                    var archiveByPath = archiveEntries.ToDictionary(x => x.RelativePath, x => x, StringComparer.OrdinalIgnoreCase);
                     var archiveRecords = _db.Read(conn => ArchiveExportRepository.ListAll(conn, null));
                     foreach (var rec in archiveRecords)
                     {
                         string rel = NormalizeAttachmentRel(rec.RelativePath);
                         if (rel.StartsWith("Archives/", StringComparison.OrdinalIgnoreCase))
                             rel = rel.Substring("Archives/".Length);
-                        if (rel.Length > 0 && !archiveFilesOnDisk.Contains(rel))
+                        BackupAttachmentEntry diskArchive;
+                        if (rel.Length > 0 && !archiveByPath.TryGetValue(rel, out diskArchive))
                             anomalies.Add("正式归档文件缺失（数据库有记录但文件不存在）：" + rec.FileName);
+                        else if (diskArchive != null &&
+                                 (rec.FileSize != diskArchive.Length ||
+                                  (!string.IsNullOrEmpty(rec.ArchiveSha256) && !string.Equals(rec.ArchiveSha256, diskArchive.Sha256, StringComparison.OrdinalIgnoreCase))))
+                            anomalies.Add("正式归档文件与数据库登记的大小或 SHA-256 不一致：" + rec.FileName);
                     }
                     bool complete = anomalies.Count == 0;
                     if (!complete && !allowAnomalies)
@@ -500,7 +505,7 @@ namespace FieldCommissioningLog.Services
                     if (verify.AttachmentCount != fileEntries.Count) throw new InvalidOperationException("完整备份包附件数量自检不一致。");
                     File.Move(temp, dest);
 
-                    string auditDetail = "完整备份（数据库 + " + fileEntries.Count + " 个附件，" + FormatMb(attachmentBytes) +
+                    string auditDetail = "完整备份（数据库 + " + fileEntries.Count + " 个附件 + " + archiveEntries.Count + " 个正式归档，" + FormatMb(attachmentBytes) +
                         (complete ? "，校验通过" : "，含 " + anomalies.Count + " 项当前异常（保护性备份）") + "）：" + fileName;
                     _db.Write((conn, tx) =>
                     {
@@ -699,8 +704,8 @@ namespace FieldCommissioningLog.Services
                         null, null, check.Summary, credit);
                 });
                 result.Success = true;
-                result.CurrentStateText = "已从完整备份恢复到备份时点（数据库与附件库），完整性校验通过。" + (check.Summary.Length > 0 ? " " + check.Summary : string.Empty);
-                result.UserMessage = "恢复成功：已从完整备份 " + backupName + " 恢复数据库与附件库（" + verify.AttachmentCount + " 个附件），并通过完整性与一致性校验。\n" +
+                result.CurrentStateText = "已从完整备份恢复到备份时点（数据库、附件库与正式归档库），完整性校验通过。" + (check.Summary.Length > 0 ? " " + check.Summary : string.Empty);
+                result.UserMessage = "恢复成功：已从完整备份 " + backupName + " 恢复数据库、附件库（" + verify.AttachmentCount + " 个附件）与正式归档库（" + (verify.Manifest != null ? verify.Manifest.ArchiveCount : 0) + " 个文件），并通过完整性校验。\n" +
                                      "恢复前数据已保护性完整备份为：" + Path.GetFileName(protective) + "\n" + result.AttachmentCheckText;
 
                 // 成功后清理旧附件与暂存目录
@@ -801,15 +806,16 @@ namespace FieldCommissioningLog.Services
                 "1. 立即停止当前程序，并复制一份整个 FieldLog_Data 目录作为现场保留，不要继续写入；",
                 "2. 恢复前的数据库与附件库都在保护性完整备份包中：" + protectivePackage + "（ZIP 容器，可用资源管理器或解压工具打开）；",
                 "3. 解压该包：把其中的 database/fieldlog.db 复制到 FieldLog_Data\\fieldlog.db（同时删除/改名 fieldlog.db-wal、fieldlog.db-shm）；",
-                "4. 把该包中的 attachments/ 整个目录复制为 FieldLog_Data\\Attachments（先改名或删除损坏的 Attachments 目录）；"
+                "4. 把该包中的 attachments/ 整个目录复制为 FieldLog_Data\\Attachments（先改名或删除损坏的 Attachments 目录）；",
+                "5. 若备份包包含 archives/，把该目录复制为 FieldLog_Data\\Archives（先改名或删除损坏的 Archives 目录）；"
             };
             if (!string.IsNullOrEmpty(oldAttachmentsDir))
                 lines.Add("   也可把保留的旧附件目录 " + oldAttachmentsDir + " 改名为 FieldLog_Data\\Attachments；");
             if (!string.IsNullOrEmpty(oldArchivesDir))
                 lines.Add("   旧正式归档目录保留在 " + oldArchivesDir + "，必要时可改名恢复为 FieldLog_Data\\Archives；");
-            lines.Add("5. 重新启动程序，使用恢复前的账号登录，确认任务/清单/历史/附件/正式归档均可打开；");
-            lines.Add("6. 若保护性备份包不可用，可尝试目标完整备份包：" + backupPath + "（注意其为更早时点的数据）；");
-            lines.Add("7. 仍无法恢复时，请保留 FieldLog_Data 目录、上述备份包与程序 Logs 目录一并交给管理员排查。");
+            lines.Add("6. 重新启动程序，使用恢复前的账号登录，确认任务/清单/历史/附件/正式归档均可打开；");
+            lines.Add("7. 若保护性备份包不可用，可尝试目标完整备份包：" + backupPath + "（注意其为更早时点的数据）；");
+            lines.Add("8. 仍无法恢复时，请保留 FieldLog_Data 目录、上述备份包与程序 Logs 目录一并交给管理员排查。");
             return string.Join("\n", lines);
         }
 
