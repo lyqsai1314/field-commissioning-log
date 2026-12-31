@@ -325,54 +325,121 @@ namespace FieldCommissioningLog.Views
                 return;
             }
 
-            foreach (var machine in _machineHealthRows)
+            var filterPanel = new Border
             {
-                string rateText = machine.CompletionRate.HasValue ? machine.CompletionRate.Value + "%" : "—";
-                Brush levelBrush = machine.HealthStatus == "需处理" ? DangerBrush
-                    : (machine.HealthStatus == "待确认" ? WarningBrush
-                    : (machine.HealthStatus == "正常" ? SuccessBrush : NeutralBrush));
-                string subtitle = machine.TaskCount + " 个任务归档视图 · 最近归档 " + machine.LatestArchiveTime
-                    + (string.IsNullOrWhiteSpace(machine.ProjectsText) ? "" : " · 项目 " + machine.ProjectsText);
-                var panel = Panel(machine.MachineName + "　·　" + machine.HealthStatus, Text(subtitle, MutedBrush, 11));
-                var status = new Grid { Margin = new Thickness(0, 12, 0, 0) };
-                status.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                status.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                var bars = new StackPanel();
-                AddStatusBar(bars, "完成", machine.Completed, machine.ActiveItems, SuccessBrush, null);
-                AddStatusBar(bars, "未完成", machine.NotCompleted, machine.ActiveItems, WarningBrush, null);
-                AddStatusBar(bars, "异常", machine.Abnormal, machine.ActiveItems, DangerBrush, null);
-                AddStatusBar(bars, "未记录", machine.NotRecorded, machine.ActiveItems, NeutralBrush, null);
-                AddStatusBar(bars, "不适用", machine.NotApplicable, machine.ActiveItems, AccentBrush, null);
-                status.Children.Add(bars);
-                var rateCard = new Border
-                {
-                    Background = Brush("#F6F8FC"), CornerRadius = new CornerRadius(9),
-                    Padding = new Thickness(16, 12, 16, 12), Margin = new Thickness(18, 0, 0, 0),
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                var rateStack = new StackPanel();
-                rateStack.Children.Add(Text("有效检查完成率", MutedBrush, 11));
-                rateStack.Children.Add(Text(rateText, levelBrush, 25, FontWeights.SemiBold));
-                rateStack.Children.Add(Text("更新 " + machine.UpdateCount + " · 问题 " + machine.IssueCount + " · 未关闭 " + machine.OpenIssueCount, MutedBrush, 10));
-                rateCard.Child = rateStack;
-                Grid.SetColumn(rateCard, 1);
-                status.Children.Add(rateCard);
-                AddPanelChild(panel, status);
+                Background = Brushes.White,
+                BorderBrush = BorderBrushSoft,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(12),
+                Margin = new Thickness(0, 0, 0, 12)
+            };
+            var filterGrid = new Grid();
+            filterGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            filterGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) });
+            filterGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var machineSearch = new TextBox
+            {
+                Height = 34,
+                Padding = new Thickness(10, 6, 10, 6),
+                VerticalContentAlignment = VerticalAlignment.Center,
+                BorderBrush = BorderBrushSoft,
+                BorderThickness = new Thickness(1),
+                Background = Brush("#FAFBFD"),
+                Foreground = TextBrush,
+                ToolTip = "按设备 / 机台名称搜索"
+            };
+            machineSearch.TextChanged += delegate { ApplyMachineFilter(); };
+            var statusFilter = new ComboBox
+            {
+                Height = 34,
+                Margin = new Thickness(10, 0, 0, 0),
+                VerticalContentAlignment = VerticalAlignment.Center,
+                ItemsSource = new[] { "全部状态", "需处理", "待确认", "正常", "数据不足" },
+                SelectedIndex = 0
+            };
+            statusFilter.SelectionChanged += delegate { ApplyMachineFilter(); };
+            var machineResultText = Text("", MutedBrush, 11);
+            machineResultText.VerticalAlignment = VerticalAlignment.Center;
+            machineResultText.Margin = new Thickness(14, 0, 2, 0);
+            filterGrid.Children.Add(machineSearch);
+            Grid.SetColumn(statusFilter, 1);
+            filterGrid.Children.Add(statusFilter);
+            Grid.SetColumn(machineResultText, 2);
+            filterGrid.Children.Add(machineResultText);
+            filterPanel.Child = filterGrid;
+            _content.Children.Add(filterPanel);
 
-                AddPanelChild(panel, Text("来源归档（点击定位到归档详情）", TextBrush, 11, FontWeights.SemiBold));
-                foreach (var source in machine.Sources.Take(8))
+            var machineList = new StackPanel();
+            _content.Children.Add(machineList);
+            Action ApplyMachineFilter = delegate { };
+            ApplyMachineFilter = delegate
+            {
+                string query = (machineSearch.Text ?? string.Empty).Trim();
+                string selectedStatus = statusFilter.SelectedItem as string ?? "全部状态";
+                var filtered = _machineHealthRows.Where(machine =>
+                    (query.Length == 0 || (machine.MachineName ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+                    && (selectedStatus == "全部状态" || machine.HealthStatus == selectedStatus)).ToList();
+                machineList.Children.Clear();
+                machineResultText.Text = "显示 " + filtered.Count + " / " + _machineHealthRows.Count + " 台";
+                if (filtered.Count == 0)
                 {
-                    var captured = source;
-                    string line = captured.TaskNo + " · " + (captured.TaskName ?? "未命名任务") + " · "
-                        + (captured.ProjectName ?? ArchiveStatsRules.NoProject) + " · " + (captured.ExportTimeText ?? "时间未记录")
-                        + " · 完成 " + captured.Completed + " / 未完成 " + captured.NotCompleted + " / 异常 " + captured.Abnormal;
-                    AddPanelChild(panel, CompactRow(line, "有效归档视图 · " + machine.MachineName, AccentBrush,
-                        delegate { OpenArchiveViewer(captured.FilePath); }));
+                    machineList.Children.Add(Panel("没有匹配的机台", Empty("请调整机台名称或体检状态筛选条件。")));
+                    return;
                 }
-                if (machine.Sources.Count > 8)
-                    AddPanelChild(panel, Text("另有 " + (machine.Sources.Count - 8) + " 份来源归档，可在归档明细中查看。", MutedBrush, 10));
-                _content.Children.Add(panel);
-            }
+
+                foreach (var machine in filtered)
+                {
+                    string rateText = machine.CompletionRate.HasValue ? machine.CompletionRate.Value + "%" : "—";
+                    Brush levelBrush = machine.HealthStatus == "需处理" ? DangerBrush
+                        : (machine.HealthStatus == "待确认" ? WarningBrush
+                        : (machine.HealthStatus == "正常" ? SuccessBrush : NeutralBrush));
+                    string subtitle = machine.TaskCount + " 个任务归档视图 · 最近归档 " + machine.LatestArchiveTime
+                        + (string.IsNullOrWhiteSpace(machine.ProjectsText) ? "" : " · 项目 " + machine.ProjectsText);
+                    var panel = Panel(machine.MachineName + "　·　" + machine.HealthStatus, Text(subtitle, MutedBrush, 11));
+                    var status = new Grid { Margin = new Thickness(0, 12, 0, 0) };
+                    status.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    status.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    var bars = new StackPanel();
+                    AddStatusBar(bars, "完成", machine.Completed, machine.ActiveItems, SuccessBrush, null);
+                    AddStatusBar(bars, "未完成", machine.NotCompleted, machine.ActiveItems, WarningBrush, null);
+                    AddStatusBar(bars, "异常", machine.Abnormal, machine.ActiveItems, DangerBrush, null);
+                    AddStatusBar(bars, "未记录", machine.NotRecorded, machine.ActiveItems, NeutralBrush, null);
+                    AddStatusBar(bars, "不适用", machine.NotApplicable, machine.ActiveItems, AccentBrush, null);
+                    status.Children.Add(bars);
+                    var rateCard = new Border
+                    {
+                        Background = Brush("#F6F8FC"), CornerRadius = new CornerRadius(9),
+                        Padding = new Thickness(16, 12, 16, 12), Margin = new Thickness(18, 0, 0, 0),
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    var rateStack = new StackPanel();
+                    rateStack.Children.Add(Text("有效检查完成率", MutedBrush, 11));
+                    rateStack.Children.Add(Text(rateText, levelBrush, 25, FontWeights.SemiBold));
+                    rateStack.Children.Add(Text("更新 " + machine.UpdateCount + " · 问题 " + machine.IssueCount + " · 未关闭 " + machine.OpenIssueCount, MutedBrush, 10));
+                    rateCard.Child = rateStack;
+                    Grid.SetColumn(rateCard, 1);
+                    status.Children.Add(rateCard);
+                    AddPanelChild(panel, status);
+
+                    AddPanelChild(panel, Text("来源归档（点击定位到归档详情）", TextBrush, 11, FontWeights.SemiBold));
+                    foreach (var source in machine.Sources.Take(8))
+                    {
+                        var captured = source;
+                        string line = captured.TaskNo + " · " + (captured.TaskName ?? "未命名任务") + " · "
+                            + (captured.ProjectName ?? ArchiveStatsRules.NoProject) + " · " + (captured.ExportTimeText ?? "时间未记录")
+                            + " · 完成 " + captured.Completed + " / 未完成 " + captured.NotCompleted + " / 异常 " + captured.Abnormal;
+                        AddPanelChild(panel, CompactRow(line, "有效归档视图 · " + machine.MachineName, AccentBrush,
+                            delegate { OpenArchiveViewer(captured.FilePath); }));
+                    }
+                    if (machine.Sources.Count > 8)
+                        AddPanelChild(panel, Text("另有 " + (machine.Sources.Count - 8) + " 份来源归档，完整明细可在导出的 XLSX 中查看。", MutedBrush, 10));
+                    machineList.Children.Add(panel);
+                }
+            };
+            machineSearch.TextChanged += delegate { ApplyMachineFilter(); };
+            statusFilter.SelectionChanged += delegate { ApplyMachineFilter(); };
+            ApplyMachineFilter();
         }
 
         private void ExportMachineHealthXlsx()
