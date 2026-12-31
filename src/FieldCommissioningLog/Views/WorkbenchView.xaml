@@ -93,7 +93,7 @@
                         <ToggleButton x:Name="NavArchiveBtn" Style="{StaticResource NavToggle}" Click="OpenArchive_Click" Margin="10,2,10,0"
                                       ToolTip="查看本机归档、统计总览、项目与人员分析">
                             <StackPanel Orientation="Horizontal">
-                                <Path Data="{StaticResource IconFolder}" Style="{StaticResource IconPath}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" />
+                                <Path Data="{StaticResource IconClipboard}" Style="{StaticResource IconPath}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" />
                                 <TextBlock Text="归档与统计" Margin="10,0,0,0" VerticalAlignment="Center" />
                             </StackPanel>
                         </ToggleButton>
