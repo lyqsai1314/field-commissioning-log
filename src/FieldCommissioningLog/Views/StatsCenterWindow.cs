@@ -263,7 +263,7 @@ namespace FieldCommissioningLog.Views
         {
             var stack = new StackPanel();
             stack.Children.Add(Text(label, MutedBrush, 12));
-            stack.Children.Add(Text(value, TextBrush, 27, FontWeights.SemiBold));
+            stack.Children.Add(Text(value, accent, 27, FontWeights.SemiBold));
             stack.Children.Add(Text(note, MutedBrush, 10));
             return new Border
             {
