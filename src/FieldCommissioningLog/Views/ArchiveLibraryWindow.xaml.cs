@@ -28,7 +28,9 @@ namespace FieldCommissioningLog.Views
             public string FilePath { get; set; }
             public string FileName { get; set; }
             public string ProjectName { get; set; }
-            public string TaskNo { get; set; }
+            public string MachineName { get; set; }
+            public string ExporterKey { get; set; }
+            public string TaskNo { get; set;}
             public string TaskName { get; set; }
             public string TaskTip { get; set; }
             public string Exporter { get; set; }
@@ -221,13 +223,45 @@ namespace FieldCommissioningLog.Views
             return string.Empty;
         }
 
+        /// <summary>局部兼容历史归档 TaskFields：避免 JavaScriptSerializer 将 KeyValuePair 的 Key/Value 解析为空。</summary>
+        private static List<KeyValuePair<string, string>> ParseTaskFieldsRaw(string taskJson)
+        {
+            var fields = new List<KeyValuePair<string, string>>();
+            if (string.IsNullOrWhiteSpace(taskJson)) return fields;
+            var root = JsonHelper.DeserializeDict(taskJson);
+            object raw;
+            if (root == null || !root.TryGetValue("TaskFields", out raw) || raw == null) return fields;
+            var items = raw as System.Collections.IEnumerable;
+            if (items == null) return fields;
+            foreach (var item in items)
+            {
+                var pair = item as Dictionary<string, object>;
+                if (pair == null) continue;
+                object key, value;
+                pair.TryGetValue("Key", out key);
+                pair.TryGetValue("Value", out value);
+                fields.Add(new KeyValuePair<string, string>(
+                    key == null ? string.Empty : Convert.ToString(key),
+                    value == null ? string.Empty : Convert.ToString(value)));
+            }
+            return fields;
+        }
+
         private ArchiveSummaryRow BuildRow(string filePath)
         {
             var rv = _svc.Archives.Verify(filePath);
             ArchiveTaskPayload task = null;
             ArchiveChecklistPayload checklist = null;
             ArchiveIssuesPayload issues = null;
-            try { if (!string.IsNullOrEmpty(rv.TaskJson)) task = JsonHelper.Deserialize<ArchiveTaskPayload>(rv.TaskJson); } catch { }
+            try
+            {
+                if (!string.IsNullOrEmpty(rv.TaskJson))
+                {
+                    task = JsonHelper.Deserialize<ArchiveTaskPayload>(rv.TaskJson);
+                    if (task != null) task.TaskFields = ParseTaskFieldsRaw(rv.TaskJson);
+                }
+            }
+            catch { }
             try { if (!string.IsNullOrEmpty(rv.ChecklistJson)) checklist = JsonHelper.Deserialize<ArchiveChecklistPayload>(rv.ChecklistJson); } catch { }
             try { if (!string.IsNullOrEmpty(rv.IssuesJson)) issues = JsonHelper.Deserialize<ArchiveIssuesPayload>(rv.IssuesJson); } catch { }
 
@@ -274,10 +308,17 @@ namespace FieldCommissioningLog.Views
             string equipment = TaskField(task, "设备 / 机台", "机台", "设备", "设备/产线");
             string productModel = TaskField(task, "产品型号", "新产品型号", "原产品型号");
             string exporter = !string.IsNullOrEmpty(rv.ExportedByText) ? rv.ExportedByText : "(未知导出人)";
+            string exporterKey = rv.Manifest != null && rv.Manifest.ExportedBy != null
+                ? (!string.IsNullOrWhiteSpace(rv.Manifest.ExportedBy.UserId)
+                    ? "u:" + rv.Manifest.ExportedBy.UserId
+                    : "n:" + (rv.Manifest.ExportedBy.Name ?? string.Empty) + "|" + (rv.Manifest.ExportedBy.EmployeeNo ?? string.Empty))
+                : "n:" + exporter;
             string exportTime = !string.IsNullOrEmpty(rv.ExportTimeText) ? rv.ExportTimeText : "—";
-            string pct = active > 0 ? ((completed * 100) / active) + "%" : "—";
-            string progress = active > 0 ? completed + " / " + active + "（" + pct + "）" : "—";
-            bool allComplete = active > 0 && completed == active && abnormal == 0 && notCompleted == 0 && notRecorded == 0;
+            int? completionRate = ArchiveStatsRules.CompletionRate(active, completed, notApplicable);
+            string pct = completionRate.HasValue ? completionRate.Value + "%" : "—";
+            int effective = Math.Max(0, active - notApplicable);
+            string progress = completionRate.HasValue ? completed + " / " + effective + "（" + pct + "）" : "—";
+            bool allComplete = effective > 0 && completed == effective && abnormal == 0 && notCompleted == 0 && notRecorded == 0;
             Brush progressFg = allComplete ? UiBrushes.SuccessFg
                 : (abnormal > 0 ? UiBrushes.DangerFg
                 : (notCompleted > 0 ? UiBrushes.WarningFg : UiBrushes.Muted));
@@ -301,6 +342,8 @@ namespace FieldCommissioningLog.Views
                 FilePath = filePath,
                 FileName = Path.GetFileName(filePath),
                 ProjectName = project,
+                MachineName = equipment,
+                ExporterKey = exporterKey,
                 TaskNo = taskNo,
                 TaskName = taskName,
                 TaskTip = taskTip,
@@ -369,7 +412,9 @@ namespace FieldCommissioningLog.Views
             int completed = list.Sum(r => r.Completed);
             int abnormal = list.Sum(r => r.Abnormal);
             int notCompleted = list.Sum(r => r.NotCompleted);
-            int rate = active > 0 ? (int)Math.Round(completed * 100.0 / active) : 0;
+            int notApplicable = list.Sum(r => r.NotApplicable);
+            int? completionRate = ArchiveStatsRules.CompletionRate(active, completed, notApplicable);
+            int rate = completionRate ?? 0;
             Brush bar = active <= 0 ? UiBrushes.MutedLight
                 : (abnormal > 0 ? UiBrushes.DangerFg
                 : (rate >= 100 ? UiBrushes.SuccessFg : (rate >= 60 ? UiBrushes.Accent : UiBrushes.WarningFg)));
@@ -384,7 +429,7 @@ namespace FieldCommissioningLog.Views
                 Completed = completed,
                 Abnormal = abnormal,
                 NotCompleted = notCompleted,
-                RateText = active > 0 ? rate + "%" : "—",
+                RateText = completionRate.HasValue ? rate + "%" : "—",
                 BarWidth = 92.0 * rate / 100.0,
                 BarBrush = bar
             };
@@ -419,7 +464,9 @@ namespace FieldCommissioningLog.Views
 
             bool onlyLatest = OnlyLatestCheckBox.IsChecked == true;
             var statsRows = onlyLatest
-                ? filtered.GroupBy(r => (r.TaskNo ?? string.Empty) + "|" + (r.Exporter ?? string.Empty) + "|" + (r.TaskNo == "(未识别)" ? r.FilePath : string.Empty))
+                ? filtered.GroupBy(r => r.TaskNo == "(未识别)" || string.IsNullOrWhiteSpace(r.MachineName)
+                    ? "archive|" + (r.FilePath ?? string.Empty).ToUpperInvariant()
+                    : (r.TaskNo ?? string.Empty) + "|" + (r.MachineName ?? string.Empty) + "|" + (r.ExporterKey ?? r.Exporter ?? string.Empty))
                     .Select(g => g.OrderByDescending(r => r.SortKey, StringComparer.Ordinal).ThenByDescending(r => r.FileTicks).First())
                     .ToList()
                 : filtered;
@@ -436,7 +483,7 @@ namespace FieldCommissioningLog.Views
             int abnormal = statsRows.Sum(r => r.Abnormal);
             int na = statsRows.Sum(r => r.NotApplicable);
             int notRec = statsRows.Sum(r => r.NotRecorded);
-            int rate = active > 0 ? (int)Math.Round(completed * 100.0 / active) : 0;
+            int? completionRate = ArchiveStatsRules.CompletionRate(active, completed, na);
             LibraryDonut.SetData(new List<DonutSegment>
             {
                 new DonutSegment { Value = completed, Brush = UiBrushes.SuccessFg },
@@ -444,7 +491,7 @@ namespace FieldCommissioningLog.Views
                 new DonutSegment { Value = abnormal, Brush = UiBrushes.DangerFg },
                 new DonutSegment { Value = na, Brush = UiBrushes.Accent },
                 new DonutSegment { Value = notRec, Brush = UiBrushes.MutedLight }
-            }, active > 0 ? rate + "%" : "—", "归档完成率");
+            }, completionRate.HasValue ? completionRate.Value + "%" : "—", "归档完成率");
             LibDoneText.Text = completed.ToString();
             LibNotDoneText.Text = notDone.ToString();
             LibAbnormalText.Text = abnormal.ToString();
