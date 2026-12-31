@@ -7,6 +7,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!-- 标题 + 导出 -->
@@ -23,72 +24,127 @@
             </Button>
         </Grid>
 
-        <!-- 本人执行可视化：完成率环形图 + 状态图例 + 任务概览 -->
-        <Border Grid.Row="1" Style="{StaticResource PanelCard}" Padding="16,12" Margin="0,0,0,10">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,22,0">
-                    <local:StatsDonut x:Name="MineDonut" Width="128" Height="128" VerticalAlignment="Center" />
-                    <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="本人执行状态" Style="{StaticResource TextCaption}" Margin="0,0,0,2" />
-                        <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                            <Ellipse Width="8" Height="8" Fill="{StaticResource BrushSuccess}" VerticalAlignment="Center" />
-                            <TextBlock Text="完成" Style="{StaticResource TextSecondary}" Width="58" Margin="6,0,0,0" />
-                            <TextBlock x:Name="MineDoneText" Style="{StaticResource TextBase}" FontWeight="SemiBold" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                            <Ellipse Width="8" Height="8" Fill="{StaticResource BrushWarning}" VerticalAlignment="Center" />
-                            <TextBlock Text="未完成" Style="{StaticResource TextSecondary}" Width="58" Margin="6,0,0,0" />
-                            <TextBlock x:Name="MineNotDoneText" Style="{StaticResource TextBase}" FontWeight="SemiBold" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                            <Ellipse Width="8" Height="8" Fill="{StaticResource BrushDanger}" VerticalAlignment="Center" />
-                            <TextBlock Text="异常" Style="{StaticResource TextSecondary}" Width="58" Margin="6,0,0,0" />
-                            <TextBlock x:Name="MineAbnormalText" Style="{StaticResource TextBase}" FontWeight="SemiBold" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                            <Ellipse Width="8" Height="8" Fill="{StaticResource BrushAccent}" VerticalAlignment="Center" />
-                            <TextBlock Text="不适用" Style="{StaticResource TextSecondary}" Width="58" Margin="6,0,0,0" />
-                            <TextBlock x:Name="MineNaText" Style="{StaticResource TextBase}" FontWeight="SemiBold" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                            <Ellipse Width="8" Height="8" Fill="{StaticResource BrushTextSecondary}" VerticalAlignment="Center" />
-                            <TextBlock Text="未记录" Style="{StaticResource TextSecondary}" Width="58" Margin="6,0,0,0" />
-                            <TextBlock x:Name="MineUnrecordedText" Style="{StaticResource TextBase}" FontWeight="SemiBold" />
+        <!-- 信息分级（一级）：完成 / 未完成 / 异常 大数字 + 总项目 + 完成率进度条 -->
+        <Border Grid.Row="1" Style="{StaticResource PanelCard}" Padding="16,14" Margin="0,0,0,10">
+            <StackPanel>
+                <UniformGrid Columns="4">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="MineDoneText" FontSize="30" FontWeight="SemiBold" Foreground="{StaticResource BrushSuccess}" VerticalAlignment="Center" />
+                            <TextBlock Text=" 已完成" FontSize="13" Foreground="{StaticResource BrushTextSecondary}" VerticalAlignment="Center" Margin="6,4,0,0" />
                         </StackPanel>
                     </StackPanel>
-                </StackPanel>
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock x:Name="OverviewLine" Style="{StaticResource TextBase}" TextWrapping="Wrap" FontWeight="SemiBold" />
-                    <TextBlock x:Name="StatsLine" Style="{StaticResource TextBase}" Foreground="{StaticResource BrushText}" Margin="0,8,0,0" TextWrapping="Wrap" />
-                    <TextBlock x:Name="NoteLine" Style="{StaticResource TextCaption}" Margin="0,6,0,0" TextWrapping="Wrap"
-                               Text="口径：清单与标准为共享内容；完成 / 未完成 / 异常 / 不适用与备注按账号独立记录，本页只统计当前登录账号本人的执行情况（“未记录”“不适用”单独计数；已撤销条目不计入）。" />
-                </StackPanel>
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="MineNotDoneText" FontSize="30" FontWeight="SemiBold" Foreground="{StaticResource BrushWarning}" VerticalAlignment="Center" />
+                            <TextBlock Text=" 未完成" FontSize="13" Foreground="{StaticResource BrushTextSecondary}" VerticalAlignment="Center" Margin="6,4,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="MineAbnormalText" FontSize="30" FontWeight="SemiBold" Foreground="{StaticResource BrushDanger}" VerticalAlignment="Center" />
+                            <TextBlock Text=" 异常" FontSize="13" Foreground="{StaticResource BrushTextSecondary}" VerticalAlignment="Center" Margin="6,4,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="MineTotalText" FontSize="30" FontWeight="SemiBold" Foreground="{StaticResource BrushText}" VerticalAlignment="Center" />
+                            <TextBlock Text=" 检查总项" FontSize="13" Foreground="{StaticResource BrushTextSecondary}" VerticalAlignment="Center" Margin="6,4,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                </UniformGrid>
+
+                <!-- 完成率进度条（星号列自适应宽度） -->
+                <Grid Margin="0,14,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid Grid.Column="0" Height="10" VerticalAlignment="Center">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition x:Name="RateDoneCol" Width="0*" />
+                            <ColumnDefinition x:Name="RateRestCol" Width="0*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Background="{StaticResource BrushSuccess}" CornerRadius="5,0,0,5" />
+                        <Border Grid.Column="1" Background="{StaticResource BrushSurfaceAlt}" CornerRadius="0,5,5,0" />
+                    </Grid>
+                    <TextBlock x:Name="RateText" Grid.Column="1" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource BrushText}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                </Grid>
+
+                <!-- 二级：其他记录 + 次要状态 -->
+                <TextBlock x:Name="OverviewLine" Style="{StaticResource TextSecondary}" Margin="0,10,0,0" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
+        <!-- 一级：待处理项目（异常 / 未完成，显示备注，点击直达检查项） -->
+        <Border Grid.Row="2" Style="{StaticResource PanelCard}" Padding="0" Margin="0,0,0,10">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Row="0" Text="需要处理的项目" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource BrushText}" Margin="16,10,16,6" />
+                <ListBox x:Name="PendingList" Grid.Row="1" Background="Transparent" BorderThickness="0"
+                         ItemContainerStyle="{StaticResource TaskListItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         SelectionChanged="PendingList_SelectionChanged">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="2,2,0,2">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Background="{Binding StatusBg}" CornerRadius="8" Padding="7,1" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusFg}" FontSize="12" FontWeight="SemiBold" />
+                                    </Border>
+                                    <TextBlock Text="{Binding ItemName}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource BrushText}"
+                                               Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding CheckCode}" FontSize="12" Foreground="{StaticResource BrushTextMuted}"
+                                               Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding Remark}" FontSize="12" Foreground="{StaticResource BrushTextSecondary}"
+                                           Margin="0,3,0,0" TextWrapping="Wrap"
+                                           Visibility="{Binding RemarkVisibility}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock x:Name="PendingEmpty" Text="没有异常或未完成的项目" Style="{StaticResource TextSecondary}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" IsHitTestVisible="False" />
             </Grid>
         </Border>
 
-        <!-- 按检测大类汇总 -->
-        <Border Grid.Row="2" Style="{StaticResource PanelCard}" Padding="0">
-            <Grid>
-                <DataGrid x:Name="CategoryGrid" Style="{StaticResource GridStyle}" SelectionChanged="CategoryGrid_SelectionChanged" IsReadOnly="True">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="检测大类" Binding="{Binding Category}" Width="1.4*" ElementStyle="{StaticResource TrimCell}" />
-                        <DataGridTextColumn Header="总项数" Binding="{Binding Total}" Width="84" />
-                        <DataGridTextColumn Header="默认检查" Binding="{Binding DefaultCheck}" Width="92" />
-                        <DataGridTextColumn Header="默认必加" Binding="{Binding DefaultRequired}" Width="92" />
-                        <DataGridTextColumn Header="完成" Binding="{Binding Completed}" Width="76" />
-                        <DataGridTextColumn Header="未完成" Binding="{Binding NotCompleted}" Width="84" />
-                        <DataGridTextColumn Header="异常" Binding="{Binding Abnormal}" Width="76" />
-                        <DataGridTextColumn Header="不适用" Binding="{Binding NotApplicable}" Width="84" />
-                        <DataGridTextColumn Header="未记录" Binding="{Binding Unrecorded}" Width="84" />
-                    </DataGrid.Columns>
-                </DataGrid>
-                <TextBlock x:Name="EmptyHint" Text="当前任务还没有有效检查项" Style="{StaticResource TextSecondary}"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" IsHitTestVisible="False" />
-            </Grid>
+        <!-- 三级（默认收起）：按检测大类统计 + 统计口径说明 -->
+        <Border Grid.Row="3" Style="{StaticResource PanelCard}" Padding="0" x:Name="CategoryCard" Visibility="Collapsed">
+            <StackPanel>
+                <Border x:Name="CategoryToggle" CornerRadius="0" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,0,1"
+                        Padding="14,10" Background="Transparent" Cursor="Hand" MouseLeftButtonDown="CategoryToggle_Click">
+                    <Grid>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path x:Name="CategoryChevron" Data="{StaticResource IconChevronDown}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}"
+                                  Width="13" Height="13" RenderTransformOrigin="0.5,0.5">
+                                <Path.RenderTransform><RotateTransform Angle="-90" /></Path.RenderTransform>
+                            </Path>
+                            <TextBlock Text="按检测大类统计" Style="{StaticResource TextBase}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock x:Name="CategoryToggleHint" Text="点击展开" Style="{StaticResource TextCaption}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+                <Grid x:Name="CategoryPanel" Visibility="Collapsed" MinHeight="180">
+                    <DataGrid x:Name="CategoryGrid" Style="{StaticResource GridStyle}" SelectionChanged="CategoryGrid_SelectionChanged" IsReadOnly="True">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="检测大类" Binding="{Binding Category}" Width="1.4*" ElementStyle="{StaticResource TrimCell}" />
+                            <DataGridTextColumn Header="总项数" Binding="{Binding Total}" Width="84" />
+                            <DataGridTextColumn Header="完成" Binding="{Binding Completed}" Width="76" />
+                            <DataGridTextColumn Header="未完成" Binding="{Binding NotCompleted}" Width="84" />
+                            <DataGridTextColumn Header="异常" Binding="{Binding Abnormal}" Width="76" />
+                            <DataGridTextColumn Header="不适用" Binding="{Binding NotApplicable}" Width="84" />
+                            <DataGridTextColumn Header="未记录" Binding="{Binding Unrecorded}" Width="84" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock x:Name="EmptyHint" Text="当前任务还没有有效检查项" Style="{StaticResource TextSecondary}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" IsHitTestVisible="False" />
+                </Grid>
+                <TextBlock x:Name="NoteLine" Style="{StaticResource TextCaption}" Margin="14,4,14,10" TextWrapping="Wrap"
+                           Text="口径：清单与标准为共享内容；完成 / 未完成 / 异常 / 不适用与备注按账号独立记录，本页只统计当前登录账号本人的执行情况（“未记录”“不适用”单独计数；已撤销条目不计入；导出汇总 XLSX 中额外包含默认检查 / 默认必加列）。" />
+            </StackPanel>
         </Border>
     </Grid>
 </UserControl>

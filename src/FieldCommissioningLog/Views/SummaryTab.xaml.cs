@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using FieldCommissioningLog.Models;
 using FieldCommissioningLog.Services;
 using FieldCommissioningLog.ViewModels;
@@ -11,18 +12,36 @@ using Microsoft.Win32;
 namespace FieldCommissioningLog.Views
 {
     /// <summary>
-    /// 现场执行汇总页签：任务概览 + 按检测大类的总数 / 默认检查 / 默认必加 / 四态 / 未记录统计，
-    /// 点击检测大类行直接进入检查清单并按该大类筛选；可一键导出「现场执行汇总 XLSX」。
+    /// 现场执行汇总页签（信息分级版）：
+    /// 一级 = 完成 / 未完成 / 异常 大数字 + 检查总项 + 完成率进度条 + 待处理项目列表（点击直达检查项）；
+    /// 二级 = 问题 / 软件更新 / 附件数量与不适用 / 未记录计数；
+    /// 三级（默认收起）= 按检测大类统计表 + 统计口径说明。
     /// 统计口径由 SummaryCalculator 统一提供，界面与导出共用同一计算结果。
     /// </summary>
     public partial class SummaryTab : UserControl, ITaskTab
     {
+        /// <summary>待处理项目行（异常 / 未完成）。</summary>
+        public sealed class PendingItemRow
+        {
+            public string TaskItemId { get; set; }
+            public string CheckCode { get; set; }
+            public string ItemName { get; set; }
+            public string StatusText { get; set; }
+            public Brush StatusFg { get; set; }
+            public Brush StatusBg { get; set; }
+            public string Remark { get; set; }
+            public Visibility RemarkVisibility { get { return string.IsNullOrEmpty(Remark) ? Visibility.Collapsed : Visibility.Visible; } }
+        }
+
         private WorkContext _ctx;
         private ExecutionSummary _summary;
         private bool _suppress;
 
         /// <summary>用户点击某个检测大类，请求跳转到检查清单并按该大类筛选（空字符串表示“未分类”）。</summary>
         public event Action<string> CategoryRequested;
+
+        /// <summary>用户点击某条待处理项目，请求跳转到检查清单并打开该条目详情。</summary>
+        public event Action<string> ItemRequested;
 
         public SummaryTab()
         {
@@ -52,43 +71,111 @@ namespace FieldCommissioningLog.Views
                 _suppress = false;
                 SubTitle.Text = string.Empty;
                 OverviewLine.Text = string.Empty;
-                StatsLine.Text = string.Empty;
                 EmptyHint.Visibility = Visibility.Collapsed;
-                MineDoneText.Text = MineNotDoneText.Text = MineAbnormalText.Text = MineNaText.Text = MineUnrecordedText.Text = "—";
-                MineDonut.SetData(null, "—", "本人完成率");
+                PendingList.ItemsSource = null;
+                PendingEmpty.Visibility = Visibility.Visible;
+                MineDoneText.Text = MineNotDoneText.Text = MineAbnormalText.Text = MineTotalText.Text = "—";
+                RateText.Text = string.Empty;
+                RateDoneCol.Width = new GridLength(0.5, GridUnitType.Star);
+                RateRestCol.Width = new GridLength(99.5, GridUnitType.Star);
                 return;
             }
             var s = _ctx.Svc.Summary.Build(_ctx.Task.TaskId, _ctx.User.UserId);
             _summary = s;
             SubTitle.Text = s.Task.TaskNo + " · " + s.Task.TaskName;
-            OverviewLine.Text = "检查项 " + s.ActiveCount + " 项（默认检查 " + s.DefaultCheckCount + " · 默认必加 " + s.DefaultRequiredCount + "）"
-                + "　｜　问题 " + s.IssueTotal + " 条（待处理 " + s.IssueOpen + "）"
-                + "　｜　软件更新 " + s.UpdateCount + " 条　｜　附件 " + s.AttachmentCount + " 个"
-                + (s.VoidedCount > 0 ? "　｜　已撤销 " + s.VoidedCount + " 条（不计入统计）" : string.Empty);
-            StatsLine.Text = "本人（" + _ctx.User.Name + "）执行记录：完成 " + s.Completed + "　·　未完成 " + s.NotCompleted + "　·　异常 " + s.Abnormal
-                + "　·　不适用 " + s.NotApplicable + "　·　未记录 " + s.Unrecorded;
+
+            // 一级：大数字 + 完成率进度条
             MineDoneText.Text = s.Completed.ToString();
             MineNotDoneText.Text = s.NotCompleted.ToString();
             MineAbnormalText.Text = s.Abnormal.ToString();
-            MineNaText.Text = s.NotApplicable.ToString();
-            MineUnrecordedText.Text = s.Unrecorded.ToString();
+            MineTotalText.Text = s.ActiveCount.ToString();
             double active = s.ActiveCount;
-            int rate = active > 0 ? (int)Math.Round(s.Completed * 100.0 / active) : 0;
-            MineDonut.SetData(
-                new List<DonutSegment>
-                {
-                    new DonutSegment { Value = s.Completed, Brush = UiBrushes.SuccessFg },
-                    new DonutSegment { Value = s.NotCompleted, Brush = UiBrushes.WarningFg },
-                    new DonutSegment { Value = s.Abnormal, Brush = UiBrushes.DangerFg },
-                    new DonutSegment { Value = s.NotApplicable, Brush = UiBrushes.Accent },
-                    new DonutSegment { Value = s.Unrecorded, Brush = UiBrushes.MutedLight }
-                },
-                active > 0 ? rate + "%" : "—", "本人完成率");
+            double rate = active > 0 ? s.Completed * 100.0 / active : 0;
+            int rateRound = (int)Math.Round(rate);
+            RateText.Text = active > 0 ? "完成率 " + rateRound.ToString("0.#") + "%（" + s.Completed + " / " + s.ActiveCount + " 项）" : "—";
+            // 星号列自适应：完成率 0.5%~99.5% 都可见，100% 时整条绿色
+            RateDoneCol.Width = new GridLength(active > 0 ? Math.Max(rate, 0.5) : 0.5, GridUnitType.Star);
+            RateRestCol.Width = new GridLength(active > 0 ? Math.Max(100 - rate, 0.5) : 99.5, GridUnitType.Star);
+
+            // 二级：其他记录与次要状态
+            var extra = new List<string>();
+            extra.Add("不适用 " + s.NotApplicable);
+            extra.Add("未记录 " + s.Unrecorded);
+            extra.Add("问题 " + s.IssueTotal + " 条（待处理 " + s.IssueOpen + "）");
+            extra.Add("软件更新 " + s.UpdateCount + " 条");
+            extra.Add("附件 " + s.AttachmentCount + " 个");
+            if (s.VoidedCount > 0) extra.Add("已撤销 " + s.VoidedCount + " 条（不计入统计）");
+            OverviewLine.Text = string.Join("　·　", extra);
+
+            // 一级：待处理项目（异常优先，其次未完成；内容取本人有效视图）
+            PendingList.ItemsSource = BuildPendingRows(s.Task.TaskId, s.ScopeUserId);
+            PendingEmpty.Visibility = PendingList.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            // 三级：分类统计（默认收起）
             _suppress = true;
             CategoryGrid.ItemsSource = s.Categories;
             CategoryGrid.SelectedItem = null;
             _suppress = false;
             EmptyHint.Visibility = s.Categories.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>构建待处理项目列表：本人有效视图中状态为异常 / 未完成的条目（异常在前，其余按清单顺序）。</summary>
+        private List<PendingItemRow> BuildPendingRows(string taskId, string userId)
+        {
+            var svc = _ctx.Svc;
+            var items = svc.Tasks.ListItems(taskId).Where(i => i.IsActive);
+            var changes = svc.Tasks.ListItemChanges(taskId);
+            var statuses = svc.Tasks.GetUserItemStatuses(taskId, userId);
+            var changesByItem = new Dictionary<string, List<ItemChangeRecord>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var c in changes)
+            {
+                List<ItemChangeRecord> list;
+                if (!changesByItem.TryGetValue(c.TaskItemId, out list)) { list = new List<ItemChangeRecord>(); changesByItem[c.TaskItemId] = list; }
+                list.Add(c);
+            }
+
+            var rows = new List<PendingItemRow>();
+            foreach (var it in items)
+            {
+                UserItemStatus us;
+                statuses.TryGetValue(it.TaskItemId, out us);
+                string status = us == null ? null : us.Status;
+                if (status != ItemStatus.Abnormal && status != ItemStatus.NotCompleted) continue;
+                var eff = ItemContentResolver.Effective(it, changesByItem.TryGetValue(it.TaskItemId, out var ch) ? ch : null, userId);
+                rows.Add(new PendingItemRow
+                {
+                    TaskItemId = it.TaskItemId,
+                    CheckCode = eff.CheckCode,
+                    ItemName = eff.ItemName,
+                    StatusText = ItemStatus.Display(status),
+                    StatusFg = status == ItemStatus.Abnormal ? UiBrushes.DangerFg : UiBrushes.WarningFg,
+                    StatusBg = status == ItemStatus.Abnormal ? UiBrushes.DangerBg : UiBrushes.WarningBg,
+                    Remark = us.Remark ?? string.Empty
+                });
+            }
+            return rows
+                .OrderByDescending(r => r.StatusText == ItemStatus.Display(ItemStatus.Abnormal))
+                .ToList();
+        }
+
+        private void PendingList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_suppress) return;
+            var row = PendingList.SelectedItem as PendingItemRow;
+            if (row == null) return;
+            _suppress = true;
+            PendingList.SelectedItem = null;
+            _suppress = false;
+            if (ItemRequested != null) ItemRequested(row.TaskItemId);
+        }
+
+        private void CategoryToggle_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            bool expand = CategoryPanel.Visibility != Visibility.Visible;
+            CategoryPanel.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
+            CategoryToggleHint.Text = expand ? "点击收起" : "点击展开";
+            CategoryChevron.RenderTransform = new System.Windows.Media.RotateTransform(expand ? 0 : -90);
+            e.Handled = true;
         }
 
         private void CategoryGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)

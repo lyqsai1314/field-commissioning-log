@@ -28,8 +28,8 @@
                     <ComboBox x:Name="FilterStatus" Width="116" Margin="8,0,0,0" SelectionChanged="Filter_Changed" ToolTip="按执行状态筛选" />
                     <Grid Width="196" Margin="8,0,0,0">
                         <TextBox x:Name="FilterKeyword" Style="{StaticResource InputBase}" TextChanged="Filter_Changed"
-                                 ToolTip="按检查细分、说明、备注搜索" />
-                        <TextBlock x:Name="KeywordHint" Text="搜索检查细分 / 说明" Style="{StaticResource TextBase}" Foreground="{StaticResource BrushTextMuted}"
+                                 ToolTip="按检查项目、说明、备注搜索" />
+                        <TextBlock x:Name="KeywordHint" Text="搜索检查项目 / 说明" Style="{StaticResource TextBase}" Foreground="{StaticResource BrushTextMuted}"
                                    Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" />
                     </Grid>
                     <Button x:Name="MoreFilterToggle" Content="更多筛选 ▾" Style="{StaticResource BtnLink}" Margin="8,0,0,0" Click="ToggleMoreFilter_Click" VerticalAlignment="Center" />
@@ -49,9 +49,24 @@
             <Border Style="{StaticResource PanelCard}" Padding="0">
                 <Grid>
                     <DataGrid x:Name="ItemGrid" Style="{StaticResource GridStyle}" SelectionChanged="ItemGrid_SelectionChanged">
+                        <DataGrid.GroupStyle>
+                            <GroupStyle>
+                                <GroupStyle.HeaderTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" Margin="4,2,0,2">
+                                            <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" />
+                                            <TextBlock FontSize="12" Foreground="{StaticResource BrushTextMuted}" Margin="8,0,0,0">
+                                                <Run Text="（" /><Run Text="{Binding ItemCount, Mode=OneWay}" /><Run Text=" 项）" />
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </GroupStyle.HeaderTemplate>
+                            </GroupStyle>
+                        </DataGrid.GroupStyle>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="检测大类" Binding="{Binding CategoryText}" Width="102" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTemplateColumn Header="检查细分" Width="1.15*">
+                            <!-- 信息分级：默认只显示 检查项目 / 执行状态 / 备注；大类作分组标题，
+                                 默认规则与最近记录时间在详情弹框中查看 -->
+                            <DataGridTemplateColumn Header="检查项目" Width="1.15*">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding ItemName}" ToolTip="{Binding ItemName}" Foreground="{StaticResource BrushText}"
@@ -59,9 +74,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="默认检查" Binding="{Binding DefaultCheckText}" Width="68" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="默认必加" Binding="{Binding DefaultRequiredText}" Width="68" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTemplateColumn Header="执行状态" Width="86" CellTemplate="{StaticResource StatusBadgeTemplate}" />
+                            <DataGridTemplateColumn Header="执行状态" Width="110" CellTemplate="{StaticResource StatusBadgeTemplate}" />
                             <DataGridTemplateColumn Header="备注 / 问题说明" Width="1.35*">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -70,7 +83,6 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="最近记录时间" Binding="{Binding TimeText}" Width="176" ElementStyle="{StaticResource TrimCell}" />
                         </DataGrid.Columns>
                     </DataGrid>
                     <TextBlock x:Name="EmptyHint" Style="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"

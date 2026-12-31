@@ -54,6 +54,8 @@ namespace FieldCommissioningLog.Views
             FilePanel.Visibility = Visibility.Collapsed;
             // 已有路径值时默认展开，便于核对（空值保持折叠）
             if (!string.IsNullOrEmpty(InstallPathBox.Text) || !string.IsNullOrEmpty(BackupPathBox.Text)) Expand(PathToggle, PathPanel, PathToggleHint, PathChevron);
+            // 已有备注值时默认展开备注区
+            if (!string.IsNullOrWhiteSpace(existing.Remark)) Expand(RemarkToggle, RemarkBox, RemarkToggleHint, RemarkChevron);
             EditExtraPanel.Visibility = Visibility.Visible;
             SaveButton.Content = "保存修改 / 补充";
             UpdateConditionalFields();
@@ -78,6 +80,12 @@ namespace FieldCommissioningLog.Views
             panel.Visibility = Visibility.Visible;
             hint.Text = "点击收起";
             chevron.RenderTransform = new RotateTransform(0);
+        }
+
+        private void RemarkToggle_Click(object sender, MouseButtonEventArgs e)
+        {
+            ToggleFold(RemarkToggle, RemarkBox, RemarkToggleHint, RemarkChevron);
+            e.Handled = true;
         }
 
         private static void ToggleFold(Border toggle, FrameworkElement panel, System.Windows.Controls.TextBlock hint, System.Windows.Shapes.Path chevron)

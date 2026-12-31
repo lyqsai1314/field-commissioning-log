@@ -85,40 +85,67 @@
                             <TextBlock x:Name="ModeTitle" Style="{StaticResource TextSectionTitle}" FontSize="14" Margin="0,0,0,2" />
                             <TextBlock x:Name="ModeHint" Style="{StaticResource HintText}" />
 
-                            <!-- 新任务信息 -->
+                            <!-- 新任务信息：只突出必填与项目；设备/型号/部门等低频字段折叠进「补充信息」 -->
                             <StackPanel x:Name="TaskInfoPanel">
                                 <Border Height="1" Background="{StaticResource BrushBorder}" Margin="0,10,0,4" />
                                 <TextBlock Text="任务信息（带 * 为必填）" Style="{StaticResource TextSectionTitle}" FontSize="13" Margin="0,0,0,0" />
                                 <TextBlock x:Name="TaskInfoHint" Style="{StaticResource HintText}" Margin="0,2,0,0" />
                                 <TextBlock Text="项目（可选；同一项目填相同项目名称，便于归档汇总）" Style="{StaticResource FieldLabel}" />
                                 <TextBox x:Name="TxtProject" Style="{StaticResource InputBase}" MaxLength="160" />
-                                <TextBlock Text="任务编号 *" Style="{StaticResource FieldLabel}" />
-                                <TextBox x:Name="TxtTaskNo" Style="{StaticResource InputBase}" MaxLength="80" />
-                                <TextBlock Text="任务名称 *" Style="{StaticResource FieldLabel}" />
-                                <TextBox x:Name="TxtTaskName" Style="{StaticResource InputBase}" MaxLength="200" />
-                                <TextBlock Text="设备（可选）" Style="{StaticResource FieldLabel}" />
-                                <TextBox x:Name="TxtEquipment" Style="{StaticResource InputBase}" MaxLength="200" />
-                                <TextBlock Text="产品型号" Style="{StaticResource FieldLabel}" />
-                                <TextBox x:Name="TxtProductModel" Style="{StaticResource InputBase}" MaxLength="120" />
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="10" />
-                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="0.8*" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="1.6*" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock Text="任务类型" Style="{StaticResource FieldLabel}" />
-                                        <TextBox x:Name="TxtTaskType" Style="{StaticResource InputBase}" MaxLength="80" />
+                                        <TextBlock Text="任务编号 *" Style="{StaticResource FieldLabel}" ToolTip="已自动生成建议编号，可直接修改；编号用于现场对账，请注意与现有编号规则保持一致" />
+                                        <TextBox x:Name="TxtTaskNo" Style="{StaticResource InputBase}" MaxLength="80" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
-                                        <TextBlock Text="清单版本" Style="{StaticResource FieldLabel}" />
-                                        <TextBox x:Name="TxtListVersion" Style="{StaticResource InputBase}" MaxLength="60" />
+                                        <TextBlock Text="任务名称 *" Style="{StaticResource FieldLabel}" />
+                                        <TextBox x:Name="TxtTaskName" Style="{StaticResource InputBase}" MaxLength="200" />
                                     </StackPanel>
                                 </Grid>
-                                <TextBlock Text="部门" Style="{StaticResource FieldLabel}" />
-                                <TextBox x:Name="TxtDept" Style="{StaticResource InputBase}" MaxLength="120" />
-                                <TextBlock Text="任务备注" Style="{StaticResource FieldLabel}" />
-                                <TextBox x:Name="TxtTaskRemark" Style="{StaticResource InputBase}" MaxLength="500" />
+
+                                <Border x:Name="TaskExtraToggle" CornerRadius="8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="12,9" Margin="0,10,0,0"
+                                        Background="{StaticResource BrushSurface}" Cursor="Hand" MouseLeftButtonDown="TaskExtraToggle_Click">
+                                    <Grid>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path x:Name="TaskExtraChevron" Data="{StaticResource IconChevronDown}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}"
+                                                  Width="13" Height="13" RenderTransformOrigin="0.5,0.5">
+                                                <Path.RenderTransform><RotateTransform Angle="-90" /></Path.RenderTransform>
+                                            </Path>
+                                            <TextBlock Text="补充信息（可选：设备 / 产品型号 / 任务类型 / 清单版本 / 部门 / 备注）" Style="{StaticResource TextBase}" Margin="6,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="TaskExtraHint" Text="点击展开" Style="{StaticResource TextCaption}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Border>
+                                <StackPanel x:Name="TaskExtraPanel" Visibility="Collapsed" Margin="0,8,0,0">
+                                    <TextBlock Text="设备（可选）" Style="{StaticResource FieldLabel}" />
+                                    <TextBox x:Name="TxtEquipment" Style="{StaticResource InputBase}" MaxLength="200" />
+                                    <TextBlock Text="产品型号" Style="{StaticResource FieldLabel}" />
+                                    <TextBox x:Name="TxtProductModel" Style="{StaticResource InputBase}" MaxLength="120" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="任务类型" Style="{StaticResource FieldLabel}" />
+                                            <TextBox x:Name="TxtTaskType" Style="{StaticResource InputBase}" MaxLength="80" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="清单版本" Style="{StaticResource FieldLabel}" />
+                                            <TextBox x:Name="TxtListVersion" Style="{StaticResource InputBase}" MaxLength="60" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock Text="部门" Style="{StaticResource FieldLabel}" />
+                                    <TextBox x:Name="TxtDept" Style="{StaticResource InputBase}" MaxLength="120" />
+                                    <TextBlock Text="任务备注" Style="{StaticResource FieldLabel}" />
+                                    <TextBox x:Name="TxtTaskRemark" Style="{StaticResource InputBase}" MaxLength="500" />
+                                </StackPanel>
                             </StackPanel>
 
                             <!-- 目标任务（追加/替换） -->

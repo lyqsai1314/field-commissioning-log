@@ -195,9 +195,16 @@ namespace FieldCommissioningLog.Views
             TxtTaskRemark.Text = ti.Remark ?? string.Empty;
             if (_mode == ImportModes.NewTask)
             {
+                // 编号自动预填（可改）：参考清单没给编号时按日期生成建议编号
+                if (Clean(TxtTaskNo.Text).Length == 0) TxtTaskNo.Text = SuggestTaskNo();
+                // 补充信息里有值时自动展开，避免用户以为信息丢了
+                bool hasExtra = Clean(TxtEquipment.Text).Length > 0 || Clean(TxtProductModel.Text).Length > 0
+                    || Clean(TxtTaskType.Text).Length > 0 || Clean(TxtListVersion.Text).Length > 0
+                    || Clean(TxtDept.Text).Length > 0 || Clean(TxtTaskRemark.Text).Length > 0;
+                if (hasExtra) ExpandTaskExtra(true);
                 TaskInfoHint.Text = p.TaskInfoFromFile
                     ? "已从文件「任务信息」工作表读取，可按需修改；这里确认的值将写入新任务。"
-                    : "参考清单不含任务信息，请补填任务编号与任务名称（必填），其余字段可选。";
+                    : "已自动生成任务编号，可直接修改；确认任务名称后即可导入。";
             }
             else
             {
@@ -322,15 +329,50 @@ namespace FieldCommissioningLog.Views
                 ConflictPanel.Visibility = Visibility.Collapsed;
             }
 
-            if (!p.HasBlockingErrors && _mode == ImportModes.NewTask && !p.TaskInfoFromFile
+            if (!p.HasBlockingErrors && _mode == ImportModes.NewTask
                 && ((TxtTaskNo.Text ?? "").Trim().Length == 0 || (TxtTaskName.Text ?? "").Trim().Length == 0))
             {
-                Msg.Text = "请先在右侧补填任务编号与任务名称（带 * 为必填）。";
+                Msg.Text = "请确认任务编号与任务名称（带 * 为必填）。";
             }
         }
 
-        private void AddBadge(string text, Brush fg, Brush bg)
+        private void TaskExtraToggle_Click(object sender, MouseButtonEventArgs e)
         {
+            ExpandTaskExtra(TaskExtraPanel.Visibility != Visibility.Visible);
+            e.Handled = true;
+        }
+
+        private void ExpandTaskExtra(bool expand)
+        {
+            TaskExtraPanel.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
+            TaskExtraHint.Text = expand ? "点击收起" : "点击展开";
+            TaskExtraChevron.RenderTransform = new RotateTransform(expand ? 0 : -90);
+        }
+
+        /// <summary>生成建议任务编号：T + 当天日期 + 顺序号（已存在同前缀编号时顺延；用户可自行修改）。</summary>
+        private string SuggestTaskNo()
+        {
+            string prefix = "T" + DateTime.Now.ToString("yyyyMMdd");
+            try
+            {
+                int max = 0;
+                foreach (var t in _svc.Tasks.ListTasks())
+                {
+                    string no = t.TaskNo ?? string.Empty;
+                    if (!no.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                    int n;
+                    if (int.TryParse(no.Substring(prefix.Length).TrimStart('-'), out n) && n > max) max = n;
+                }
+                return prefix + "-" + (max + 1).ToString("00");
+            }
+            catch (Exception ex)
+            {
+                LogService.Error("生成建议任务编号失败", ex);
+                return prefix + "-01";
+            }
+        }
+
+        private void AddBadge(string text, Brush fg, Brush bg)        {
             var tb = new TextBlock { Text = text, Foreground = fg, FontSize = 12 };
             var border = new Border
             {

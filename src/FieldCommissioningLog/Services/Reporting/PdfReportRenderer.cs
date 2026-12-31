@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using FieldCommissioningLog.Models;
 using PdfSharp;
@@ -45,30 +46,194 @@ namespace FieldCommissioningLog.Services.Reporting
             var w = new Writer(doc, data, totalPages);
             w.Begin();
 
-            w.Title("现场调试台账报告");
+            w.Title("现场调试履历报告");
             w.SubTitle("完整任务报告（V1.0 归档版） · 任务编号 " + data.TaskNo + " · 报告生成于 " + data.ExportTimeText);
             w.Space(4);
 
-            w.Section("一、任务信息");
-            w.KeyValueTable(data.TaskFields);
-
-            w.Section("二、报告与归档信息");
-            w.KeyValueTable(data.ReportFields);
-
-            w.Section("三、条目统计摘要（与下方明细同一统计口径）");
+            // ============ 信息分级：现场使用内容前置（一~七），审计与技术信息后置（八~十三） ============
             var s = data.Stats;
-            var statRows = new List<KeyValuePair<string, string>>
-            {
-                Kv("有效条目", s.ActiveItems + " 条（完成 " + s.ActiveCompleted + " / 未完成 " + s.ActiveNotCompleted + " / 异常 " + s.ActiveAbnormal + " / 不适用 " + s.ActiveNotApplicable + " / 未记录 " + s.ActiveNotRecorded + "）"),
-                Kv("全部条目", s.TotalItems + " 条（有效 " + s.ActiveItems + " / 已撤销 " + s.InactiveItems + "）"),
-                Kv("条目事件", s.EventCount + " 条（补录 " + s.BackfillCount + " / 时间异常 " + s.AnomalyCount + "）"),
-                Kv("复核记录", s.ReviewCount + " 条（通过 " + s.ReviewPass + " / 不通过 " + s.ReviewFail + "）"),
-                Kv("软件更新 / 问题整改", s.UpdateCount + " 条 / " + s.IssueCount + " 条（未关闭 " + s.OpenIssueCount + "）"),
-                Kv("附件", s.AttachmentCount + " 个（文件缺失 " + s.AttachmentMissingCount + "）")
-            };
-            w.KeyValueTable(statRows);
 
-            w.Section("四、清单来源与导入批次");
+            // 一、现场执行情况：任务信息 + 执行结果 + 其他记录（使用者打开报告第一眼看到的内容）
+            w.Section("一、现场执行情况");
+            w.KeyValueTable(data.TaskFields.Where(kv => kv.Key != "任务 ID（系统）").ToList());
+            double activeItems = s.ActiveItems;
+            double ratePct = activeItems > 0 ? s.ActiveCompleted * 100.0 / activeItems : 0;
+            w.Paragraph("执行结果：有效检查项 " + s.ActiveItems + " 条，完成 " + s.ActiveCompleted + " / 未完成 " + s.ActiveNotCompleted +
+                        " / 异常 " + s.ActiveAbnormal + " / 不适用 " + s.ActiveNotApplicable + " / 未记录 " + s.ActiveNotRecorded +
+                        (activeItems > 0 ? "；完成率 " + ratePct.ToString("0.#") + "%（按已完成 ÷ 有效检查项计算，不适用与未记录不计入完成项）" : string.Empty) + "。", w.FontBody);
+            w.Paragraph("其他记录：软件更新 " + s.UpdateCount + " 条 · 问题整改 " + s.IssueCount + " 条（未关闭 " + s.OpenIssueCount +
+                        "）· 附件 " + s.AttachmentCount + " 个（文件缺失 " + s.AttachmentMissingCount + "）· 复核记录 " + s.ReviewCount +
+                        " 条（通过 " + s.ReviewPass + " / 不通过 " + s.ReviewFail + "）", w.FontBody);
+
+            // 二、检查条目与当前状态
+            w.Section("二、检查条目与当前状态（含已撤销条目）");
+            w.Paragraph("共列出 " + s.TotalItems + " 条：有效 " + s.ActiveItems + " 条（完成 " + s.ActiveCompleted + " / 未完成 " + s.ActiveNotCompleted +
+                        " / 异常 " + s.ActiveAbnormal + " / 不适用 " + s.ActiveNotApplicable + " / 未记录 " + s.ActiveNotRecorded + "），已撤销 " + s.InactiveItems + " 条。", w.FontBody);
+            if (data.Items.Count == 0)
+            {
+                w.Paragraph("无检查条目。");
+            }
+            else
+            {
+                var rows = new List<string[]>();
+                foreach (var it in data.Items)
+                {
+                    rows.Add(new[] { it.CheckCode, it.Category, it.Name, it.StatusText, it.ReviewText, it.SourceText, it.ActiveText, it.Remark });
+                }
+                w.Table(new[] { "检查编号", "分类", "检查项目", "状态", "复核", "来源", "有效性", "备注" },
+                    new[] { 46.0, 50.0, 122.0, 34.0, 34.0, 50.0, 42.0, 145.28 }, rows, 7.5);
+            }
+
+            // 三、问题整改
+            w.Section("三、问题整改（发现 → 处理 → 附件 → 复测 → 关闭）");
+            if (data.Issues.Count == 0)
+            {
+                w.Paragraph("无问题整改记录。");
+            }
+            else
+            {
+                int idx = 1;
+                foreach (var iss in data.Issues)
+                {
+                    w.SubHeading("【问题 " + idx + "】" + iss.Title + (iss.IsClosed ? "（已关闭）" : "（处理中）"));
+                    w.Paragraph("基本信息: " + iss.MetaText);
+                    if (!string.IsNullOrWhiteSpace(iss.Description)) w.Paragraph("问题描述: " + iss.Description);
+                    if (!string.IsNullOrWhiteSpace(iss.ProcessText)) w.Paragraph("处理过程: " + iss.ProcessText);
+                    w.Paragraph("复测: " + iss.RetestText);
+                    if (!string.IsNullOrWhiteSpace(iss.CloseText)) w.Paragraph(iss.CloseText);
+                    if (iss.Logs.Count > 0)
+                    {
+                        var rows = new List<string[]>();
+                        foreach (var l in iss.Logs)
+                        {
+                            rows.Add(new[] { l.TimeText, l.ActionText, l.Detail, l.OperatorText, l.FlagsText });
+                        }
+                        w.Table(new[] { "时间", "动作", "内容", "操作人", "标记" },
+                            new[] { 74.0, 36.0, 270.0, 80.0, 63.28 }, rows, 7.2);
+                    }
+                    idx++;
+                }
+            }
+
+            // 四、软件更新履历
+            w.Section("四、软件更新履历");
+            if (data.Updates.Count == 0)
+            {
+                w.Paragraph("无软件更新记录。");
+            }
+            else
+            {
+                var rows = new List<string[]>();
+                foreach (var u in data.Updates)
+                {
+                    string result = u.ResultText + (string.IsNullOrEmpty(u.Remark) ? "" : "\n备注: " + u.Remark);
+                    rows.Add(new[] { u.TimeText, u.SoftwareName, u.OperationText, u.VersionText, u.ModelText, u.PathsText, u.OperatorText, result, u.FileText });
+                }
+                w.Table(new[] { "时间", "软件", "操作", "版本", "产品型号", "安装/备份路径", "操作人", "结果", "文件" },
+                    new[] { 48.0, 44.0, 36.0, 48.0, 46.0, 78.0, 48.0, 36.0, 139.28 }, rows, 6.8);
+            }
+
+            // 五、复核记录
+            w.Section("五、复核记录（执行完成与验收复核分离）");
+            if (data.Reviews.Count == 0)
+            {
+                w.Paragraph("无复核记录。");
+            }
+            else
+            {
+                var rows = new List<string[]>();
+                foreach (var rv in data.Reviews)
+                {
+                    rows.Add(new[] { rv.TimeText, (rv.Code + " " + rv.Name).Trim(), rv.ResultText, rv.Remark, rv.ReviewerText, rv.FlagsText });
+                }
+                w.Table(new[] { "时间", "条目", "结果", "复核说明", "复核人", "标记" },
+                    new[] { 62.0, 100.0, 34.0, 170.0, 86.0, 71.28 }, rows, 7.4);
+            }
+
+            // 六、附件索引
+            w.Section("六、附件索引");
+            if (data.Attachments.Count == 0)
+            {
+                w.Paragraph("无附件记录。");
+            }
+            else
+            {
+                var rows = new List<string[]>();
+                foreach (var a in data.Attachments)
+                {
+                    rows.Add(new[] { a.FileName, a.LinkText, a.SizeText, a.AddedByText, a.TimeText, a.PathText });
+                }
+                w.Table(new[] { "文件名", "关联对象", "大小", "添加人", "时间", "相对路径 / 状态" },
+                    new[] { 74.0, 62.0, 36.0, 40.0, 58.0, 253.28 }, rows, 7.0);
+            }
+
+            // 七、图片附件摘录
+            w.Section("七、图片附件摘录");
+            int embedded = 0;
+            foreach (var a in data.Attachments)
+            {
+                if (!a.IsImage) continue;
+                if (!a.Exists)
+                {
+                    w.Paragraph("图片缺失（仅索引）: " + a.FileName);
+                    continue;
+                }
+                if (a.SizeBytes > 4 * 1024 * 1024)
+                {
+                    w.Paragraph("图片较大仅列入索引: " + a.FileName + "（" + a.SizeText + "）");
+                    continue;
+                }
+                if (w.TryDrawImage(a.FullPath, 230, 230, "附件：" + a.FileName + " · " + a.LinkText + " · " + a.TimeText))
+                {
+                    embedded++;
+                }
+                else
+                {
+                    w.Paragraph("图片无法嵌入（格式不受支持或文件损坏）: " + a.FileName);
+                }
+            }
+            if (embedded == 0) w.Paragraph("无可嵌入的图片附件。");
+
+            // ============ 以下为审计与技术信息 ============
+
+            // 八、条目完整变更历史（审计）
+            w.Section("八、条目完整变更历史（导入、状态、修改、撤销、补做、复核前记录）");
+            if (data.Events.Count == 0)
+            {
+                w.Paragraph("无条目事件记录。");
+            }
+            else
+            {
+                var rows = new List<string[]>();
+                foreach (var ev in data.Events)
+                {
+                    rows.Add(new[] { ev.TimeText, (ev.Code + " " + ev.Name).Trim(), ev.EventText, ev.StatusChangeText, ev.ChangeText, ev.Remark, ev.OperatorText, ev.FlagsText });
+                }
+                w.Table(new[] { "时间", "条目", "事件", "状态变化", "变更内容（旧值 → 新值）", "备注/说明", "操作人", "标记" },
+                    new[] { 60.0, 64.0, 38.0, 48.0, 92.0, 74.0, 62.0, 85.28 }, rows, 7.1);
+            }
+
+            // 九、导入原始内容与个人变更/补充记录（审计）
+            w.Section("九、导入原始内容与个人变更/补充记录（来源基线只读；个人修订以追加记录表达，不覆盖原文）");
+            var originRows = new List<string[]>();
+            foreach (var it in data.Items)
+            {
+                if (string.IsNullOrEmpty(it.OriginText) && string.IsNullOrEmpty(it.ChangesText)) continue;
+                originRows.Add(new[] { it.CheckCode, it.OriginText ?? string.Empty,
+                    string.IsNullOrEmpty(it.ChangesText) ? "无个人变更/补充记录" : it.ChangesText });
+            }
+            if (originRows.Count == 0)
+            {
+                w.Paragraph("无来源基线与个人变更记录。");
+            }
+            else
+            {
+                w.Table(new[] { "检查编号", "来源基线（导入原文 / 个人新增初始值）", "个人变更/补充记录（时间 · 账号 · 前后版本 · 原因）" },
+                    new[] { 44.0, 190.0, 293.28 }, originRows, 7.2);
+            }
+
+            // 十、清单来源与导入批次
+            w.Section("十、清单来源与导入批次");
             if (data.Batches.Count == 0)
             {
                 w.Paragraph("无导入批次记录。");
@@ -84,7 +249,8 @@ namespace FieldCommissioningLog.Services.Reporting
                     new[] { 64.0, 40.0, 82.0, 40.0, 52.0, 245.28 }, rows, 7.2);
             }
 
-            w.Section("五、参与人员与会话");
+            // 十一、参与人员与会话
+            w.Section("十一、参与人员与会话");
             if (data.Participants.Count == 0)
             {
                 w.Paragraph("无参与人员记录。");
@@ -116,168 +282,40 @@ namespace FieldCommissioningLog.Services.Reporting
                     new[] { 44.0, 44.0, 86.0, 86.0, 86.0, 86.0, 91.28 }, rows, 7.2);
             }
 
-            w.Section("六、检查条目与当前状态（含已撤销条目）");
-            w.Paragraph("共列出 " + s.TotalItems + " 条：有效 " + s.ActiveItems + " 条（完成 " + s.ActiveCompleted + " / 未完成 " + s.ActiveNotCompleted +
-                        " / 异常 " + s.ActiveAbnormal + " / 不适用 " + s.ActiveNotApplicable + " / 未记录 " + s.ActiveNotRecorded + "），已撤销 " + s.InactiveItems + " 条。", w.FontBody);
-            if (data.Items.Count == 0)
-            {
-                w.Paragraph("无检查条目。");
-            }
-            else
-            {
-                var rows = new List<string[]>();
-                foreach (var it in data.Items)
-                {
-                    rows.Add(new[] { it.CheckCode, it.Category, it.Name, it.StatusText, it.ReviewText, it.SourceText, it.ActiveText, it.Remark });
-                }
-                w.Table(new[] { "检查编号", "分类", "检查项目", "状态", "复核", "来源", "有效性", "备注" },
-                    new[] { 46.0, 50.0, 122.0, 34.0, 34.0, 50.0, 42.0, 145.28 }, rows, 7.5);
-            }
-            var originRows = new List<string[]>();
-            foreach (var it in data.Items)
-            {
-                if (string.IsNullOrEmpty(it.OriginText) && string.IsNullOrEmpty(it.ChangesText)) continue;
-                originRows.Add(new[] { it.CheckCode, it.OriginText ?? string.Empty,
-                    string.IsNullOrEmpty(it.ChangesText) ? "无个人变更/补充记录" : it.ChangesText });
-            }
-            if (originRows.Count > 0)
-            {
-                w.SubHeading("导入原始内容与个人变更/补充记录（来源基线只读；个人修订以追加记录表达，不覆盖原文）");
-                w.Table(new[] { "检查编号", "来源基线（导入原文 / 个人新增初始值）", "个人变更/补充记录（时间 · 账号 · 前后版本 · 原因）" },
-                    new[] { 44.0, 190.0, 293.28 }, originRows, 7.2);
-            }
-
-            w.Section("七、条目完整变更历史（导入、状态、修改、撤销、补做、复核前记录）");
-            if (data.Events.Count == 0)
-            {
-                w.Paragraph("无条目事件记录。");
-            }
-            else
-            {
-                var rows = new List<string[]>();
-                foreach (var ev in data.Events)
-                {
-                    rows.Add(new[] { ev.TimeText, (ev.Code + " " + ev.Name).Trim(), ev.EventText, ev.StatusChangeText, ev.ChangeText, ev.Remark, ev.OperatorText, ev.FlagsText });
-                }
-                w.Table(new[] { "时间", "条目", "事件", "状态变化", "变更内容（旧值 → 新值）", "备注/说明", "操作人", "标记" },
-                    new[] { 60.0, 64.0, 38.0, 48.0, 92.0, 74.0, 62.0, 85.28 }, rows, 7.1);
-            }
-
-            w.Section("八、复核记录（执行完成与验收复核分离）");
-            if (data.Reviews.Count == 0)
-            {
-                w.Paragraph("无复核记录。");
-            }
-            else
-            {
-                var rows = new List<string[]>();
-                foreach (var rv in data.Reviews)
-                {
-                    rows.Add(new[] { rv.TimeText, (rv.Code + " " + rv.Name).Trim(), rv.ResultText, rv.Remark, rv.ReviewerText, rv.FlagsText });
-                }
-                w.Table(new[] { "时间", "条目", "结果", "复核说明", "复核人", "标记" },
-                    new[] { 62.0, 100.0, 34.0, 170.0, 86.0, 71.28 }, rows, 7.4);
-            }
-
-            w.Section("九、软件更新履历");
-            if (data.Updates.Count == 0)
-            {
-                w.Paragraph("无软件更新记录。");
-            }
-            else
-            {
-                var rows = new List<string[]>();
-                foreach (var u in data.Updates)
-                {
-                    string result = u.ResultText + (string.IsNullOrEmpty(u.Remark) ? "" : "\n备注: " + u.Remark);
-                    rows.Add(new[] { u.TimeText, u.SoftwareName, u.OperationText, u.VersionText, u.ModelText, u.PathsText, u.OperatorText, result, u.FileText });
-                }
-                w.Table(new[] { "时间", "软件", "操作", "版本", "产品型号", "安装/备份路径", "操作人", "结果", "文件" },
-                    new[] { 48.0, 44.0, 36.0, 48.0, 46.0, 78.0, 48.0, 36.0, 139.28 }, rows, 6.8);
-            }
-
-            w.Section("十、问题整改（发现 → 处理 → 附件 → 复测 → 关闭）");
-            if (data.Issues.Count == 0)
-            {
-                w.Paragraph("无问题整改记录。");
-            }
-            else
-            {
-                int idx = 1;
-                foreach (var iss in data.Issues)
-                {
-                    w.SubHeading("【问题 " + idx + "】" + iss.Title + (iss.IsClosed ? "（已关闭）" : "（处理中）"));
-                    w.Paragraph("基本信息: " + iss.MetaText);
-                    if (!string.IsNullOrWhiteSpace(iss.Description)) w.Paragraph("问题描述: " + iss.Description);
-                    if (!string.IsNullOrWhiteSpace(iss.ProcessText)) w.Paragraph("处理过程: " + iss.ProcessText);
-                    w.Paragraph("复测: " + iss.RetestText);
-                    if (!string.IsNullOrWhiteSpace(iss.CloseText)) w.Paragraph(iss.CloseText);
-                    if (iss.Logs.Count > 0)
-                    {
-                        var rows = new List<string[]>();
-                        foreach (var l in iss.Logs)
-                        {
-                            rows.Add(new[] { l.TimeText, l.ActionText, l.Detail, l.OperatorText, l.FlagsText });
-                        }
-                        w.Table(new[] { "时间", "动作", "内容", "操作人", "标记" },
-                            new[] { 74.0, 36.0, 270.0, 80.0, 63.28 }, rows, 7.2);
-                    }
-                    idx++;
-                }
-            }
-
-            w.Section("十一、附件索引");
-            if (data.Attachments.Count == 0)
-            {
-                w.Paragraph("无附件记录。");
-            }
-            else
-            {
-                var rows = new List<string[]>();
-                foreach (var a in data.Attachments)
-                {
-                    rows.Add(new[] { a.FileName, a.LinkText, a.SizeText, a.AddedByText, a.TimeText, a.PathText });
-                }
-                w.Table(new[] { "文件名", "关联对象", "大小", "添加人", "时间", "相对路径 / 状态" },
-                    new[] { 74.0, 62.0, 36.0, 40.0, 58.0, 253.28 }, rows, 7.0);
-            }
-
-            w.Section("十二、图片附件摘录");
-            int embedded = 0;
-            foreach (var a in data.Attachments)
-            {
-                if (!a.IsImage) continue;
-                if (!a.Exists)
-                {
-                    w.Paragraph("图片缺失（仅索引）: " + a.FileName);
-                    continue;
-                }
-                if (a.SizeBytes > 4 * 1024 * 1024)
-                {
-                    w.Paragraph("图片较大仅列入索引: " + a.FileName + "（" + a.SizeText + "）");
-                    continue;
-                }
-                if (w.TryDrawImage(a.FullPath, 230, 230, "附件：" + a.FileName + " · " + a.LinkText + " · " + a.TimeText))
-                {
-                    embedded++;
-                }
-                else
-                {
-                    w.Paragraph("图片无法嵌入（格式不受支持或文件损坏）: " + a.FileName);
-                }
-            }
-            if (embedded == 0) w.Paragraph("无可嵌入的图片附件。");
-
-            w.Section("十三、时间异常与补录标记汇总");
+            // 十二、时间异常与补录标记汇总
+            w.Section("十二、时间异常与补录标记汇总");
             w.SubHeading("时间异常标记（" + data.Stats.AnomalyCount + "）");
             foreach (var line in data.AnomalyLines) w.Paragraph("· " + line, w.FontSmall);
             w.SubHeading("补录标记（" + data.Stats.BackfillCount + "）");
             foreach (var line in data.BackfillLines) w.Paragraph("· " + line, w.FontSmall);
 
+            // 十三、报告与归档信息（技术信息与完整统计，集中放在报告末尾）
+            w.Section("十三、报告与归档信息（技术信息与完整统计）");
+            w.KeyValueTable(data.ReportFields);
+            w.SubHeading("条目统计摘要（与明细同一统计口径）");
+            w.KeyValueTable(new List<KeyValuePair<string, string>>
+            {
+                Kv("有效条目", s.ActiveItems + " 条（完成 " + s.ActiveCompleted + " / 未完成 " + s.ActiveNotCompleted + " / 异常 " + s.ActiveAbnormal + " / 不适用 " + s.ActiveNotApplicable + " / 未记录 " + s.ActiveNotRecorded + "）"),
+                Kv("全部条目", s.TotalItems + " 条（有效 " + s.ActiveItems + " / 已撤销 " + s.InactiveItems + "）"),
+                Kv("条目事件", s.EventCount + " 条（补录 " + s.BackfillCount + " / 时间异常 " + s.AnomalyCount + "）"),
+                Kv("复核记录", s.ReviewCount + " 条（通过 " + s.ReviewPass + " / 不通过 " + s.ReviewFail + "）"),
+                Kv("软件更新 / 问题整改", s.UpdateCount + " 条 / " + s.IssueCount + " 条（未关闭 " + s.OpenIssueCount + "）"),
+                Kv("附件", s.AttachmentCount + " 个（文件缺失 " + s.AttachmentMissingCount + "）")
+            });
+            w.Paragraph("统计口径：完成 / 未完成 / 异常 / 不适用与备注按账号独立记录，本报告执行结果为导出人本人（" + data.ExporterName +
+                        "）的记录；清单与标准为任务共享内容；已撤销条目单独列出、不计入有效统计；完成率按已完成 ÷ 有效检查项计算。", w.FontSmall);
+
+            // 十四、导出与校验
             w.Section("十四、导出与校验");
             w.Paragraph("本报告由“现场调试台账 V1.0”在本地离线生成，导出时已完成文件完整性校验，供打印与归档使用。", w.FontSmall);
             w.Paragraph("导出人：" + data.ExporterName + "（" + data.ExporterEmployeeNo + "）　导出时间：" + data.ExportTimeText + "　归档编号：" +
                         (data.ArchiveNo.Length > 0 ? data.ArchiveNo : "（未填写）") + "　总页数：" + (totalPages > 0 ? totalPages.ToString() : "—") + " 页", w.FontSmall);
+            string sysTaskId = string.Empty;
+            foreach (var kv in data.TaskFields)
+            {
+                if (kv.Key == "任务 ID（系统）") { sysTaskId = kv.Value ?? string.Empty; break; }
+            }
+            if (sysTaskId.Length > 0) w.Paragraph("任务 ID（系统）：" + sysTaskId, w.FontSmall);
 
             // ---------- 现场确认签名（最后一节，位于报告末页） ----------
             w.Section("十五、现场确认签名");

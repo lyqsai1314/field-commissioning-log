@@ -208,6 +208,24 @@ namespace FieldCommissioningLog.Views
             ApplyFilter(_editorItemId ?? _selectedItemId);
         }
 
+        /// <summary>供汇总页跳转：打开指定检查项详情（必要时清除筛选以显示该条目；已撤销条目按“全部条目”查看）。</summary>
+        public void FocusItem(string taskItemId)
+        {
+            if (_ctx == null || _ctx.Task == null || string.IsNullOrEmpty(taskItemId)) return;
+            var target = _allRows.FirstOrDefault(r => r.TaskItemId == taskItemId);
+            if (target == null) return;
+            _loadingFilter = true;
+            FilterCategory.SelectedIndex = 0;
+            FilterStatus.SelectedIndex = 0;
+            FilterActive.SelectedIndex = target.IsActive ? 0 : 2; // 已撤销条目需切到「全部条目」才可见
+            FilterDefaultCheck.SelectedIndex = 0;
+            FilterDefaultReq.SelectedIndex = 0;
+            FilterKeyword.Text = string.Empty;
+            _loadingFilter = false;
+            ApplyFilter(taskItemId);
+            _pendingSelectId = null;
+        }
+
         private void ApplyFilter(string preferItemId)
         {
             SaveDraftIfDirty();
@@ -235,9 +253,16 @@ namespace FieldCommissioningLog.Views
                                  || Contains(r.OriginText, kw) || Contains(r.ChangesText, kw));
             }
             _rows = q.ToList();
+            // 信息分级：检测大类作为分组标题（未分类排最后），组内保持条目原排序
+            _rows = _rows
+                .OrderBy(r => string.IsNullOrWhiteSpace(r.Category) ? 1 : 0)
+                .ThenBy(r => (r.Category ?? string.Empty).Trim(), StringComparer.CurrentCulture)
+                .ToList();
 
             _suppressGridEvent = true;
-            ItemGrid.ItemsSource = _rows;
+            var view = new System.Windows.Data.CollectionViewSource { Source = _rows };
+            view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription("CategoryText"));
+            ItemGrid.ItemsSource = view.View;
             // 详情抽屉关闭时默认不选中任何行；仅在保持当前详情或指定选中项（如新增检查项）时选中
             ItemRow sel = _rows.FirstOrDefault(r => r.TaskItemId == preferItemId);
             ItemGrid.SelectedItem = sel;
@@ -798,6 +823,13 @@ namespace FieldCommissioningLog.Views
             }
             string remark = (RemarkBox.Text ?? string.Empty).Trim();
             bool backfill = BackfillCheck.IsChecked == true;
+            // 未完成 / 异常必须留下可追踪的原因：未填写时明确提示，默认回到填写
+            if ((status == ItemStatus.NotCompleted || status == ItemStatus.Abnormal) && remark.Length == 0)
+            {
+                if (!DialogService.Confirm(Owner, "建议填写原因",
+                    "该条目将记录为「" + ItemStatus.Display(status) + "」，但尚未填写原因 / 处理说明。\n\n未完成或异常的原因说明有助于后续追踪、整改与归档复核。直接保存吗？",
+                    "直接保存", "返回填写", true)) return;
+            }
             _draftTimer.Stop();
             try
             {

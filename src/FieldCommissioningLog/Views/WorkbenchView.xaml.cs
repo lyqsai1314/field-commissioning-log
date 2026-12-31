@@ -40,6 +40,7 @@ namespace FieldCommissioningLog.Views
             TabAttachments.Initialize(_ctx);
             TabSummary.Initialize(_ctx);
             TabSummary.CategoryRequested += OnSummaryCategoryRequested;
+            TabSummary.ItemRequested += OnSummaryItemRequested;
             TabReports.Initialize(_ctx);
             TabReports.ArchiveImported += res =>
             {
@@ -62,11 +63,20 @@ namespace FieldCommissioningLog.Views
             };
         }
 
-        /// <summary>执行汇总页点击某检测大类：切到检查清单并按该大类筛选（空字符串 = 未分类）。</summary>
+        /// <summary>执行汇总页点击某检测大类：切到「现场记录 · 检查清单」并按该大类筛选（空字符串 = 未分类）。</summary>
         private void OnSummaryCategoryRequested(string category)
         {
-            Tabs.SelectedItem = ChecklistTabItem;
+            Tabs.SelectedItem = RecordTabItem;
+            RecordTabs.SelectedItem = ChecklistTabItem;
             TabChecklist.FocusCategory(string.IsNullOrEmpty(category) ? "__NONE__" : category);
+        }
+
+        /// <summary>执行汇总页点击某条待处理项目（异常 / 未完成）：切到「现场记录 · 检查清单」并打开该条目详情。</summary>
+        private void OnSummaryItemRequested(string taskItemId)
+        {
+            Tabs.SelectedItem = RecordTabItem;
+            RecordTabs.SelectedItem = ChecklistTabItem;
+            TabChecklist.FocusItem(taskItemId);
         }
 
         private Window Owner { get { return Window.GetWindow(this); } }

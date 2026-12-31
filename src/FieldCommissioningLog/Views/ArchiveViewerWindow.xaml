@@ -37,7 +37,7 @@
             </Grid>
         </Border>
 
-        <!-- 验证结论：完整性 与 可信来源签名 分层展示 -->
+        <!-- 验证结论：徽标常显；技术细节（归档 ID / 格式版本 / 哈希 / 签名详情）默认收起 -->
         <Border Grid.Row="1" Margin="16,12,16,0" Style="{StaticResource PanelCard}" Padding="14,12">
             <StackPanel>
                 <WrapPanel>
@@ -49,9 +49,8 @@
                     </Border>
                     <TextBlock x:Name="SigRevocationText" Style="{StaticResource TextCaption}" VerticalAlignment="Center" Margin="10,0,0,0" Visibility="Collapsed"
                                Text="（离线验证：吊销状态未在线检查）" />
+                    <Button x:Name="TechToggle" Content="校验与技术细节 ▾" Style="{StaticResource BtnLink}" Margin="14,0,0,0" VerticalAlignment="Center" Click="TechToggle_Click" />
                 </WrapPanel>
-                <TextBlock x:Name="ArchiveMetaText" Style="{StaticResource TextBase}" Margin="0,8,0,0" TextWrapping="Wrap" />
-                <TextBlock x:Name="IntegrityDetailText" Style="{StaticResource TextSecondary}" Margin="0,4,0,0" TextWrapping="Wrap" />
                 <ItemsControl x:Name="ProblemsList" Margin="0,4,0,0" Visibility="Collapsed">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
@@ -59,7 +58,11 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock x:Name="SignatureDetailText" Style="{StaticResource TextSecondary}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                <StackPanel x:Name="TechPanel" Visibility="Collapsed" Margin="0,6,0,0">
+                    <TextBlock x:Name="ArchiveMetaText" Style="{StaticResource TextSecondary}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="IntegrityDetailText" Style="{StaticResource TextSecondary}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                    <TextBlock x:Name="SignatureDetailText" Style="{StaticResource TextSecondary}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                </StackPanel>
             </StackPanel>
         </Border>
 
@@ -84,14 +87,12 @@
                             <DataGrid x:Name="CategorySummaryGrid" Style="{StaticResource GridStyle}" IsReadOnly="True" AutoGenerateColumns="False" SelectionChanged="CategorySummaryGrid_SelectionChanged">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="检测大类" Binding="{Binding Category}" Width="1.6*" ElementStyle="{StaticResource TrimCell}" />
-                                    <DataGridTextColumn Header="总项数" Binding="{Binding Total}" Width="74" />
-                                    <DataGridTextColumn Header="默认检查" Binding="{Binding DefaultCheck}" Width="82" />
-                                    <DataGridTextColumn Header="默认必加" Binding="{Binding DefaultRequired}" Width="82" />
-                                    <DataGridTextColumn Header="完成" Binding="{Binding Completed}" Width="66" />
-                                    <DataGridTextColumn Header="未完成" Binding="{Binding NotCompleted}" Width="70" />
-                                    <DataGridTextColumn Header="异常" Binding="{Binding Abnormal}" Width="66" />
-                                    <DataGridTextColumn Header="不适用" Binding="{Binding NotApplicable}" Width="70" />
-                                    <DataGridTextColumn Header="未记录" Binding="{Binding NotRecorded}" Width="70" />
+                                    <DataGridTextColumn Header="总项数" Binding="{Binding Total}" Width="90" />
+                                    <DataGridTextColumn Header="完成" Binding="{Binding Completed}" Width="90" />
+                                    <DataGridTextColumn Header="未完成" Binding="{Binding NotCompleted}" Width="90" />
+                                    <DataGridTextColumn Header="异常" Binding="{Binding Abnormal}" Width="90" />
+                                    <DataGridTextColumn Header="不适用" Binding="{Binding NotApplicable}" Width="90" />
+                                    <DataGridTextColumn Header="未记录" Binding="{Binding NotRecorded}" Width="90" />
                                 </DataGrid.Columns>
                             </DataGrid>
                             <TextBlock x:Name="OverviewEmptyHint" Style="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -118,11 +119,9 @@
                     <Border Grid.Row="1" Style="{StaticResource PanelCard}" Padding="0">
                         <DataGrid x:Name="ChecklistGrid" Style="{StaticResource GridStyle}" IsReadOnly="True" AutoGenerateColumns="False" SelectionChanged="ChecklistGrid_SelectionChanged">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="检测大类" Binding="{Binding Category}" Width="130" ElementStyle="{StaticResource TrimCell}" />
-                                <DataGridTextColumn Header="检查细分" Binding="{Binding Name}" Width="2.4*" ElementStyle="{StaticResource TrimCell}" />
-                                <DataGridTextColumn Header="默认检查" Binding="{Binding DefaultCheckText}" Width="80" />
-                                <DataGridTextColumn Header="默认必加" Binding="{Binding DefaultRequiredText}" Width="80" />
-                                <DataGridTextColumn Header="执行状态" Binding="{Binding StatusText}" Width="82" />
+                                <DataGridTextColumn Header="检测大类" Binding="{Binding Category}" Width="170" ElementStyle="{StaticResource TrimCell}" />
+                                <DataGridTextColumn Header="检查项目" Binding="{Binding Name}" Width="2.8*" ElementStyle="{StaticResource TrimCell}" />
+                                <DataGridTextColumn Header="执行状态" Binding="{Binding StatusText}" Width="110" />
                             </DataGrid.Columns>
                         </DataGrid>
                     </Border>

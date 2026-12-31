@@ -26,43 +26,60 @@
                 <TextBox x:Name="NameBox" Style="{StaticResource InputBase}" MaxLength="200" />
             </StackPanel>
         </Grid>
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0">
-                <TextBlock Text="检测大类 / 分类" Style="{StaticResource FieldLabel}" />
-                <TextBox x:Name="CategoryBox" Style="{StaticResource InputBase}" MaxLength="100" />
-            </StackPanel>
-            <StackPanel Grid.Column="2">
-                <TextBlock Text="岗位 / 工位" Style="{StaticResource FieldLabel}" />
-                <TextBox x:Name="PostBox" Style="{StaticResource InputBase}" MaxLength="60" />
-            </StackPanel>
-        </Grid>
         <TextBlock Text="检查标准 / 方法" Style="{StaticResource FieldLabel}" />
         <TextBox x:Name="StandardBox" Style="{StaticResource InputArea}" Height="58" AcceptsReturn="True" TextWrapping="Wrap"
                  VerticalContentAlignment="Top" MaxLength="1000" VerticalScrollBarVisibility="Auto" />
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.6*" />
-                <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="0.7*" />
-                <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0">
-                <TextBlock Text="默认备注" Style="{StaticResource FieldLabel}" />
-                <TextBox x:Name="DefaultRemarkBox" Style="{StaticResource InputBase}" MaxLength="300" />
-            </StackPanel>
-            <StackPanel Grid.Column="2">
-                <TextBlock Text="排序号" Style="{StaticResource FieldLabel}" />
-                <TextBox x:Name="SortBox" Style="{StaticResource InputBase}" MaxLength="6" />
-            </StackPanel>
-            <CheckBox x:Name="RequiredCheck" Grid.Column="4" Content="必做项" VerticalAlignment="Bottom" Margin="0,0,0,8" />
-        </Grid>
-        <TextBlock Text="修改 / 补充原因（建议填写）" Style="{StaticResource FieldLabel}" />
+
+        <!-- 低频字段折叠：分类 / 岗位 / 默认备注 / 排序号 / 必做项（修改仍会写入个人修订记录） -->
+        <Border x:Name="ExtraToggle" CornerRadius="8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="12,9" Margin="0,10,0,0"
+                Background="{StaticResource BrushSurface}" Cursor="Hand" MouseLeftButtonDown="ExtraToggle_Click">
+            <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path x:Name="ExtraChevron" Data="{StaticResource IconChevronDown}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}"
+                          Width="13" Height="13" RenderTransformOrigin="0.5,0.5">
+                        <Path.RenderTransform><RotateTransform Angle="-90" /></Path.RenderTransform>
+                    </Path>
+                    <TextBlock Text="补充信息（可选：分类 / 岗位 / 默认备注 / 排序号 / 必做项）" Style="{StaticResource TextBase}" Margin="6,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <TextBlock x:Name="ExtraHint" Text="点击展开" Style="{StaticResource TextCaption}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+        <StackPanel x:Name="ExtraPanel" Visibility="Collapsed" Margin="0,8,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="检测大类 / 分类" Style="{StaticResource FieldLabel}" />
+                    <TextBox x:Name="CategoryBox" Style="{StaticResource InputBase}" MaxLength="100" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="岗位 / 工位" Style="{StaticResource FieldLabel}" />
+                    <TextBox x:Name="PostBox" Style="{StaticResource InputBase}" MaxLength="60" />
+                </StackPanel>
+            </Grid>
+            <Grid Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.6*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="0.7*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="默认备注" Style="{StaticResource FieldLabel}" />
+                    <TextBox x:Name="DefaultRemarkBox" Style="{StaticResource InputBase}" MaxLength="300" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="排序号" Style="{StaticResource FieldLabel}" />
+                    <TextBox x:Name="SortBox" Style="{StaticResource InputBase}" MaxLength="6" />
+                </StackPanel>
+                <CheckBox x:Name="RequiredCheck" Grid.Column="4" Content="必做项" VerticalAlignment="Bottom" Margin="0,0,0,8" />
+            </Grid>
+        </StackPanel>
+        <TextBlock Text="修改 / 补充原因（建议填写）" Style="{StaticResource FieldLabel}" Margin="0,8,0,0" />
         <TextBox x:Name="ReasonBox" Style="{StaticResource InputArea}" Height="44" AcceptsReturn="True" TextWrapping="Wrap"
                  VerticalContentAlignment="Top" MaxLength="300" VerticalScrollBarVisibility="Auto" />
         <TextBlock Text="个人补充说明（可选，可单独提交；不修改上方字段）" Style="{StaticResource FieldLabel}" />

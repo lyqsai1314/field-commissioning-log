@@ -4,7 +4,7 @@
              xmlns:views="clr-namespace:FieldCommissioningLog.Views"
              Background="{StaticResource BrushBg}">
     <UserControl.Resources>
-        <!-- 二级切换：汇总与导出（执行汇总 / 导出文件 / 正式归档） -->
+        <!-- 二级切换：现场记录 / 归档与导出 内部的子页签 -->
         <Style x:Key="SubTabItemStyle" TargetType="TabItem" BasedOn="{StaticResource TabItemStyle}">
             <Setter Property="FontSize" Value="13" />
             <Setter Property="Height" Value="34" />
@@ -199,14 +199,25 @@
                         </Grid>
 
                         <TabControl x:Name="Tabs" Grid.Row="1" Style="{StaticResource TabControlStyle}">
-                            <TabItem x:Name="ChecklistTabItem" Header="检查清单"><views:ChecklistTab x:Name="TabChecklist" /></TabItem>
-                            <TabItem Header="变更历史"><views:HistoryTab x:Name="TabHistory" /></TabItem>
-                            <TabItem Header="软件更新"><views:UpdatesTab x:Name="TabUpdates" /></TabItem>
-                            <TabItem Header="问题整改"><views:IssuesTab x:Name="TabIssues" /></TabItem>
-                            <TabItem Header="附件"><views:AttachmentsTab x:Name="TabAttachments" /></TabItem>
-                            <TabItem x:Name="SummaryExportTabItem" Header="汇总与导出">
+                            <!-- 一级入口收敛为三个：现场记录 / 查看结果 / 归档与导出 -->
+                            <TabItem x:Name="RecordTabItem" Header="现场记录">
+                                <TabControl x:Name="RecordTabs" Style="{StaticResource SubTabControlStyle}">
+                                    <TabItem x:Name="ChecklistTabItem" Header="检查清单"><views:ChecklistTab x:Name="TabChecklist" /></TabItem>
+                                    <TabItem Header="软件更新"><views:UpdatesTab x:Name="TabUpdates" /></TabItem>
+                                    <TabItem Header="问题整改"><views:IssuesTab x:Name="TabIssues" /></TabItem>
+                                    <TabItem Header="更多记录">
+                                        <TabControl x:Name="MoreTabs" Style="{StaticResource SubTabControlStyle}">
+                                            <TabItem Header="变更历史"><views:HistoryTab x:Name="TabHistory" /></TabItem>
+                                            <TabItem Header="附件"><views:AttachmentsTab x:Name="TabAttachments" /></TabItem>
+                                        </TabControl>
+                                    </TabItem>
+                                </TabControl>
+                            </TabItem>
+                            <TabItem x:Name="SummaryTabItem" Header="查看结果">
+                                <views:SummaryTab x:Name="TabSummary" />
+                            </TabItem>
+                            <TabItem x:Name="SummaryExportTabItem" Header="归档与导出">
                                 <TabControl x:Name="SummaryExportTabs" Style="{StaticResource SubTabControlStyle}">
-                                    <TabItem x:Name="SummarySubTab" Header="执行汇总"><views:SummaryTab x:Name="TabSummary" /></TabItem>
                                     <TabItem x:Name="ExportsSubTab" Header="导出文件"><views:ExportsTab x:Name="TabExports" /></TabItem>
                                     <TabItem x:Name="ArchiveSubTab" Header="正式归档"><views:ReportsTab x:Name="TabReports" /></TabItem>
                                 </TabControl>

@@ -232,6 +232,8 @@ namespace FieldCommissioningLog.Views
             ImportCopyBtn.ToolTip = v.IntegrityOk
                 ? "以归档内的原始清单创建新任务副本（新任务编号自动加“-副本”），原归档不被修改"
                 : "归档完整性校验未通过：禁止导入副本";
+            // 完整性失败时自动展开技术细节，便于现场核对哈希/问题原因
+            if (!v.IntegrityOk) ExpandTechPanel(true);
             if (!v.IntegrityOk)
             {
                 FooterHint.Text = "⚠ 归档完整性校验未通过（" + v.IntegrityText + "）：以下内容仅供只读核对，不可作为可信归档使用，且禁止导入新副本。";
@@ -304,8 +306,19 @@ namespace FieldCommissioningLog.Views
             }
         }
 
-        private void BindOverview()
+        /// <summary>展开 / 收起「校验与技术细节」（归档 ID、格式版本、哈希详情、签名详情）。</summary>
+        private void TechToggle_Click(object sender, RoutedEventArgs e)
         {
+            ExpandTechPanel(TechPanel.Visibility != Visibility.Visible);
+        }
+
+        private void ExpandTechPanel(bool expand)
+        {
+            TechPanel.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
+            TechToggle.Content = expand ? "校验与技术细节 ▴" : "校验与技术细节 ▾";
+        }
+
+        private void BindOverview()        {
             var v = _verify;
             var active = _checklist != null && _checklist.Items != null
                 ? _checklist.Items.Where(x => x != null && x.IsActive).ToList()
@@ -315,8 +328,6 @@ namespace FieldCommissioningLog.Views
             int abnormal = active.Count(x => x.StatusText == "异常");
             int na = active.Count(x => x.StatusText == "不适用");
             int notRecorded = active.Count - completed - notCompleted - abnormal - na;
-            int defCheck = active.Count(x => x.DefaultCheckText == "是");
-            int defReq = active.Count(x => x.DefaultRequiredText == "是");
             int attTotal = v.Manifest != null && v.Manifest.Attachments != null ? v.Manifest.Attachments.Count : 0;
             int attMissing = v.Manifest != null && v.Manifest.Attachments != null ? v.Manifest.Attachments.Count(x => x != null && x.Missing) : 0;
             int updCount = _updates != null && _updates.Updates != null ? _updates.Updates.Count : 0;
@@ -325,22 +336,19 @@ namespace FieldCommissioningLog.Views
 
             OverviewTitleText.Text = (v.TaskNo ?? "—") + " · " + (v.TaskName ?? "（未命名任务）");
             var sb = new StringBuilder();
+            // 信息分级：任务 / 时间 / 人员 / 执行结果优先；报告版本、格式版本、签名等技术信息在顶部“校验与技术细节”中查看
             sb.Append("任务编号：").Append(v.TaskNo ?? "—")
               .Append(" ｜ 归档编号：").Append(string.IsNullOrEmpty(v.Manifest != null ? v.Manifest.ArchiveNo : null) ? "—" : v.Manifest.ArchiveNo)
-              .Append(" ｜ 报告版本：").Append(v.Manifest != null ? "R" + v.Manifest.ReportVersion : "—")
-              .Append(" ｜ 格式版本：").Append(v.FormatVersion ?? "—")
               .Append(" ｜ 导出时间：").Append(v.ExportTimeText ?? "—")
               .Append(" ｜ 导出人：").Append(v.ExportedByText ?? "—");
             sb.AppendLine();
-            sb.Append("检查项：有效 ").Append(active.Count).Append(" 项（默认检查 ").Append(defCheck).Append(" · 默认必加 ").Append(defReq).Append("）")
-              .Append(" ｜ 完成 ").Append(completed).Append(" · 未完成 ").Append(notCompleted).Append(" · 异常 ").Append(abnormal)
+            sb.Append("执行结果：有效 ").Append(active.Count).Append(" 项 ｜ 完成 ").Append(completed)
+              .Append(" · 未完成 ").Append(notCompleted).Append(" · 异常 ").Append(abnormal)
               .Append(" · 不适用 ").Append(na).Append(" · 未记录 ").Append(notRecorded);
             sb.AppendLine();
             sb.Append("附件 ").Append(attTotal).Append(" 个").Append(attMissing > 0 ? "（归档时缺失 " + attMissing + " 个）" : string.Empty)
               .Append(" ｜ 软件更新 ").Append(updCount).Append(" 条")
-              .Append(" ｜ 问题整改 ").Append(issCount).Append(" 条（未关闭 ").Append(issOpen).Append(" 条）")
-              .Append(" ｜ 完整性：").Append(v.IntegrityOk ? "通过" : "失败")
-              .Append(" ｜ ").Append(v.SignatureText ?? "可信来源签名：未验证");
+              .Append(" ｜ 问题整改 ").Append(issCount).Append(" 条（未关闭 ").Append(issOpen).Append(" 条）");
             OverviewStatsText.Text = sb.ToString();
 
             var rows = new List<CategorySummaryRow>();

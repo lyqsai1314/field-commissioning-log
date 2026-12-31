@@ -35,6 +35,15 @@ namespace FieldCommissioningLog.Views
             Loaded += delegate { NameBox.Focus(); };
         }
 
+        private void ExtraToggle_Click(object sender, RoutedEventArgs e)
+        {
+            bool expand = ExtraPanel.Visibility != Visibility.Visible;
+            ExtraPanel.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
+            ExtraHint.Text = expand ? "点击收起" : "点击展开";
+            ExtraChevron.RenderTransform = new System.Windows.Media.RotateTransform(expand ? 0 : -90);
+            e.Handled = true;
+        }
+
         private void Ok_Click(object sender, RoutedEventArgs e)
         {
             string code = (CodeBox.Text ?? string.Empty).Trim();
