@@ -437,6 +437,21 @@ namespace FieldCommissioningLog.Views
                     delegate { RenderPersonMachineDetail(personKey, captured.MachineIdentity); }));
             }
             _content.Children.Add(machinePanel);
+
+            var recentPanel = Panel("最近执行记录", Text("仅列出该人员可确认的现场执行/复核事件；点击可打开对应来源归档。", MutedBrush, 11));
+            var recent = analysis.BuildRecentExecutions(_aggregate, personKey, null, 20);
+            if (recent.Count == 0) AddPanelChild(recentPanel, Empty("暂无可显示的执行记录"));
+            foreach (var record in recent)
+            {
+                string title = (string.IsNullOrWhiteSpace(record.CheckCode) ? "" : record.CheckCode + " · ")
+                    + (record.ItemName ?? record.ActionType);
+                string detail = (record.TimeText ?? "时间未记录") + " · " + record.ActionType
+                    + (string.IsNullOrWhiteSpace(record.StatusText) ? "" : " · " + record.StatusText)
+                    + (string.IsNullOrWhiteSpace(record.Remark) ? "" : " · " + record.Remark);
+                AddPanelChild(recentPanel, CompactRow(title, detail, AccentBrush,
+                    delegate { OpenArchiveViewer(record.FilePath); }));
+            }
+            _content.Children.Add(recentPanel);
         }
 
         private void RenderPersonMachineDetail(string personKey, string machineIdentity)
@@ -467,7 +482,21 @@ namespace FieldCommissioningLog.Views
                 AddStatusBar(statusPanel, "未记录", machine.StatusNotRecorded, machineStatusTotal, NeutralBrush, null);
             }
             _content.Children.Add(statusPanel);
-            var panel = Panel("个人执行来源记录", null);
+            var recentPanel = Panel("该人员在本机台的执行记录", Text("只显示该人员在此机台发生的状态操作和复核事件。", MutedBrush, 11));
+            var recent = service.BuildRecentExecutions(_aggregate, personKey, machineIdentity, 30);
+            if (recent.Count == 0) AddPanelChild(recentPanel, Empty("暂无可显示的执行记录"));
+            foreach (var record in recent)
+            {
+                string title = (string.IsNullOrWhiteSpace(record.CheckCode) ? "" : record.CheckCode + " · ")
+                    + (record.ItemName ?? record.ActionType);
+                string detail = (record.TimeText ?? "时间未记录") + " · " + record.ActionType
+                    + (string.IsNullOrWhiteSpace(record.StatusText) ? "" : " · " + record.StatusText)
+                    + (string.IsNullOrWhiteSpace(record.Remark) ? "" : " · " + record.Remark);
+                AddPanelChild(recentPanel, CompactRow(title, detail, AccentBrush,
+                    delegate { OpenArchiveViewer(record.FilePath); }));
+            }
+            _content.Children.Add(recentPanel);
+            var panel = Panel("个人执行来源归档", null);
             var entries = _aggregate.LatestPerTask.Where(e => machine.ArchivePaths.Contains(e.FilePath, StringComparer.OrdinalIgnoreCase)
                 && string.Equals(e.MachineIdentity, machineIdentity, StringComparison.Ordinal)).ToList();
             foreach (var e in entries)
