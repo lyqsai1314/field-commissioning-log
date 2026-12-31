@@ -452,6 +452,7 @@ namespace FieldCommissioningLog.Services
                         AttachmentCount = fileEntries.Count,
                         AttachmentTotalBytes = attachmentBytes,
                         ArchiveCount = archiveEntries.Count,
+                        ArchiveTotalBytes = archiveEntries.Sum(x => x.Length),
                         Complete = complete,
                         AnomalyCount = anomalies.Count,
                         Anomalies = anomalies,
