@@ -27,6 +27,57 @@ namespace FieldCommissioningLog.Tests
             list.Add(new KeyValuePair<string, Action>("时间回拨：启动检查检测当前 UTC 早于库内最近事件", TimeRollback_StartupCheck));
             list.Add(new KeyValuePair<string, Action>("SQLite：外键强制、WAL 已启用", Sqlite_ForeignKeyAndWal));
             list.Add(new KeyValuePair<string, Action>("事务：业务记录与审计事件同事务提交，失败一起回滚", Transaction_Rollback));
+            list.Add(new KeyValuePair<string, Action>("发布数据目录：已保存的数据位置优先于 EXE 同级默认目录", DataPath_ConfiguredLocationPriority));
+            list.Add(new KeyValuePair<string, Action>("发布数据目录：已保存位置丢失时不得静默创建空白数据库", DataPath_MissingConfiguredLocationMustPrompt));
+        }
+
+        private static void DataPath_ConfiguredLocationPriority()
+        {
+            string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "FieldLog_PathPriority_" + Guid.NewGuid().ToString("N"));
+            string configured = System.IO.Path.Combine(root, "portable-data");
+            string defaultDir = System.IO.Path.Combine(root, "exe", DataPathService.DataFolderName);
+            try
+            {
+                System.IO.Directory.CreateDirectory(configured);
+                System.IO.Directory.CreateDirectory(defaultDir);
+                var settings = new AppSettings { DataDir = configured };
+                string error;
+                var paths = DataPathService.Resolve(settings, null, defaultDir, out error);
+                AssertEx.True(paths != null, error);
+                AssertEx.Equal(System.IO.Path.GetFullPath(configured), paths.DataDir,
+                    "已保存的数据目录必须优先于 EXE 同级新默认目录，避免移动/升级程序后打开空白库");
+            }
+            finally
+            {
+                try { if (System.IO.Directory.Exists(root)) System.IO.Directory.Delete(root, true); } catch { }
+            }
+        }
+
+        private static void DataPath_MissingConfiguredLocationMustPrompt()
+        {
+            string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "FieldLog_PathMissing_" + Guid.NewGuid().ToString("N"));
+            string missing = System.IO.Path.Combine(root, "old-data-location");
+            string defaultDir = System.IO.Path.Combine(root, "exe", DataPathService.DataFolderName);
+            try
+            {
+                System.IO.Directory.CreateDirectory(defaultDir);
+                var settings = new AppSettings { DataDir = missing };
+                bool prompted = false;
+                string error;
+                var paths = DataPathService.Resolve(settings, prompt =>
+                {
+                    prompted = true;
+                    AssertEx.Contains("原数据目录", prompt);
+                    return null;
+                }, defaultDir, out error);
+                AssertEx.True(prompted, "已配置目录丢失时必须提示用户重新定位");
+                AssertEx.True(paths == null, "用户取消定位时不得切换到新的空白默认数据目录");
+                AssertEx.False(string.IsNullOrWhiteSpace(error));
+            }
+            finally
+            {
+                try { if (System.IO.Directory.Exists(root)) System.IO.Directory.Delete(root, true); } catch { }
+            }
         }
 
         private static void PasswordHasher_SaltedSha256()
