@@ -415,7 +415,7 @@ namespace FieldCommissioningLog.Views
             int notApplicable = list.Sum(r => r.NotApplicable);
             int? completionRate = ArchiveStatsRules.CompletionRate(active, completed, notApplicable);
             int rate = completionRate ?? 0;
-            Brush bar = active <= 0 ? UiBrushes.MutedLight
+            Brush bar = !completionRate.HasValue ? UiBrushes.MutedLight
                 : (abnormal > 0 ? UiBrushes.DangerFg
                 : (rate >= 100 ? UiBrushes.SuccessFg : (rate >= 60 ? UiBrushes.Accent : UiBrushes.WarningFg)));
             return new GroupStatRow
