@@ -24,6 +24,7 @@ namespace FieldCommissioningLog.Services
         public string KindText { get; set; }
         public bool IsFullBackup { get; set; }
         public int? AttachmentCount { get; set; }
+        public int? ArchiveCount { get; set; }
     }
 
     /// <summary>一次完整备份（.fclbackup）的创建结果。</summary>
@@ -34,6 +35,7 @@ namespace FieldCommissioningLog.Services
         public long FileSize { get; set; }
         public string PackageSha256 { get; set; }
         public int AttachmentCount { get; set; }
+        public int ArchiveCount { get; set; }
         public long AttachmentTotalBytes { get; set; }
         /// <summary>true 表示数据库、附件库与正式归档库检查无异常；保护性备份在当前数据已有异常时为 false。</summary>
         public bool Complete { get; set; }
@@ -49,6 +51,7 @@ namespace FieldCommissioningLog.Services
         /// <summary>true = 从 .fclbackup 完整备份恢复（数据库 + 附件 + 正式归档）；false = 从旧格式 .db 仅恢复数据库。</summary>
         public bool IsFullBackup { get; set; }
         public int RestoredAttachmentCount { get; set; }
+        public int RestoredArchiveCount { get; set; }
         /// <summary>完整备份恢复后的附件核对结果（数据库记录数、文件数、缺失/多余/哈希不符）。</summary>
         public string AttachmentCheckText { get; set; }
         /// <summary>恢复前对当前数据生成的保护性备份路径（校验备份失败、尚未开始时为空）。</summary>
@@ -218,6 +221,7 @@ namespace FieldCommissioningLog.Services
                 var fi = new FileInfo(f);
                 string kind = f.IndexOf("pre-restore", StringComparison.OrdinalIgnoreCase) >= 0 ? "pre-restore" : "full";
                 int? attCount = null;
+                int? archiveCount = null;
                 try
                 {
                     using (var zip = ZipFile.OpenRead(f))
@@ -230,7 +234,7 @@ namespace FieldCommissioningLog.Services
                             {
                                 s.CopyTo(ms);
                                 var m = JsonHelper.Deserialize<BackupManifest>(Encoding.UTF8.GetString(ms.ToArray()));
-                                if (m != null) attCount = m.Attachments != null ? m.Attachments.Count : (int?)null;
+                                if (m != null) { attCount = m.Attachments != null ? m.Attachments.Count : (int?)null; archiveCount = m.Archives != null ? m.Archives.Count : (int?)null; }
                             }
                         }
                     }
@@ -247,7 +251,8 @@ namespace FieldCommissioningLog.Services
                     Kind = kind,
                     IsFullBackup = true,
                     AttachmentCount = attCount,
-                    KindText = kind == "pre-restore" ? "恢复前保护性完整备份" : "完整备份（数据库 + 附件）"
+                    ArchiveCount = archiveCount,
+                    KindText = kind == "pre-restore" ? "恢复前保护性完整备份" : "完整备份（数据库 + 附件 + 归档）"
                 });
             }
             list.Sort((a, b) => b.ModifiedLocal.CompareTo(a.ModifiedLocal));
@@ -445,6 +450,7 @@ namespace FieldCommissioningLog.Services
                         DbLength = dbBytes.LongLength,
                         DbSha256 = dbSha,
                         AttachmentCount = fileEntries.Count,
+                        ArchiveCount = archiveEntries.Count,
                         AttachmentTotalBytes = attachmentBytes,
                         ArchiveCount = archiveEntries.Count,
                         ArchiveTotalBytes = archiveEntries.Sum(x => x.Length),
@@ -704,6 +710,7 @@ namespace FieldCommissioningLog.Services
                 var check = CheckAttachmentConsistency();
                 result.AttachmentCheckText = check.Summary;
                 result.RestoredAttachmentCount = verify.AttachmentCount;
+                result.RestoredArchiveCount = verify.Manifest != null ? verify.Manifest.ArchiveCount : 0;
 
                 _db.Write((conn, tx) =>
                 {
