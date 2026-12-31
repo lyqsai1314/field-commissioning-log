@@ -117,10 +117,14 @@ namespace FieldCommissioningLog.Views
             _content.Children.Add(_sourceText);
 
             var kpis = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 18) };
-            kpis.Children.Add(Kpi("设备 / 机台", machineCount.ToString(), "按可识别的任务与机台组合", AccentBrush));
-            kpis.Children.Add(Kpi("项目数", projectCount.ToString(), "不含未填写项目", AccentBrush));
-            kpis.Children.Add(Kpi("有效归档", counted.Count.ToString(), "已排除失败、签名风险及历史版本", SuccessBrush));
-            kpis.Children.Add(Kpi("待关注机台", attentionCount.ToString(), "存在异常、未完成或未关闭问题", attentionCount > 0 ? WarningBrush : SuccessBrush));
+            kpis.Children.Add(Kpi("设备 / 机台", machineCount.ToString(), "按可识别的任务与机台组合", AccentBrush,
+                delegate { ShowArchiveList("设备 / 机台归档", "仅显示能够识别机台的有效归档。", counted.Where(IsMachineIdentified)); }));
+            kpis.Children.Add(Kpi("项目数", projectCount.ToString(), "不含未填写项目", AccentBrush,
+                delegate { ShowArchiveList("项目归档", "按项目字段已识别的有效归档。", counted.Where(e => !string.IsNullOrWhiteSpace(e.ProjectName) && e.ProjectName != ArchiveStatsRules.NoProject)); }));
+            kpis.Children.Add(Kpi("有效归档", counted.Count.ToString(), "已排除失败、签名风险及历史版本", SuccessBrush,
+                delegate { ShowArchiveList("全部有效归档", "当前统计口径下计入汇总的归档。", counted); }));
+            kpis.Children.Add(Kpi("待关注机台", attentionCount.ToString(), "存在异常、未完成或未关闭问题", attentionCount > 0 ? WarningBrush : SuccessBrush,
+                delegate { ShowArchiveList("待关注归档", "存在异常、未完成或未关闭问题的有效归档。", counted.Where(NeedsAttention)); }));
             _content.Children.Add(kpis);
 
             var statusPanel = Panel("检查项总体情况", Text("按有效归档的导出人视图汇总；不适用单独统计，不计入完成率分母。", MutedBrush, 12));
@@ -130,11 +134,16 @@ namespace FieldCommissioningLog.Views
             var total = Math.Max(0, _aggregate.TotalActive);
             var rate = _aggregate.CompletionRate.HasValue ? _aggregate.CompletionRate.Value + "%" : "—";
             var statusBars = new StackPanel();
-            AddStatusBar(statusBars, "完成", _aggregate.TotalCompleted, total, SuccessBrush);
-            AddStatusBar(statusBars, "未完成", _aggregate.TotalNotCompleted, total, WarningBrush);
-            AddStatusBar(statusBars, "异常", _aggregate.TotalAbnormal, total, DangerBrush);
-            AddStatusBar(statusBars, "未记录", _aggregate.TotalNotRecorded, total, NeutralBrush);
-            AddStatusBar(statusBars, "不适用", _aggregate.TotalNotApplicable, total, Brush("#8C83B8"));
+            AddStatusBar(statusBars, "完成", _aggregate.TotalCompleted, total, SuccessBrush,
+                delegate { ShowArchiveList("完成检查项归档", "包含完成检查项的有效归档；点击归档可查看原始记录。", counted.Where(e => e.Completed > 0)); });
+            AddStatusBar(statusBars, "未完成", _aggregate.TotalNotCompleted, total, WarningBrush,
+                delegate { ShowArchiveList("未完成检查项归档", "包含未完成检查项的有效归档。", counted.Where(e => e.NotCompleted > 0)); });
+            AddStatusBar(statusBars, "异常", _aggregate.TotalAbnormal, total, DangerBrush,
+                delegate { ShowArchiveList("异常检查项归档", "包含异常检查项的有效归档。", counted.Where(e => e.Abnormal > 0)); });
+            AddStatusBar(statusBars, "未记录", _aggregate.TotalNotRecorded, total, NeutralBrush,
+                delegate { ShowArchiveList("未记录检查项归档", "包含未记录检查项的有效归档。", counted.Where(e => e.NotRecorded > 0)); });
+            AddStatusBar(statusBars, "不适用", _aggregate.TotalNotApplicable, total, Brush("#8C83B8"),
+                delegate { ShowArchiveList("不适用检查项归档", "包含不适用检查项的有效归档；该状态不计入完成率分母。", counted.Where(e => e.NotApplicable > 0)); });
             statusGrid.Children.Add(statusBars);
             var rateCard = new Border { Background = Brush("#F6F8FC"), CornerRadius = new CornerRadius(10), Padding = new Thickness(18), Margin = new Thickness(18, 0, 0, 0) };
             var rateStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -171,7 +180,8 @@ namespace FieldCommissioningLog.Views
                 foreach (var p in projectRows)
                 {
                     int? pct = ArchiveStatsRules.CompletionRate(p.Active, p.Completed, p.NotApplicable);
-                    AddPanelChild(projects, ProjectRow(p.Name, p.Archives, p.Completed, p.Active, pct, p.Abnormal, p.NotCompleted));
+                    AddPanelChild(projects, ProjectRow(p.Name, p.Archives, p.Completed, p.Active, pct, p.Abnormal, p.NotCompleted,
+                        delegate { ShowArchiveList("项目 · " + p.Name, "该项目当前计入统计的有效归档。", counted.Where(e => string.Equals(e.ProjectName ?? ArchiveStatsRules.NoProject, p.Name, StringComparison.OrdinalIgnoreCase))); }));
                 }
             columns.Children.Add(projects);
 
@@ -189,7 +199,9 @@ namespace FieldCommissioningLog.Views
                     string machine = IsMachineIdentified(e) ? e.MachineName : "机台未记录";
                     string detail = e.ProjectName + " · " + e.TaskNo + " · 异常 " + e.Abnormal
                         + " / 未完成 " + e.NotCompleted + " / 未关闭问题 " + e.OpenIssueCount;
-                    AddPanelChild(attention, CompactRow(machine, detail, DangerBrush));
+                    string machineIdentity = e.MachineIdentity;
+                    AddPanelChild(attention, CompactRow(machine, detail, DangerBrush,
+                        delegate { ShowArchiveList("机台待关注归档 · " + machine, "当前阶段展示该机台相关归档明细；机台体检报告在阶段 5 实现。", counted.Where(x => string.Equals(x.MachineIdentity, machineIdentity, StringComparison.Ordinal))); }));
                 }
             Grid.SetColumn(attention, 1);
             columns.Children.Add(attention);
@@ -238,7 +250,7 @@ namespace FieldCommissioningLog.Views
             return e != null && (e.Abnormal > 0 || e.NotCompleted > 0 || e.OpenIssueCount > 0);
         }
 
-        private static void AddStatusBar(Panel parent, string label, int count, int total, Brush color)
+        private void AddStatusBar(Panel parent, string label, int count, int total, Brush color, Action action)
         {
             var row = new Grid { Margin = new Thickness(0, 5, 12, 5) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72) });
@@ -248,29 +260,34 @@ namespace FieldCommissioningLog.Views
             Grid.SetColumn(labelText, 0);
             row.Children.Add(labelText);
             var track = new Border { Background = Brush("#EEF1F5"), CornerRadius = new CornerRadius(5), Height = 10, VerticalAlignment = VerticalAlignment.Center };
-            var fill = new Border { Background = color, CornerRadius = new CornerRadius(5), Height = 10, HorizontalAlignment = HorizontalAlignment.Left, Width = total > 0 ? 360.0 * count / total : 0 };
-            track.Child = fill;
+            var bar = new Grid();
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0, count), GridUnitType.Star) });
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0, total - count), GridUnitType.Star) });
+            var fill = new Border { Background = color, CornerRadius = new CornerRadius(5), Height = 10, HorizontalAlignment = HorizontalAlignment.Stretch };
+            bar.Children.Add(fill);
+            track.Child = bar;
             Grid.SetColumn(track, 1);
             row.Children.Add(track);
             var value = Text(count.ToString("N0"), TextBrush, 12, FontWeights.SemiBold);
             value.HorizontalAlignment = HorizontalAlignment.Right;
             Grid.SetColumn(value, 2);
             row.Children.Add(value);
-            parent.Children.Add(row);
+            parent.Children.Add(ActionSurface(row, action, count <= 0));
         }
 
-        private static Border Kpi(string label, string value, string note, Brush accent)
+        private static UIElement Kpi(string label, string value, string note, Brush accent, Action action)
         {
             var stack = new StackPanel();
             stack.Children.Add(Text(label, MutedBrush, 12));
             stack.Children.Add(Text(value, accent, 27, FontWeights.SemiBold));
             stack.Children.Add(Text(note, MutedBrush, 10));
-            return new Border
+            var card = new Border
             {
                 Background = Brushes.White, BorderBrush = BorderBrushSoft, BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(10), Padding = new Thickness(17, 14, 17, 13),
                 Margin = new Thickness(0, 0, 12, 0), Child = stack
             };
+            return ActionSurface(card, action, false);
         }
 
         private static void AddPanelChild(Border panel, UIElement child)
@@ -291,7 +308,7 @@ namespace FieldCommissioningLog.Views
             };
         }
 
-        private static UIElement ProjectRow(string name, int archives, int completed, int active, int? rate, int abnormal, int notCompleted)
+        private UIElement ProjectRow(string name, int archives, int completed, int active, int? rate, int abnormal, int notCompleted, Action action)
         {
             var grid = new Grid { Margin = new Thickness(0, 12, 0, 0) };
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -319,7 +336,7 @@ namespace FieldCommissioningLog.Views
             right.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(right, 1);
             grid.Children.Add(right);
-            return grid;
+            return ActionSurface(grid, action, false);
         }
 
         private static UIElement CompactRow(string title, string detail, Brush accent, Action action = null)
@@ -333,15 +350,57 @@ namespace FieldCommissioningLog.Views
                 CornerRadius = new CornerRadius(7), Padding = new Thickness(11, 9, 11, 9),
                 Margin = new Thickness(0, 10, 0, 0), Child = stack
             };
-            if (action == null) return border;
+            return action == null ? (UIElement)border : ActionSurface(border, action, false);
+        }
+
+        private static UIElement ActionSurface(UIElement content, Action action, bool disabled)
+        {
             var button = new Button
             {
-                Content = border, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
-                Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Cursor = System.Windows.Input.Cursors.Hand
+                Content = content,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(0),
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Cursor = disabled ? System.Windows.Input.Cursors.Arrow : System.Windows.Input.Cursors.Hand,
+                IsEnabled = !disabled,
+                ToolTip = disabled ? null : "点击查看对应归档明细"
             };
-            button.Click += delegate { action(); };
+            button.Click += delegate { if (!disabled && action != null) action(); };
             return button;
+        }
+
+        private void ShowArchiveList(string title, string description, IEnumerable<ArchiveStatsEntry> source)
+        {
+            var rows = (source ?? Enumerable.Empty<ArchiveStatsEntry>())
+                .Where(e => e != null && !string.IsNullOrWhiteSpace(e.FilePath))
+                .GroupBy(e => e.FilePath, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .OrderByDescending(ArchiveStatsRules.VersionSortKey)
+                .ToList();
+
+            _content.Children.Clear();
+            var top = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
+            top.Children.Add(ActionButton("← 返回总览", false, delegate { RenderOverview(); }));
+            top.Children.Add(Text(title, TextBrush, 19, FontWeights.SemiBold));
+            top.Children.Add(Text(description, MutedBrush, 12));
+            top.Children.Add(Text("共 " + rows.Count + " 份归档 · 点击单条记录可打开只读详情", MutedBrush, 11));
+            _content.Children.Add(top);
+
+            var panel = Panel("归档明细", null);
+            if (rows.Count == 0)
+                AddPanelChild(panel, Empty("当前筛选条件下没有可显示的归档。"));
+            else
+                foreach (var e in rows)
+                {
+                    string machine = IsMachineIdentified(e) ? e.MachineName : "机台未记录";
+                    string meta = (e.ProjectName ?? ArchiveStatsRules.NoProject) + " · " + machine
+                        + " · " + (e.ExportTimeText ?? "时间未记录") + " · 完成 " + e.Completed
+                        + " / 未完成 " + e.NotCompleted + " / 异常 " + e.Abnormal;
+                    AddPanelChild(panel, CompactRow(e.TaskNo + "  " + (e.TaskName ?? string.Empty), meta, AccentBrush,
+                        delegate { OpenArchiveViewer(e.FilePath); }));
+                }
+            _content.Children.Add(panel);
         }
 
         private static UIElement Empty(string message)
