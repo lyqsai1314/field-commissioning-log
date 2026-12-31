@@ -8,7 +8,7 @@ using FieldCommissioningLog.Models;
 
 namespace FieldCommissioningLog.Services
 {
-    /// <summary>归档中识别出的实际执行人（来自 members.json 参与人员，仅含真实发生过执行动作的人）。</summary>
+    /// <summary>归档中识别出的实际执行人（来自 history.json 中的现场执行事件与复核事件）。</summary>
     public sealed class ArchiveStatsExecutor
     {
         public string Name { get; set; }
@@ -53,7 +53,7 @@ namespace FieldCommissioningLog.Services
         // ---------- 项目 / 机台 / 产品 ----------
         public string ProjectName { get; set; }
         public string MachineName { get; set; }
-        /// <summary>机台组合识别键（任务编号 + 机台文本）；仅机台名相同不合并为同一台机。</summary>
+        /// <summary>机台组合识别键；任务编号或机台标识缺失时按归档文件隔离。</summary>
         public string MachineIdentity { get; set; }
         public string ProductModel { get; set; }
 
@@ -94,7 +94,7 @@ namespace FieldCommissioningLog.Services
             Executors = new List<ArchiveStatsExecutor>();
         }
 
-        /// <summary>统计版本去重键（同一机台任务 + 同一导出人只计最新一份；任务编号未识别时按文件隔离）。</summary>
+        /// <summary>统计版本去重键（同一机台任务 + 同一导出人只计最新一份；任务编号或机台标识缺失时按文件隔离）。</summary>
         public string DedupKey { get { return ArchiveStatsRules.DedupKey(this); } }
     }
 
@@ -123,7 +123,7 @@ namespace FieldCommissioningLog.Services
             return FirstField(taskFields, "产品型号", "新产品型号", "原产品型号");
         }
 
-        /// <summary>机台组合识别键：任务编号 + 机台文本。仅机台名相同而任务不同 → 不同键，不自动合并。</summary>
+        /// <summary>机台组合识别键：任务编号 + 机台文本；任一身份字段缺失时按归档文件隔离，不自动合并。</summary>
         public static string MachineIdentity(ArchiveStatsEntry e)
         {
             if (e == null) return "archive|（空条目）";
@@ -149,7 +149,7 @@ namespace FieldCommissioningLog.Services
             return no.Length > 0 ? n + "|" + no : n;
         }
 
-        /// <summary>统计版本去重键：任务编号 + 机台文本 + 导出人（与机台识别口径一致：同任务编号不同机台不合并）；任务编号未识别时按文件隔离。</summary>
+        /// <summary>统计版本去重键：任务编号 + 机台文本 + 导出人；任务编号或机台标识未识别时按文件隔离。</summary>
         public static string DedupKey(ArchiveStatsEntry e)
         {
             if (e == null) return "archive|（空条目）";
@@ -489,7 +489,7 @@ namespace FieldCommissioningLog.Services
             var map = new Dictionary<string, ArchiveStatsExecutor>(StringComparer.Ordinal);
             foreach (var e in entries)
             {
-                if (e == null || e.Executors == null) continue;
+                if (e == null || e.Executors == null) continue; // members.json 是可选载荷，执行人以 history.json 实际事件为准
                 foreach (var x in e.Executors)
                 {
                     ArchiveStatsExecutor cur;
