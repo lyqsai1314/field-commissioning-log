@@ -29,7 +29,7 @@ namespace FieldCommissioningLog.Tests
             AssertEx.Equal(2, projectA.ArchiveCount);
             AssertEx.Equal(2, projectA.MachineCount);
             AssertEx.Equal(1, projectA.ExecutorCount);
-            AssertEx.Equal(2, projectA.Completed);
+            AssertEx.Equal(4, projectA.Completed); // 两条归档各完成 2 项，项目视图按去重归档求和
             AssertEx.Equal(50, projectA.CompletionRate.Value);
 
             var people = service.BuildPeople(aggregate);

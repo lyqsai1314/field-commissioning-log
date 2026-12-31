@@ -583,6 +583,17 @@ namespace FieldCommissioningLog.Views
 
         private void AddStatusBar(Panel parent, string label, int count, int total, Brush color, Action action)
         {
+            parent.Children.Add(StatusBarRow(label, count, total, color, action));
+        }
+
+        /// <summary>把状态条行加入 Panel(...) 卡片（Border 内层的 StackPanel）。</summary>
+        private void AddStatusBar(Border panel, string label, int count, int total, Brush color, Action action)
+        {
+            AddPanelChild(panel, StatusBarRow(label, count, total, color, action));
+        }
+
+        private UIElement StatusBarRow(string label, int count, int total, Brush color, Action action)
+        {
             var row = new Grid { Margin = new Thickness(0, 5, 12, 5) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -603,7 +614,7 @@ namespace FieldCommissioningLog.Views
             value.HorizontalAlignment = HorizontalAlignment.Right;
             Grid.SetColumn(value, 2);
             row.Children.Add(value);
-            parent.Children.Add(action == null ? (UIElement)row : ActionSurface(row, action, count <= 0));
+            return action == null ? (UIElement)row : ActionSurface(row, action, count <= 0);
         }
 
         private static UIElement Kpi(string label, string value, string note, Brush accent, Action action)
