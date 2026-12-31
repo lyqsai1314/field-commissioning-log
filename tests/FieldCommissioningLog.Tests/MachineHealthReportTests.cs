@@ -80,7 +80,7 @@ namespace FieldCommissioningLog.Tests
 
         private static void LatestSnapshotCaseInsensitive()
         {
-            var older = Entry("Machine-A", "TASK-CASE", "项目", 3, 5, time: "2026-12-30 10:00");
+            var older = Entry("Machine-A", " task-case ", "项目", 3, 5, time: "2026-12-30 10:00");
             older.ExporterUserId = "user-1";
             older.MachineIdentity = ArchiveStatsRules.MachineIdentity(older);
             older.ExportTimeUtc = "2026-12-30T02:00:00Z";
@@ -92,7 +92,7 @@ namespace FieldCommissioningLog.Tests
             latest.Parsed = true;
 
             var aggregate = new ArchiveStatisticsService(null).Aggregate(new List<ArchiveStatsEntry> { older, latest });
-            AssertEx.Equal(1, aggregate.LatestPerTask.Count, "同一任务/机台名称仅大小写和首尾空格不同，也必须视为同一机台快照");
+            AssertEx.Equal(1, aggregate.LatestPerTask.Count, "同一任务编号和机台名称仅大小写/首尾空格不同，也必须视为同一机台快照");
             AssertEx.Equal(5, aggregate.LatestPerTask[0].Completed, "应保留最新可信归档视图");
         }
 
