@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using FieldCommissioningLog.Services;
 
@@ -141,7 +142,7 @@ namespace FieldCommissioningLog.Views
             rateCard.Child = rateStack;
             Grid.SetColumn(rateCard, 1);
             statusGrid.Children.Add(rateCard);
-            statusPanel.Children.Add(statusGrid);
+            AddPanelChild(statusPanel, statusGrid);
             _content.Children.Add(statusPanel);
 
             var columns = new Grid { Margin = new Thickness(0, 18, 0, 0) };
@@ -163,12 +164,12 @@ namespace FieldCommissioningLog.Views
                 .ThenByDescending(x => x.Active)
                 .Take(8).ToList();
             if (projectRows.Count == 0)
-                projects.Children.Add(Empty("暂无可统计的项目归档"));
+                AddPanelChild(projects, Empty("暂无可统计的项目归档"));
             else
                 foreach (var p in projectRows)
                 {
                     int? pct = ArchiveStatsRules.CompletionRate(p.Active, p.Completed, p.NotApplicable);
-                    projects.Children.Add(ProjectRow(p.Name, p.Archives, p.Completed, p.Active, pct, p.Abnormal, p.NotCompleted));
+                    AddPanelChild(projects, ProjectRow(p.Name, p.Archives, p.Completed, p.Active, pct, p.Abnormal, p.NotCompleted));
                 }
             columns.Children.Add(projects);
 
@@ -179,14 +180,14 @@ namespace FieldCommissioningLog.Views
                 .ThenByDescending(e => e.OpenIssueCount)
                 .Take(8).ToList();
             if (attentionRows.Count == 0)
-                attention.Children.Add(Empty("当前没有待关注归档"));
+                AddPanelChild(attention, Empty("当前没有待关注归档"));
             else
                 foreach (var e in attentionRows)
                 {
                     string machine = IsMachineIdentified(e) ? e.MachineName : "机台未记录";
                     string detail = e.ProjectName + " · " + e.TaskNo + " · 异常 " + e.Abnormal
                         + " / 未完成 " + e.NotCompleted + " / 未关闭问题 " + e.OpenIssueCount;
-                    attention.Children.Add(CompactRow(machine, detail, DangerBrush));
+                    AddPanelChild(attention, CompactRow(machine, detail, DangerBrush));
                 }
             Grid.SetColumn(attention, 1);
             columns.Children.Add(attention);
@@ -195,13 +196,13 @@ namespace FieldCommissioningLog.Views
             var recent = Panel("最近归档", Text("按归档导出时间排序，展示最新 8 份有效归档。", MutedBrush, 12));
             var recentRows = counted.OrderByDescending(ArchiveStatsRules.VersionSortKey).Take(8).ToList();
             if (recentRows.Count == 0)
-                recent.Children.Add(Empty("暂无可显示的有效归档"));
+                AddPanelChild(recent, Empty("暂无可显示的有效归档"));
             else
                 foreach (var e in recentRows)
                 {
                     string meta = e.ProjectName + " · " + (IsMachineIdentified(e) ? e.MachineName : "机台未记录")
                         + " · " + (e.ExportTimeText ?? "时间未记录") + " · " + e.FileName;
-                    recent.Children.Add(CompactRow(e.TaskNo + "  " + (e.TaskName ?? string.Empty), meta, AccentBrush,
+                    AddPanelChild(recent, CompactRow(e.TaskNo + "  " + (e.TaskName ?? string.Empty), meta, AccentBrush,
                         delegate { OpenArchiveLibrary(new[] { e.FilePath }); }));
                 }
             _content.Children.Add(recent);
@@ -210,10 +211,10 @@ namespace FieldCommissioningLog.Views
             {
                 var excluded = Panel("未计入正常统计的归档", Text("以下归档仍保留原文件，可在归档库中查看具体原因。", MutedBrush, 12));
                 if (_aggregate.Failed.Count > 0)
-                    excluded.Children.Add(CompactRow("校验或载荷失败", _aggregate.Failed.Count + " 份归档已排除", DangerBrush,
+                    AddPanelChild(excluded, CompactRow("校验或载荷失败", _aggregate.Failed.Count + " 份归档已排除", DangerBrush,
                         delegate { OpenArchiveLibrary(_aggregate.Failed.Select(x => x.FilePath).ToArray()); }));
                 if (_aggregate.SignatureRisk.Count > 0)
-                    excluded.Children.Add(CompactRow("签名风险", _aggregate.SignatureRisk.Count + " 份归档已隔离", WarningBrush,
+                    AddPanelChild(excluded, CompactRow("签名风险", _aggregate.SignatureRisk.Count + " 份归档已隔离", WarningBrush,
                         delegate { OpenArchiveLibrary(_aggregate.SignatureRisk.Select(x => x.FilePath).ToArray()); }));
                 _content.Children.Add(excluded);
             }
@@ -267,6 +268,12 @@ namespace FieldCommissioningLog.Views
                 CornerRadius = new CornerRadius(10), Padding = new Thickness(17, 14, 17, 13),
                 Margin = new Thickness(0, 0, 12, 0), Child = stack
             };
+        }
+
+        private static void AddPanelChild(Border panel, UIElement child)
+        {
+            var stack = panel == null ? null : panel.Child as StackPanel;
+            if (stack != null && child != null) stack.Children.Add(child);
         }
 
         private static Border Panel(string title, UIElement subtitle)
