@@ -413,6 +413,11 @@ namespace FieldCommissioningLog.Views
                 return;
             }
             _statsWindow = new StatsCenterWindow(_svc) { Owner = Owner };
+            _statsWindow.ArchiveImported += res =>
+            {
+                RefreshTasks(res.TaskId);
+                Toast("已从归档导入新任务副本：" + res.TaskNo + "（" + res.ItemCount + " 条检查项）");
+            };
             _statsWindow.Closed += delegate { _statsWindow = null; };
             _statsWindow.Show();
         }
