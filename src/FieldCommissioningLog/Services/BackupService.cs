@@ -421,7 +421,7 @@ namespace FieldCommissioningLog.Services
                     bool complete = anomalies.Count == 0;
                     if (!complete && !allowAnomalies)
                     {
-                        throw new InvalidOperationException("完整备份失败：附件库存在 " + anomalies.Count + " 项异常，不能生成“完整备份成功”。\n" +
+                        throw new InvalidOperationException("完整备份失败：附件库存在异常或正式归档库存在异常，共 " + anomalies.Count + " 项，不能生成“完整备份成功”。\n" +
                             string.Join("\n", anomalies.Take(10).Select(x => "· " + x)) + (anomalies.Count > 10 ? "\n… 其余 " + (anomalies.Count - 10) + " 项" : string.Empty));
                     }
 
