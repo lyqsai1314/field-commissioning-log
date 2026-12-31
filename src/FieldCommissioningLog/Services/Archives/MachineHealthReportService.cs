@@ -100,7 +100,40 @@ namespace FieldCommissioningLog.Services
                     int abnormal = sources.Sum(x => x.Abnormal);
                     int notApplicable = sources.Sum(x => x.NotApplicable);
                     int notRecorded = sources.Sum(x => x.NotRecorded);
-                    int openIssues = sources.Sum(x => x.OpenIssueCount);
+                    var issueRows = sources.SelectMany(source => (source.Issues ?? new List<ReportIssueRow>())
+                        .Where(issue => issue != null)
+                        .Select(issue => new MachineHealthIssueRow
+                        {
+                            MachineName = source.MachineName,
+                            ProjectName = source.ProjectName,
+                            TaskNo = source.TaskNo,
+                            TaskName = source.TaskName,
+                            Title = issue.Title,
+                            MetaText = issue.MetaText,
+                            Description = issue.Description,
+                            ProcessText = issue.ProcessText,
+                            RetestText = issue.RetestText,
+                            CloseText = issue.CloseText,
+                            IsClosed = issue.IsClosed,
+                            LogCount = issue.Logs != null ? issue.Logs.Count : 0,
+                            FilePath = source.FilePath,
+                            ArchiveTime = source.ExportTimeText
+                        })).ToList();
+                    var updateRows = OrderUpdatesNewestFirst(sources.SelectMany(source => (source.Updates ?? new List<ReportUpdateRow>())
+                        .Where(update => update != null)
+                        .Select(update => new MachineHealthUpdateRow
+                        {
+                            MachineName = source.MachineName, ProjectName = source.ProjectName,
+                            TaskNo = source.TaskNo, TaskName = source.TaskName,
+                            TimeText = update.TimeText, SoftwareName = update.SoftwareName,
+                            OperationText = update.OperationText, VersionText = update.VersionText,
+                            ModelText = update.ModelText, PathsText = update.PathsText,
+                            OperatorText = update.OperatorText, ResultText = update.ResultText,
+                            FileText = update.FileText, Remark = update.Remark,
+                            IsTimeAnomaly = update.IsTimeAnomaly,
+                            FilePath = source.FilePath, ArchiveTime = source.ExportTimeText
+                        })));
+                    int openIssues = issueRows.Count(issue => !issue.IsClosed);
                     int? rate = ArchiveStatsRules.CompletionRate(active, completed, notApplicable);
                     string status = abnormal > 0 || openIssues > 0 ? "需处理"
                         : (notCompleted > 0 || notRecorded > 0 ? "待确认"
@@ -118,46 +151,15 @@ namespace FieldCommissioningLog.Services
                         Abnormal = abnormal,
                         NotRecorded = notRecorded,
                         NotApplicable = notApplicable,
-                        UpdateCount = sources.Sum(x => x.UpdateCount),
-                        IssueCount = sources.Sum(x => x.IssueCount),
+                        UpdateCount = updateRows.Count,
+                        IssueCount = issueRows.Count,
                         OpenIssueCount = openIssues,
                         CompletionRate = rate,
                         HealthStatus = status,
                         LatestArchiveTime = sources[0].ExportTimeText ?? "时间未记录",
                         Sources = sources,
-                        Updates = OrderUpdatesNewestFirst(sources.SelectMany(source => (source.Updates ?? new List<ReportUpdateRow>())
-                            .Where(update => update != null)
-                            .Select(update => new MachineHealthUpdateRow
-                            {
-                                MachineName = source.MachineName, ProjectName = source.ProjectName,
-                                TaskNo = source.TaskNo, TaskName = source.TaskName,
-                                TimeText = update.TimeText, SoftwareName = update.SoftwareName,
-                                OperationText = update.OperationText, VersionText = update.VersionText,
-                                ModelText = update.ModelText, PathsText = update.PathsText,
-                                OperatorText = update.OperatorText, ResultText = update.ResultText,
-                                FileText = update.FileText, Remark = update.Remark,
-                                IsTimeAnomaly = update.IsTimeAnomaly,
-                                FilePath = source.FilePath, ArchiveTime = source.ExportTimeText
-                            }))),
-                        Issues = sources.SelectMany(source => (source.Issues ?? new List<ReportIssueRow>())
-                            .Where(issue => issue != null)
-                            .Select(issue => new MachineHealthIssueRow
-                            {
-                                MachineName = source.MachineName,
-                                ProjectName = source.ProjectName,
-                                TaskNo = source.TaskNo,
-                                TaskName = source.TaskName,
-                                Title = issue.Title,
-                                MetaText = issue.MetaText,
-                                Description = issue.Description,
-                                ProcessText = issue.ProcessText,
-                                RetestText = issue.RetestText,
-                                CloseText = issue.CloseText,
-                                IsClosed = issue.IsClosed,
-                                LogCount = issue.Logs != null ? issue.Logs.Count : 0,
-                                FilePath = source.FilePath,
-                                ArchiveTime = source.ExportTimeText
-                            })).ToList()
+                        Updates = updateRows,
+                        Issues = issueRows
                     };
                 })
                 .OrderByDescending(x => x.HealthStatus == "需处理")
