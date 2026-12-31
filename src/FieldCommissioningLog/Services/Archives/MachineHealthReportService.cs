@@ -1,0 +1,263 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using ClosedXML.Excel;
+
+namespace FieldCommissioningLog.Services
+{
+    /// <summary>跨任务、跨项目的同一物理机台体检汇总行。</summary>
+    public sealed class MachineHealthSummaryRow
+    {
+        public string MachineName { get; set; }
+        public int TaskCount { get; set; }
+        public string ProjectsText { get; set; }
+        public int ActiveItems { get; set; }
+        public int Completed { get; set; }
+        public int NotCompleted { get; set; }
+        public int Abnormal { get; set; }
+        public int NotRecorded { get; set; }
+        public int NotApplicable { get; set; }
+        public int UpdateCount { get; set; }
+        public int IssueCount { get; set; }
+        public int OpenIssueCount { get; set; }
+        public int? CompletionRate { get; set; }
+        public string HealthStatus { get; set; }
+        public string LatestArchiveTime { get; set; }
+        public List<ArchiveStatsEntry> Sources { get; set; }
+
+        public MachineHealthSummaryRow()
+        {
+            Sources = new List<ArchiveStatsEntry>();
+        }
+    }
+
+    /// <summary>
+    /// 机台整体体检报告：以归档中的设备/机台名称作为物理设备识别键，跨任务编号、跨项目汇总。
+    /// 只读取 ArchiveStatisticsService 已校验并去重后的 LatestPerTask；不猜测缺失的机台名称。
+    /// </summary>
+    public sealed class MachineHealthReportService
+    {
+        public List<MachineHealthSummaryRow> Build(ArchiveStatsAggregate aggregate)
+        {
+            if (aggregate == null) return new List<MachineHealthSummaryRow>();
+            return (aggregate.LatestPerTask ?? new List<ArchiveStatsEntry>())
+                .Where(HasMachineName)
+                .GroupBy(e => e.MachineName.Trim(), StringComparer.OrdinalIgnoreCase)
+                .Select(g =>
+                {
+                    var sources = g.OrderByDescending(ArchiveStatsRules.VersionSortKey).ToList();
+                    int active = sources.Sum(x => x.ActiveItems);
+                    int completed = sources.Sum(x => x.Completed);
+                    int notCompleted = sources.Sum(x => x.NotCompleted);
+                    int abnormal = sources.Sum(x => x.Abnormal);
+                    int notApplicable = sources.Sum(x => x.NotApplicable);
+                    int notRecorded = sources.Sum(x => x.NotRecorded);
+                    int openIssues = sources.Sum(x => x.OpenIssueCount);
+                    int? rate = ArchiveStatsRules.CompletionRate(active, completed, notApplicable);
+                    string status = abnormal > 0 || openIssues > 0 ? "需处理"
+                        : (notCompleted > 0 || notRecorded > 0 ? "待确认"
+                        : (rate.HasValue && rate.Value >= 100 ? "正常" : "数据不足"));
+                    return new MachineHealthSummaryRow
+                    {
+                        MachineName = sources[0].MachineName.Trim(),
+                        TaskCount = sources.Count,
+                        ProjectsText = string.Join("、", sources.Select(x => x.ProjectName)
+                            .Where(x => !string.IsNullOrWhiteSpace(x) && x != ArchiveStatsRules.NoProject)
+                            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.OrdinalIgnoreCase)),
+                        ActiveItems = active,
+                        Completed = completed,
+                        NotCompleted = notCompleted,
+                        Abnormal = abnormal,
+                        NotRecorded = notRecorded,
+                        NotApplicable = notApplicable,
+                        UpdateCount = sources.Sum(x => x.UpdateCount),
+                        IssueCount = sources.Sum(x => x.IssueCount),
+                        OpenIssueCount = openIssues,
+                        CompletionRate = rate,
+                        HealthStatus = status,
+                        LatestArchiveTime = sources[0].ExportTimeText ?? "时间未记录",
+                        Sources = sources
+                    };
+                })
+                .OrderByDescending(x => x.HealthStatus == "需处理")
+                .ThenByDescending(x => x.Abnormal + x.OpenIssueCount)
+                .ThenByDescending(x => x.NotCompleted + x.NotRecorded)
+                .ThenBy(x => x.MachineName, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        public void ExportXlsx(ArchiveStatsAggregate aggregate, IList<MachineHealthSummaryRow> rows,
+            string outputPath, string generatedAtText)
+        {
+            if (string.IsNullOrWhiteSpace(outputPath)) throw new ArgumentException("导出路径不能为空。", nameof(outputPath));
+            var summaries = rows ?? new List<MachineHealthSummaryRow>();
+            string full = Path.GetFullPath(outputPath);
+            string dir = Path.GetDirectoryName(full);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            string temp = full + "." + Guid.NewGuid().ToString("N") + ".tmp";
+
+            try
+            {
+                using (var wb = new XLWorkbook())
+                {
+                    var summary = wb.Worksheets.Add("机台体检汇总");
+                    string[] headers =
+                    {
+                        "设备 / 机台", "体检状态", "关联任务数", "涉及项目", "有效检查项", "完成", "未完成",
+                        "异常", "未记录", "不适用", "完成率", "软件更新", "问题总数", "未关闭问题", "最近归档时间"
+                    };
+                    WriteHeader(summary, headers);
+                    int row = 2;
+                    foreach (var item in summaries)
+                    {
+                        summary.Cell(row, 1).Value = item.MachineName;
+                        summary.Cell(row, 2).Value = item.HealthStatus;
+                        summary.Cell(row, 3).Value = item.TaskCount;
+                        summary.Cell(row, 4).Value = item.ProjectsText;
+                        summary.Cell(row, 5).Value = item.ActiveItems;
+                        summary.Cell(row, 6).Value = item.Completed;
+                        summary.Cell(row, 7).Value = item.NotCompleted;
+                        summary.Cell(row, 8).Value = item.Abnormal;
+                        summary.Cell(row, 9).Value = item.NotRecorded;
+                        summary.Cell(row, 10).Value = item.NotApplicable;
+                        summary.Cell(row, 11).Value = item.CompletionRate.HasValue ? item.CompletionRate.Value + "%" : "—";
+                        summary.Cell(row, 12).Value = item.UpdateCount;
+                        summary.Cell(row, 13).Value = item.IssueCount;
+                        summary.Cell(row, 14).Value = item.OpenIssueCount;
+                        summary.Cell(row, 15).Value = item.LatestArchiveTime;
+                        var statusCell = summary.Cell(row, 2);
+                        statusCell.Style.Font.Bold = true;
+                        statusCell.Style.Fill.BackgroundColor = item.HealthStatus == "需处理" ? XLColor.FromHtml("#FCE8E7")
+                            : (item.HealthStatus == "待确认" ? XLColor.FromHtml("#FFF3D9")
+                            : (item.HealthStatus == "正常" ? XLColor.FromHtml("#E6F4ED") : XLColor.FromHtml("#EEF1F5")));
+                        row++;
+                    }
+                    FormatTable(summary, row - 1, headers.Length);
+                    double[] widths = { 22, 12, 12, 32, 12, 10, 10, 10, 10, 10, 10, 12, 12, 12, 22 };
+                    for (int i = 0; i < widths.Length; i++) summary.Column(i + 1).Width = widths[i];
+
+                    var details = wb.Worksheets.Add("来源归档明细");
+                    string[] detailHeaders =
+                    {
+                        "设备 / 机台", "项目", "任务编号", "任务名称", "归档时间", "完成", "未完成", "异常",
+                        "未记录", "不适用", "软件更新", "问题总数", "未关闭问题", "完整性", "签名状态", "归档文件路径"
+                    };
+                    WriteHeader(details, detailHeaders);
+                    int detailRow = 2;
+                    foreach (var item in summaries)
+                    {
+                        foreach (var source in item.Sources)
+                        {
+                            details.Cell(detailRow, 1).Value = item.MachineName;
+                            details.Cell(detailRow, 2).Value = source.ProjectName ?? string.Empty;
+                            details.Cell(detailRow, 3).Value = source.TaskNo ?? string.Empty;
+                            details.Cell(detailRow, 4).Value = source.TaskName ?? string.Empty;
+                            details.Cell(detailRow, 5).Value = source.ExportTimeText ?? "时间未记录";
+                            details.Cell(detailRow, 6).Value = source.Completed;
+                            details.Cell(detailRow, 7).Value = source.NotCompleted;
+                            details.Cell(detailRow, 8).Value = source.Abnormal;
+                            details.Cell(detailRow, 9).Value = source.NotRecorded;
+                            details.Cell(detailRow, 10).Value = source.NotApplicable;
+                            details.Cell(detailRow, 11).Value = source.UpdateCount;
+                            details.Cell(detailRow, 12).Value = source.IssueCount;
+                            details.Cell(detailRow, 13).Value = source.OpenIssueCount;
+                            details.Cell(detailRow, 14).Value = source.IntegrityText ?? (source.IntegrityOk ? "通过" : "失败");
+                            details.Cell(detailRow, 15).Value = source.SignatureText ?? "未提供";
+                            details.Cell(detailRow, 16).Value = source.FilePath ?? string.Empty;
+                            detailRow++;
+                        }
+                    }
+                    FormatTable(details, detailRow - 1, detailHeaders.Length);
+                    double[] detailWidths = { 22, 22, 18, 34, 22, 10, 10, 10, 10, 10, 12, 12, 12, 14, 24, 60 };
+                    for (int i = 0; i < detailWidths.Length; i++) details.Column(i + 1).Width = detailWidths[i];
+
+                    var excluded = wb.Worksheets.Add("未纳入体检的归档");
+                    string[] excludedHeaders = { "文件名", "任务编号", "设备 / 机台", "完整性", "签名状态", "排除原因", "文件路径" };
+                    WriteHeader(excluded, excludedHeaders);
+                    int excludedRow = 2;
+                    if (aggregate != null)
+                    {
+                        foreach (var source in (aggregate.Failed ?? new List<ArchiveStatsEntry>())
+                            .Concat(aggregate.SignatureRisk ?? new List<ArchiveStatsEntry>()))
+                        {
+                            excluded.Cell(excludedRow, 1).Value = source.FileName ?? string.Empty;
+                            excluded.Cell(excludedRow, 2).Value = source.TaskNo ?? string.Empty;
+                            excluded.Cell(excludedRow, 3).Value = source.MachineName ?? string.Empty;
+                            excluded.Cell(excludedRow, 4).Value = source.IntegrityText ?? string.Empty;
+                            excluded.Cell(excludedRow, 5).Value = source.SignatureText ?? string.Empty;
+                            excluded.Cell(excludedRow, 6).Value = string.Join("；", source.Problems ?? new List<string>());
+                            excluded.Cell(excludedRow, 7).Value = source.FilePath ?? string.Empty;
+                            excludedRow++;
+                        }
+                    }
+                    FormatTable(excluded, excludedRow - 1, excludedHeaders.Length);
+                    double[] excludedWidths = { 32, 18, 22, 14, 24, 60, 60 };
+                    for (int i = 0; i < excludedWidths.Length; i++) excluded.Column(i + 1).Width = excludedWidths[i];
+
+                    var notes = wb.Worksheets.Add("统计口径");
+                    notes.Cell(1, 1).Value = "字段";
+                    notes.Cell(1, 2).Value = "说明";
+                    WriteHeader(notes, new[] { "字段", "说明" });
+                    string[,] noteRows =
+                    {
+                        { "报告生成时间", generatedAtText ?? "未记录" },
+                        { "数据来源", "本机已载入的正式 .fclogx 归档；仅使用完整性通过、必需载荷可解析且无签名风险的数据。" },
+                        { "机台识别", "按设备 / 机台名称（去除首尾空格、不区分大小写）跨任务编号、跨项目合并；未记录机台名称的归档不猜测归属。" },
+                        { "历史去重", "每个任务/机台组合仅取最新可信归档视图；同一机台不同任务的历史记录均保留并汇总。" },
+                        { "状态判定", "需处理：存在异常检查项或未关闭问题；待确认：存在未完成或未记录检查项；正常：有效检查完成率 100% 且无待处理项；数据不足：无法形成有效完成率。" },
+                        { "可信边界", "报告反映已归档记录，不代表实时读取设备传感器、PLC 或设备在线状态；完整性校验不等于绝对防篡改。" },
+                        { "未纳入数据", "完整性/载荷失败及签名风险归档单独列于“未纳入体检的归档”工作表，不参与体检结论。" }
+                    };
+                    for (int i = 0; i < noteRows.GetLength(0); i++)
+                    {
+                        notes.Cell(i + 2, 1).Value = noteRows[i, 0];
+                        notes.Cell(i + 2, 2).Value = noteRows[i, 1];
+                    }
+                    notes.Column(1).Width = 18;
+                    notes.Column(2).Width = 110;
+                    notes.Column(2).Style.Alignment.WrapText = true;
+                    notes.SheetView.FreezeRows(1);
+
+                    wb.SaveAs(temp);
+                }
+
+                if (File.Exists(full)) File.Replace(temp, full, null);
+                else File.Move(temp, full);
+            }
+            catch
+            {
+                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+                throw;
+            }
+        }
+
+        private static bool HasMachineName(ArchiveStatsEntry entry)
+        {
+            return entry != null && !string.IsNullOrWhiteSpace(entry.MachineName)
+                && !string.Equals(entry.MachineName.Trim(), ArchiveStatsRules.NoMachine, StringComparison.Ordinal);
+        }
+
+        private static void WriteHeader(IXLWorksheet sheet, string[] headers)
+        {
+            for (int i = 0; i < headers.Length; i++) sheet.Cell(1, i + 1).Value = headers[i];
+            var range = sheet.Range(1, 1, 1, headers.Length);
+            range.Style.Font.Bold = true;
+            range.Style.Font.FontColor = XLColor.White;
+            range.Style.Fill.BackgroundColor = XLColor.FromHtml("#34445A");
+            range.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+            sheet.Row(1).Height = 25;
+            sheet.SheetView.FreezeRows(1);
+        }
+
+        private static void FormatTable(IXLWorksheet sheet, int lastRow, int columns)
+        {
+            if (lastRow >= 2) sheet.Range(1, 1, lastRow, columns).SetAutoFilter();
+            sheet.SheetView.FreezeRows(1);
+            sheet.Style.Font.FontName = "Microsoft YaHei";
+            sheet.Style.Font.FontSize = 10;
+            sheet.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+            sheet.Rows().AdjustToContents();
+        }
+    }
+}
