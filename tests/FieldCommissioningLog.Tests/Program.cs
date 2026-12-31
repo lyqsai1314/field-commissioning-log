@@ -110,6 +110,7 @@ namespace FieldCommissioningLog.Tests
             ArchiveTests.Register(tests);
             ArchiveStatsTests.Register(tests);
             ProjectPersonAnalysisTests.Register(tests);
+            MachineHealthReportTests.Register(tests);
             OriginTests.Register(tests);
             SummaryTests.Register(tests);
             FullBackupTests.Register(tests);
