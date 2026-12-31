@@ -163,7 +163,7 @@ namespace FieldCommissioningLog.Services
             if (!e.TaskNoRecognized || string.IsNullOrWhiteSpace(e.MachineName)
                 || string.Equals(e.MachineName, NoMachine, StringComparison.Ordinal))
                 return "archive|" + ArchiveFileIdentity(e);
-            return "machine|" + e.TaskNo + "|" + e.MachineName.Trim();
+            return "machine|" + e.TaskNo + "|" + e.MachineName.Trim().ToUpperInvariant();
         }
 
         private static string ArchiveFileIdentity(ArchiveStatsEntry e)
@@ -196,7 +196,7 @@ namespace FieldCommissioningLog.Services
             string exporter = !string.IsNullOrWhiteSpace(e.ExporterUserId)
                 ? "u:" + e.ExporterUserId
                 : "n:" + (e.ExporterName ?? string.Empty) + "|" + (e.ExporterEmployeeNo ?? string.Empty);
-            return e.TaskNo + "|" + exporter + "|" + e.MachineName.Trim();
+            return e.TaskNo + "|" + exporter + "|" + e.MachineName.Trim().ToUpperInvariant();
         }
 
         /// <summary>
@@ -507,7 +507,7 @@ namespace FieldCommissioningLog.Services
             // 同一任务编号出现在不同机台（单机单装复用编号）时各机台事件集相互独立，必须都保留，不得按任务编号合并丢失；
             // 同一机台任务的多导出视图事件集相同，只取最新一份防重复累计。
             agg.LatestPerTask = agg.Trusted
-                .GroupBy(e => e.MachineIdentity, StringComparer.OrdinalIgnoreCase)
+                .GroupBy(e => e.MachineIdentity, StringComparer.Ordinal)
                 .Select(g => g.OrderByDescending(ArchiveStatsRules.VersionSortKey).First())
                 .ToList();
 
