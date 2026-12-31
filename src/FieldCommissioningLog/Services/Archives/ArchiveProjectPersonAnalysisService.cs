@@ -208,14 +208,5 @@ namespace FieldCommissioningLog.Services
         {
             return string.IsNullOrWhiteSpace(value) ? ArchiveStatsRules.NoProject : value.Trim();
         }
-
-        private static bool IsMachineIdentified(ArchiveStatsEntry entry)
-        {
-            return entry != null && entry.TaskNoRecognized
-                && !string.IsNullOrWhiteSpace(entry.MachineName)
-                && entry.MachineName != ArchiveStatsRules.NoMachine
-                && !string.IsNullOrWhiteSpace(entry.MachineIdentity)
-                && !entry.MachineIdentity.StartsWith("archive|", StringComparison.Ordinal);
-        }
     }
 }
