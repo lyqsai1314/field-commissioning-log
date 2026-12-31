@@ -29,7 +29,7 @@ V1.0 已实现并可运行，仓库内包含：
 | 内容 | 位置 |
 |---|---|
 | WPF 主程序（C# / .NET Framework 4.8 / x64） | `src/FieldCommissioningLog/` |
-| 自动化测试（65 项，控制台程序） | `tests/FieldCommissioningLog.Tests/` |
+| 自动化测试（71 项，控制台程序，含阶段 2 归档统计口径 6 项） | `tests/FieldCommissioningLog.Tests/` |
 | 单 EXE 便携版（x64） | `publish/现场调试台账.exe` |
 | 依赖清单与许可证 | `docs/依赖清单与许可证.md` |
 | 构建、测试与发布说明 | `docs/构建与发布说明.md` |
@@ -150,7 +150,7 @@ publish\现场调试台账.exe --self-test %TEMP%\stage0.txt
 | 项 | 结果 |
 |---|---|
 | Release x64 构建 + 测试 | 0 警告 0 错误；`TOTAL: PASS=65 FAIL=0`（含完整备份/恢复/回滚、软件更新操作类型、账号隔离、导入内容两层保护、修订 JSON 损坏退回来源并留痕、节流时间回拨防护、执行汇总等） |
-| 发布包单 EXE（publish/现场调试台账.exe，6,575,104 字节，SHA-256 `7ebe64ff2ad853202515d664e09e07e7e9267d9c0b4378ecf6297ae6648ae4b6`） | 空目录 `--self-test` PASS；首次启动自动创建 `FieldLog_Data/` 五项内容 |
+| 发布包单 EXE（publish/现场调试台账.exe，6,592,000 字节，SHA-256 `421614de6ff84d982865afce607fb070c0a7da63d0605a2d240a7e6422cb8a0b`） | 空目录 `--self-test` PASS；首次启动自动创建 `FieldLog_Data/` 五项内容 |
 | 界面冒烟（开发机，100% 缩放） | 1440×900：登录、任务工作台、合并后的「汇总与导出」三个子页、正式归档列表/详情、只读归档查看器总览、附件页集中库状态与备份覆盖、生成新归档（未签名导出）成功固定结果区；无裁切/重叠 |
 | **待目标 Win10 离线机人工验证** | 见 `docs/验收清单.md`：重点为缺 .NET 4.8 提示、125%/150% DPI、目标机字体与 PDF 输出、断网启动、长时间运行与异常断电恢复、U 盘拷出 PDF 等 |
 

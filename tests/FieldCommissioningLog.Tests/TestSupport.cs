@@ -127,7 +127,7 @@ namespace FieldCommissioningLog.Tests
     /// <summary>测试用标准模板 XLSX 生成器（任务信息 + 检查清单）。</summary>
     public static class TestExcelFactory
     {
-        public static string WriteStandardTemplate(string path, string taskNo, string taskName, string version, string[][] rows, string extraField = null, string projectName = null)
+        public static string WriteStandardTemplate(string path, string taskNo, string taskName, string version, string[][] rows, string extraField = null, string projectName = null, string machineName = null)
         {
             using (var wb = new ClosedXML.Excel.XLWorkbook())
             {
@@ -138,7 +138,8 @@ namespace FieldCommissioningLog.Tests
                 if (!string.IsNullOrEmpty(projectName)) { info.Cell(r, 1).Value = "项目"; info.Cell(r, 2).Value = projectName; r++; }
                 info.Cell(r, 1).Value = "任务编号"; info.Cell(r, 2).Value = taskNo; r++;
                 info.Cell(r, 1).Value = "任务名称"; info.Cell(r, 2).Value = taskName; r++;
-                info.Cell(r, 1).Value = "设备/产线"; info.Cell(r, 2).Value = "产线A-1号机"; r++;
+                string machine = machineName ?? "产线A-1号机"; // null 保持旧行为（默认机台）；空字符串表示不写机台字段
+                if (machine.Length > 0) { info.Cell(r, 1).Value = "设备/产线"; info.Cell(r, 2).Value = machine; r++; }
                 info.Cell(r, 1).Value = "原产品型号"; info.Cell(r, 2).Value = "M100"; r++;
                 info.Cell(r, 1).Value = "新产品型号"; info.Cell(r, 2).Value = "M200"; r++;
                 info.Cell(r, 1).Value = "任务类型"; info.Cell(r, 2).Value = "调试"; r++;

@@ -108,6 +108,7 @@ namespace FieldCommissioningLog.Tests
             ExportReportTests.Register(tests);
             BackupTests.Register(tests);
             ArchiveTests.Register(tests);
+            ArchiveStatsTests.Register(tests);
             OriginTests.Register(tests);
             SummaryTests.Register(tests);
             FullBackupTests.Register(tests);
