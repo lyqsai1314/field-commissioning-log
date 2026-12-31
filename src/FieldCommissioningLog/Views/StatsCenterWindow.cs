@@ -89,9 +89,23 @@ namespace FieldCommissioningLog.Views
             return view;
         }
 
-        public void RefreshEmbedded()
+        public void RefreshEmbedded(IEnumerable<string> archivePaths)
         {
-            RefreshData();
+            try
+            {
+                var files = (archivePaths ?? Enumerable.Empty<string>())
+                    .Where(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+                _entries = _svc.ArchiveStatistics.Build(files);
+                _aggregate = _svc.ArchiveStatistics.Aggregate(_entries, true);
+                RenderOverview();
+            }
+            catch (Exception ex)
+            {
+                _content.Children.Clear();
+                _content.Children.Add(Panel("统计数据读取失败", Text("未能读取当前归档工作区：" + ex.Message, MutedBrush, 13)));
+            }
         }
 
         private void RefreshData()
@@ -124,7 +138,7 @@ namespace FieldCommissioningLog.Views
             int attentionCount = counted.Where(e => NeedsAttention(e) && IsMachineIdentified(e))
                 .Select(e => e.MachineIdentity).Distinct(StringComparer.Ordinal).Count();
 
-            _sourceText = Text("数据来源：本机正式归档目录  ·  只读读取 .fclogx，不修改原始归档  ·  点击数字、状态条或项目条目查看归档明细", MutedBrush, 12);
+            _sourceText = Text("数据来源：当前归档工作区已载入的正式归档  ·  只读读取 .fclogx，不修改原始归档  ·  点击数字、状态条或项目条目查看归档明细", MutedBrush, 12);
             _sourceText.Margin = new Thickness(0, 0, 0, 16);
             _content.Children.Add(_sourceText);
 
