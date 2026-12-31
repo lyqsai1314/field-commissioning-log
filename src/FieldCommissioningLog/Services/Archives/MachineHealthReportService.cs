@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Globalization;
 using System.Linq;
 using ClosedXML.Excel;
 using FieldCommissioningLog.Models;
@@ -164,6 +165,34 @@ namespace FieldCommissioningLog.Services
                 .ThenByDescending(x => x.NotCompleted + x.NotRecorded)
                 .ThenBy(x => x.MachineName, StringComparer.OrdinalIgnoreCase)
                 .ToList();
+        }
+
+        /// <summary>按可解析的更新时间倒序；更新时间无法解析时回退到来源归档时间，避免混合格式的文本排序错乱。</summary>
+        public static List<MachineHealthUpdateRow> OrderUpdatesNewestFirst(IEnumerable<MachineHealthUpdateRow> updates)
+        {
+            return (updates ?? Enumerable.Empty<MachineHealthUpdateRow>())
+                .Where(x => x != null)
+                .OrderByDescending(x => UpdateSortTime(x.TimeText, x.ArchiveTime))
+                .ThenByDescending(x => x.TimeText ?? string.Empty, StringComparer.Ordinal)
+                .ToList();
+        }
+
+        private static DateTime UpdateSortTime(string updateTime, string archiveTime)
+        {
+            DateTime parsed;
+            if (TryParseReportTime(updateTime, out parsed)) return parsed;
+            if (TryParseReportTime(archiveTime, out parsed)) return parsed;
+            return DateTime.MinValue;
+        }
+
+        private static bool TryParseReportTime(string value, out DateTime parsed)
+        {
+            parsed = DateTime.MinValue;
+            if (string.IsNullOrWhiteSpace(value)) return false;
+            return DateTime.TryParse(value.Trim(), CultureInfo.InvariantCulture,
+                    DateTimeStyles.AllowWhiteSpaces, out parsed)
+                || DateTime.TryParse(value.Trim(), CultureInfo.CurrentCulture,
+                    DateTimeStyles.AllowWhiteSpaces, out parsed);
         }
 
         public void ExportXlsx(ArchiveStatsAggregate aggregate, IList<MachineHealthSummaryRow> rows,
