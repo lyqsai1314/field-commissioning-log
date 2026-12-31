@@ -527,8 +527,6 @@ namespace FieldCommissioningLog.Services
                         AttachmentCount = fileEntries.Count,
                         AttachmentTotalBytes = attachmentBytes,
                         ArchiveCount = archiveEntries.Count,
-                        ArchiveTotalBytes = archiveEntries.Sum(x => x.Length),
-                        Archives = archiveEntries,
                         Complete = complete,
                         AnomalyCount = anomalies.Count,
                         Verify = verify
