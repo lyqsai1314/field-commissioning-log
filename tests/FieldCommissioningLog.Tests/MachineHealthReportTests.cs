@@ -14,6 +14,7 @@ namespace FieldCommissioningLog.Tests
         public static void Register(List<KeyValuePair<string, Action>> tests)
         {
             tests.Add(new KeyValuePair<string, Action>("MachineHealth_CrossTaskMachineMerge", CrossTaskMachineMerge));
+            tests.Add(new KeyValuePair<string, Action>("MachineHealth_LatestSnapshotCaseInsensitive", LatestSnapshotCaseInsensitive));
             tests.Add(new KeyValuePair<string, Action>("MachineHealth_StatusPriority", StatusPriority));
             tests.Add(new KeyValuePair<string, Action>("MachineHealth_ExportWorkbook", ExportWorkbook));
         }
@@ -64,6 +65,22 @@ namespace FieldCommissioningLog.Tests
             AssertEx.Equal(20, machineA.ActiveItems);
             AssertEx.Equal("项目乙、项目甲", machineA.ProjectsText);
             AssertEx.Equal(2, machineA.Sources.Count);
+        }
+
+        private static void LatestSnapshotCaseInsensitive()
+        {
+            var older = Entry("Machine-A", "TASK-CASE", "项目", 3, 5, time: "2026-12-30 10:00");
+            older.ExporterUserId = "user-1";
+            older.ExportTimeUtc = "2026-12-30T02:00:00Z";
+            older.Parsed = true;
+            var latest = Entry(" machine-a ", "TASK-CASE", "项目", 5, 5, time: "2026-12-31 10:00");
+            latest.ExporterUserId = "user-1";
+            latest.ExportTimeUtc = "2026-12-31T02:00:00Z";
+            latest.Parsed = true;
+
+            var aggregate = new ArchiveStatisticsService(null).Aggregate(new List<ArchiveStatsEntry> { older, latest });
+            AssertEx.Equal(1, aggregate.LatestPerTask.Count, "同一任务/机台名称仅大小写和首尾空格不同，也必须视为同一机台快照");
+            AssertEx.Equal(5, aggregate.LatestPerTask[0].Completed, "应保留最新可信归档视图");
         }
 
         private static void StatusPriority()
