@@ -71,6 +71,7 @@ namespace FieldCommissioningLog.Views
             headerGrid.Children.Add(titleStack);
             var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             actions.Children.Add(ActionButton("项目与人员分析", false, delegate { RenderProjectPeople(); }));
+            actions.Children.Add(ActionButton("机台体检报告", false, delegate { RenderMachineHealth(); }));
             actions.Children.Add(ActionButton("刷新数据", true, delegate { RefreshData(); }));
             Grid.SetColumn(actions, 1);
             headerGrid.Children.Add(actions);
@@ -276,6 +277,140 @@ namespace FieldCommissioningLog.Views
                 _content.Children.Add(Panel("暂无归档数据", Empty("本机归档目录中尚未找到 .fclogx 文件。完成现场任务并导出正式归档后，这里会自动显示统计结果。")));
             else if (counted.Count == 0)
                 _content.Children.Add(Panel("暂无可计入的有效归档", Empty("当前归档均因完整性、必需载荷或签名风险被排除。请在下方查看原因，并通过归档库打开原始归档。")));
+        }
+
+        /// <summary>
+        /// 阶段五：机台整体体检。仅使用完整性通过、载荷可解析且无签名风险的正式归档；
+        /// 同一任务/机台只取最新归档视图，避免同一任务的历史版本重复累计。
+        /// 这是一份基于归档记录的状态体检，不代表实时读取设备传感器或在线状态。
+        /// </summary>
+        private void RenderMachineHealth()
+        {
+            _content.Children.Clear();
+            var heading = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
+            heading.Children.Add(ActionButton("← 返回统计总览", false, delegate { RenderOverview(); }));
+            heading.Children.Add(Text("机台整体体检报告", TextBrush, 20, FontWeights.SemiBold));
+            heading.Children.Add(Text("基于本机已载入的正式归档，对可识别的任务/机台组合进行整体状态评估。每个任务/机台仅取最新归档；不把历史版本重复累计，也不把个人执行记录误当作机台实时状态。", MutedBrush, 12));
+            _content.Children.Add(heading);
+
+            var machines = (_aggregate.LatestPerTask ?? new List<ArchiveStatsEntry>())
+                .Where(IsMachineIdentified)
+                .GroupBy(e => e.MachineIdentity, StringComparer.Ordinal)
+                .Select(g =>
+                {
+                    var rows = g.OrderByDescending(ArchiveStatsRules.VersionSortKey).ToList();
+                    int active = rows.Sum(x => x.ActiveItems);
+                    int completed = rows.Sum(x => x.Completed);
+                    int notCompleted = rows.Sum(x => x.NotCompleted);
+                    int abnormal = rows.Sum(x => x.Abnormal);
+                    int notApplicable = rows.Sum(x => x.NotApplicable);
+                    int notRecorded = rows.Sum(x => x.NotRecorded);
+                    int openIssues = rows.Sum(x => x.OpenIssueCount);
+                    int issueCount = rows.Sum(x => x.IssueCount);
+                    int updates = rows.Sum(x => x.UpdateCount);
+                    int? rate = ArchiveStatsRules.CompletionRate(active, completed, notApplicable);
+                    string level = abnormal > 0 || openIssues > 0 ? "需处理"
+                        : (notCompleted > 0 || notRecorded > 0 ? "待确认"
+                        : (rate.HasValue && rate.Value >= 100 ? "正常" : "数据不足"));
+                    Brush levelBrush = level == "需处理" ? DangerBrush
+                        : (level == "待确认" ? WarningBrush
+                        : (level == "正常" ? SuccessBrush : NeutralBrush));
+                    return new
+                    {
+                        Identity = g.Key,
+                        Name = rows[0].MachineName,
+                        Rows = rows,
+                        ArchiveCount = rows.Count,
+                        Active = active,
+                        Completed = completed,
+                        NotCompleted = notCompleted,
+                        Abnormal = abnormal,
+                        NotApplicable = notApplicable,
+                        NotRecorded = notRecorded,
+                        OpenIssues = openIssues,
+                        Issues = issueCount,
+                        Updates = updates,
+                        Rate = rate,
+                        Level = level,
+                        LevelBrush = levelBrush,
+                        LatestTime = rows[0].ExportTimeText ?? "时间未记录",
+                        Projects = string.Join("、", rows.Select(x => x.ProjectName)
+                            .Where(x => !string.IsNullOrWhiteSpace(x) && x != ArchiveStatsRules.NoProject)
+                            .Distinct(StringComparer.OrdinalIgnoreCase).Take(4))
+                    };
+                })
+                .OrderByDescending(x => x.Level == "需处理")
+                .ThenByDescending(x => x.Abnormal + x.OpenIssues)
+                .ThenByDescending(x => x.NotCompleted + x.NotRecorded)
+                .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            int needsAction = machines.Count(x => x.Level == "需处理");
+            int pending = machines.Count(x => x.Level == "待确认");
+            int healthy = machines.Count(x => x.Level == "正常");
+            int openIssueTotal = machines.Sum(x => x.OpenIssues);
+            var kpis = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 18) };
+            kpis.Children.Add(Kpi("可识别机台", machines.Count.ToString(), "按任务编号 + 机台名称识别", AccentBrush, null));
+            kpis.Children.Add(Kpi("需处理", needsAction.ToString(), "存在异常检查项或未关闭问题", needsAction > 0 ? DangerBrush : SuccessBrush, null));
+            kpis.Children.Add(Kpi("待确认", pending.ToString(), "存在未完成或未记录检查项", pending > 0 ? WarningBrush : SuccessBrush, null));
+            kpis.Children.Add(Kpi("未关闭问题", openIssueTotal.ToString(), "来自最新有效归档视图", openIssueTotal > 0 ? DangerBrush : SuccessBrush, null));
+            _content.Children.Add(kpis);
+
+            if (_aggregate.Failed.Count > 0 || _aggregate.SignatureRisk.Count > 0)
+            {
+                var excluded = Panel("归档数据完整性提示", Text(
+                    "有 " + _aggregate.Failed.Count + " 份校验/载荷失败归档、" + _aggregate.SignatureRisk.Count
+                    + " 份签名风险归档未纳入本报告。请先在归档库检查这些文件；本报告不会将不可信数据混入机台状态。", WarningBrush, 12));
+                _content.Children.Add(excluded);
+            }
+
+            if (machines.Count == 0)
+            {
+                _content.Children.Add(Panel("暂无可体检的机台", Empty("当前没有同时具备可识别任务编号和机台名称的有效归档。无法确认机台身份的归档会保留在归档明细中，但不会自动合并到某台机。")));
+                return;
+            }
+
+            foreach (var machine in machines)
+            {
+                string rateText = machine.Rate.HasValue ? machine.Rate.Value + "%" : "—";
+                string subtitle = machine.ArchiveCount + " 个任务/机台归档视图 · 最近归档 " + machine.LatestTime
+                    + (string.IsNullOrWhiteSpace(machine.Projects) ? "" : " · 项目 " + machine.Projects);
+                var panel = Panel(machine.Name + "　·　" + machine.Level, Text(subtitle, MutedBrush, 11));
+                var status = new Grid { Margin = new Thickness(0, 12, 0, 0) };
+                status.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                status.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var bars = new StackPanel();
+                AddStatusBar(bars, "完成", machine.Completed, machine.Active, SuccessBrush, null);
+                AddStatusBar(bars, "未完成", machine.NotCompleted, machine.Active, WarningBrush, null);
+                AddStatusBar(bars, "异常", machine.Abnormal, machine.Active, DangerBrush, null);
+                AddStatusBar(bars, "未记录", machine.NotRecorded, machine.Active, NeutralBrush, null);
+                AddStatusBar(bars, "不适用", machine.NotApplicable, machine.Active, AccentBrush, null);
+                status.Children.Add(bars);
+                var rateCard = new Border
+                {
+                    Background = Brush("#F6F8FC"), CornerRadius = new CornerRadius(9),
+                    Padding = new Thickness(16, 12, 16, 12), Margin = new Thickness(18, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                var rateStack = new StackPanel();
+                rateStack.Children.Add(Text("有效检查完成率", MutedBrush, 11));
+                rateStack.Children.Add(Text(rateText, machine.LevelBrush, 25, FontWeights.SemiBold));
+                rateStack.Children.Add(Text("更新 " + machine.Updates + " · 问题 " + machine.Issues + " · 未关闭 " + machine.OpenIssues, MutedBrush, 10));
+                rateCard.Child = rateStack;
+                Grid.SetColumn(rateCard, 1);
+                status.Children.Add(rateCard);
+                AddPanelChild(panel, status);
+
+                var archiveLines = machine.Rows.Take(5).Select(x =>
+                    x.TaskNo + " · " + (x.TaskName ?? "未命名任务") + " · " + (x.ExportTimeText ?? "时间未记录")
+                    + " · 完成 " + x.Completed + " / 未完成 " + x.NotCompleted + " / 异常 " + x.Abnormal).ToList();
+                AddPanelChild(panel, Text("来源归档", TextBrush, 11, FontWeights.SemiBold));
+                foreach (var line in archiveLines)
+                    AddPanelChild(panel, CompactRow(line, "有效归档视图 · " + machine.Name, AccentBrush));
+                if (machine.Rows.Count > 5)
+                    AddPanelChild(panel, Text("另有 " + (machine.Rows.Count - 5) + " 份来源归档，完整列表仍可在归档明细中查看。", MutedBrush, 10));
+                _content.Children.Add(panel);
+            }
         }
 
         private void RenderProjectPeople()
