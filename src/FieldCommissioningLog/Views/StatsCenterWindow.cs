@@ -497,7 +497,7 @@ namespace FieldCommissioningLog.Views
         private void OpenArchiveViewer(string path)
         {
             if (string.IsNullOrWhiteSpace(path)) return;
-            var window = new ArchiveViewerWindow(_svc, path) { Owner = this };
+            var window = new ArchiveViewerWindow(_svc, path) { Owner = Owner ?? this };
             window.ShowDialog();
             if (window.ImportedResult != null && ArchiveImported != null)
                 ArchiveImported(window.ImportedResult);
