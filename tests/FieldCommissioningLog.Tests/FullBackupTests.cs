@@ -21,6 +21,7 @@ namespace FieldCommissioningLog.Tests
         {
             list.Add(new KeyValuePair<string, Action>("完整备份：创建 .fclbackup（数据库+附件+正式归档）→ 校验通过 → 删除/新增后完整恢复 → 文件核对与审计", FullBackup_CreateAndRestore));
             list.Add(new KeyValuePair<string, Action>("完整备份：篡改/移除附件与正式归档、替换数据库、注入文件/路径穿越均被检测并拒绝恢复", FullBackup_TamperDetection));
+            list.Add(new KeyValuePair<string, Action>("完整备份：新版备份归档清单为空时恢复应清空旧归档目录", FullBackup_EmptyArchiveList_ReplacesDirectory));
             list.Add(new KeyValuePair<string, Action>("完整备份：恢复中途失败（附件/归档已切换 / 数据库已写入）自动回滚数据库、附件与正式归档", FullBackup_RestoreFailure_RollsBackBoth));
             list.Add(new KeyValuePair<string, Action>("完整备份：保护性备份失败中止恢复；附件缺失时创建明确失败不生成“完整备份成功”", FullBackup_AnomaliesAndProtectiveFailure));
             list.Add(new KeyValuePair<string, Action>("旧格式 .db 恢复明确提示不含附件且不回滚附件库", LegacyDbRestore_DoesNotTouchAttachments));
@@ -181,6 +182,24 @@ namespace FieldCommissioningLog.Tests
             dst.GetEntry(path).Delete();
             var e = dst.CreateEntry(path);
             using (var es = e.Open()) es.Write(bytes, 0, bytes.Length);
+        }
+
+        private static void FullBackup_EmptyArchiveList_ReplacesDirectory()
+        {
+            using (var env = new TestEnv())
+            {
+                var s = SetupWithAttachments(env);
+                var backup = env.S.Backup.CreateFullBackup("empty-archives", s.u, s.sid);
+                AssertEx.Equal(0, backup.ArchiveCount, "该备份应明确记录 0 份正式归档");
+
+                string stale = Path.Combine(env.S.Paths.ArchivesDir, "stale-after-backup.fclogx");
+                File.WriteAllText(stale, "not part of the backup");
+                var restored = env.S.Backup.RestoreFullBackupEx(backup.FilePath, s.u, s.sid);
+                AssertEx.True(restored.Success, restored.UserMessage);
+                AssertEx.False(File.Exists(stale), "新版备份明确记录空归档清单时，应恢复为空归档目录，不能残留备份时点之后的文件");
+                AssertEx.Equal(0, restored.RestoredArchiveCount);
+                AssertEx.Contains("0 份归档", restored.ArchiveCheckText);
+            }
         }
 
         private static void FullBackup_TamperDetection()
