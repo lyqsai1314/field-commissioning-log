@@ -439,9 +439,10 @@ namespace FieldCommissioningLog.Services
                 entry.UpdateCount = entry.Updates.Count;
                 if (issues != null && issues.Issues != null)
                 {
+                    // 明细与汇总必须使用同一份过滤后的记录，避免空元素被计入问题总数却无法在追踪表中查看。
                     entry.Issues = issues.Issues.Where(i => i != null).ToList();
-                    entry.IssueCount = issues.Issues.Count;
-                    entry.OpenIssueCount = issues.Issues.Count(i => i != null && !i.IsClosed);
+                    entry.IssueCount = entry.Issues.Count;
+                    entry.OpenIssueCount = entry.Issues.Count(i => !i.IsClosed);
                 }
 
                 // 实际执行人：只取检查项操作事件与复核事件的操作人（members.json 的参与人员含建任务/导入等非执行动作，不作为执行统计来源）。
