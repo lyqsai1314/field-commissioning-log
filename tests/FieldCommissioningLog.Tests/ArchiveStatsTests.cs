@@ -630,6 +630,22 @@ namespace FieldCommissioningLog.Tests
             var aggregate = svc.Aggregate(new List<ArchiveStatsEntry> { a, b }, true);
             AssertEx.Equal(2, aggregate.Counted.Count, "无法识别机台身份时逐份归档计数");
             AssertEx.Equal(2, aggregate.LatestPerTask.Count, "机台身份缺失时人员事件也必须按归档隔离");
+            var c1 = new ArchiveStatsEntry
+            {
+                TaskNo = "T-2", MachineName = "机台A", FilePath = @"C:\\archives\\c.fclogx",
+                IntegrityOk = true, Parsed = true
+            };
+            var c2 = new ArchiveStatsEntry
+            {
+                TaskNo = "T-2", MachineName = "机台A", FilePath = @"C:\\archives\\d.fclogx",
+                IntegrityOk = true, Parsed = true
+            };
+            AssertEx.True(c1.DedupKey != c2.DedupKey, "导出人身份也缺失时不能猜测性合并版本");
+            c1.MachineIdentity = ArchiveStatsRules.MachineIdentity(c1);
+            c2.MachineIdentity = ArchiveStatsRules.MachineIdentity(c2);
+            var withMissingExporter = svc.Aggregate(new List<ArchiveStatsEntry> { c1, c2 }, true);
+            AssertEx.Equal(2, withMissingExporter.Counted.Count, "导出人无法识别时两份归档都保留");
+            AssertEx.Equal(1, withMissingExporter.LatestPerTask.Count, "人员事件仍按可识别的机台任务身份去重");
             AssertEx.Equal(0, aggregate.ExcludedByDedup.Count);
         }
 
