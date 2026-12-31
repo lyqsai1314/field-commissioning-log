@@ -110,7 +110,8 @@ namespace FieldCommissioningLog.Views
             int projectCount = counted.Where(e => !string.IsNullOrWhiteSpace(e.ProjectName)
                     && e.ProjectName != ArchiveStatsRules.NoProject)
                 .Select(e => e.ProjectName).Distinct(StringComparer.OrdinalIgnoreCase).Count();
-            int attentionCount = counted.Where(NeedsAttention).Select(e => e.MachineIdentity).Distinct(StringComparer.Ordinal).Count();
+            int attentionCount = counted.Where(e => NeedsAttention(e) && IsMachineIdentified(e))
+                .Select(e => e.MachineIdentity).Distinct(StringComparer.Ordinal).Count();
 
             _sourceText = Text("数据来源：本机正式归档目录  ·  只读读取 .fclogx，不修改原始归档", MutedBrush, 12);
             _sourceText.Margin = new Thickness(0, 0, 0, 16);
@@ -123,7 +124,7 @@ namespace FieldCommissioningLog.Views
                 delegate { ShowArchiveList("项目归档", "按项目字段已识别的有效归档。", counted.Where(e => !string.IsNullOrWhiteSpace(e.ProjectName) && e.ProjectName != ArchiveStatsRules.NoProject)); }));
             kpis.Children.Add(Kpi("有效归档", counted.Count.ToString(), "已排除失败、签名风险及历史版本", SuccessBrush,
                 delegate { ShowArchiveList("全部有效归档", "当前统计口径下计入汇总的归档。", counted); }));
-            kpis.Children.Add(Kpi("待关注机台", attentionCount.ToString(), "存在异常、未完成或未关闭问题", attentionCount > 0 ? WarningBrush : SuccessBrush,
+            kpis.Children.Add(Kpi("待关注机台", attentionCount.ToString(), "仅统计可识别机台；未识别归档仍显示在明细列表", attentionCount > 0 ? WarningBrush : SuccessBrush,
                 delegate { ShowArchiveList("待关注归档", "存在异常、未完成或未关闭问题的有效归档。", counted.Where(NeedsAttention)); }));
             _content.Children.Add(kpis);
 
@@ -177,12 +178,17 @@ namespace FieldCommissioningLog.Views
             if (projectRows.Count == 0)
                 AddPanelChild(projects, Empty("暂无可统计的项目归档"));
             else
+            {
                 foreach (var p in projectRows)
                 {
                     int? pct = ArchiveStatsRules.CompletionRate(p.Active, p.Completed, p.NotApplicable);
                     AddPanelChild(projects, ProjectRow(p.Name, p.Archives, p.Completed, p.Active, pct, p.Abnormal, p.NotCompleted,
                         delegate { ShowArchiveList("项目 · " + p.Name, "该项目当前计入统计的有效归档。", counted.Where(e => string.Equals(e.ProjectName ?? ArchiveStatsRules.NoProject, p.Name, StringComparison.OrdinalIgnoreCase))); }));
                 }
+                if (counted.Select(e => e.ProjectName ?? ArchiveStatsRules.NoProject).Distinct(StringComparer.OrdinalIgnoreCase).Count() > projectRows.Count)
+                    AddPanelChild(projects, ActionButton("查看全部项目归档", false,
+                        delegate { ShowArchiveList("全部项目归档", "包含所有项目分组的有效归档；未填写项目也会保留。", counted); }));
+            }
             columns.Children.Add(projects);
 
             var attention = Panel("待关注", Text("优先列出存在异常、未完成或未关闭问题的机台归档。", MutedBrush, 12));
@@ -241,7 +247,7 @@ namespace FieldCommissioningLog.Views
 
         private static bool IsMachineIdentified(ArchiveStatsEntry e)
         {
-            return e != null && !string.IsNullOrWhiteSpace(e.MachineName)
+            return e != null && e.TaskNoRecognized && !string.IsNullOrWhiteSpace(e.MachineName)
                 && e.MachineName != ArchiveStatsRules.NoMachine;
         }
 
