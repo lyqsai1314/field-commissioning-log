@@ -470,7 +470,8 @@ namespace FieldCommissioningLog.Views
                                 + (string.IsNullOrWhiteSpace(update.VersionText) ? "" : " · " + update.VersionText);
                             string updateDetail = (update.TimeText ?? "时间未记录") + " · "
                                 + (update.OperationText ?? "更新") + " · " + (update.OperatorText ?? "操作人未记录")
-                                + (string.IsNullOrWhiteSpace(update.ResultText) ? "" : " · " + update.ResultText);
+                                + (string.IsNullOrWhiteSpace(update.ResultText) ? "" : " · " + update.ResultText)
+                                + (update.IsTimeAnomaly ? " · 时间异常，请核对来源记录" : string.Empty);
                             updateContent.Children.Add(CompactRow(updateTitle, updateDetail,
                                 update.IsTimeAnomaly ? WarningBrush : MutedBrush,
                                 delegate { OpenArchiveViewer(capturedUpdate.FilePath); }));
