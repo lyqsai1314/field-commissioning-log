@@ -499,6 +499,9 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.Equal(2, agg.Failed.Count, "必需载荷缺失的两份进失败层");
                 AssertEx.Equal(1, agg.Counted.Count);
                 AssertEx.Equal(0, agg.SignatureRisk.Count);
+                var mergedExecutors = svc.MergeExecutors(agg.LatestPerTask);
+                AssertEx.Equal(1, mergedExecutors.Count, "members.json 缺失不能导致 history 执行人从人员汇总中消失");
+                AssertEx.Equal("张三", mergedExecutors[0].Name);
             }
         }
 
@@ -621,9 +624,12 @@ namespace FieldCommissioningLog.Tests
             AssertEx.True(a.DedupKey != b.DedupKey, "机台标识缺失时不同归档不得因任务编号/导出人相同而去重");
             AssertEx.True(ArchiveStatsRules.MachineIdentity(a) != ArchiveStatsRules.MachineIdentity(b),
                 "机台标识缺失时不同归档必须保持独立身份");
+            a.MachineIdentity = ArchiveStatsRules.MachineIdentity(a);
+            b.MachineIdentity = ArchiveStatsRules.MachineIdentity(b);
             var svc = new ArchiveStatisticsService(null, null);
             var aggregate = svc.Aggregate(new List<ArchiveStatsEntry> { a, b }, true);
             AssertEx.Equal(2, aggregate.Counted.Count, "无法识别机台身份时逐份归档计数");
+            AssertEx.Equal(2, aggregate.LatestPerTask.Count, "机台身份缺失时人员事件也必须按归档隔离");
             AssertEx.Equal(0, aggregate.ExcludedByDedup.Count);
         }
 
