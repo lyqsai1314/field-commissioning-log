@@ -217,7 +217,10 @@ namespace FieldCommissioningLog.ViewModels
                 UpdateId = u.UpdateId,
                 TimeText = LocalTime(u.OperatedAtUtc),
                 SoftwareName = u.SoftwareName,
-                VersionText = (string.IsNullOrEmpty(u.OldVersion) ? "—" : u.OldVersion) + " → " + (string.IsNullOrEmpty(u.NewVersion) ? "—" : u.NewVersion),
+                OperationText = SoftwareUpdateOperations.Display(u.OperationType),
+                VersionText = (string.IsNullOrEmpty(u.OldVersion) && string.IsNullOrEmpty(u.NewVersion))
+                    ? "—"
+                    : (string.IsNullOrEmpty(u.OldVersion) ? "—" : u.OldVersion) + " → " + (string.IsNullOrEmpty(u.NewVersion) ? "—" : u.NewVersion),
                 ModelText = (string.IsNullOrEmpty(u.OldProductModel) && string.IsNullOrEmpty(u.NewProductModel)) ? "—" : (u.OldProductModel ?? "") + " → " + (u.NewProductModel ?? ""),
                 InstallPath = u.InstallPath,
                 BackupPath = u.BackupPath,
@@ -297,6 +300,7 @@ namespace FieldCommissioningLog.ViewModels
                 ExtText = string.IsNullOrEmpty(a.FileExt) ? string.Empty : a.FileExt.TrimStart('.').ToUpperInvariant(),
                 LinkText = link,
                 SizeText = Size(a.FileSize),
+                TypeSizeText = (string.IsNullOrEmpty(a.FileExt) ? string.Empty : a.FileExt.TrimStart('.').ToUpperInvariant() + " · ") + Size(a.FileSize),
                 TimeText = LocalTime(a.AddedAtUtc),
                 AddedByText = UserName(users, a.AddedBy),
                 Sha256 = a.Sha256,

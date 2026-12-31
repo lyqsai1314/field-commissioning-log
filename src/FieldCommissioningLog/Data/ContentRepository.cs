@@ -14,6 +14,7 @@ namespace FieldCommissioningLog.Data
                 UpdateId = r.S("update_id"),
                 TaskId = r.S("task_id"),
                 SoftwareName = r.S("software_name"),
+                OperationType = r.S("operation_type"),
                 OldVersion = r.S("old_version"),
                 NewVersion = r.S("new_version"),
                 UpdateContent = r.S("update_content"),
@@ -42,9 +43,9 @@ namespace FieldCommissioningLog.Data
         public static void Insert(SQLiteConnection c, SQLiteTransaction t, SoftwareUpdate u)
         {
             Sql.Exec(c, t,
-                "INSERT INTO software_updates(update_id, task_id, software_name, old_version, new_version, update_content, old_product_model, new_product_model, install_path, backup_path, source_file_path, source_file_name, source_file_size, source_file_sha256, operator_user_id, operated_at_utc, operated_offset_min, result, remark, session_id, is_time_anomaly, version) " +
-                "VALUES(@id, @tid, @name, @ov, @nv, @content, @oldm, @newm, @ipath, @bpath, @fpath, @fname, @fsize, @fsha, @op, @at, @off, @res, @rm, @sid, @anom, 1);",
-                ("@id", u.UpdateId), ("@tid", u.TaskId), ("@name", u.SoftwareName), ("@ov", u.OldVersion ?? string.Empty),
+                "INSERT INTO software_updates(update_id, task_id, software_name, operation_type, old_version, new_version, update_content, old_product_model, new_product_model, install_path, backup_path, source_file_path, source_file_name, source_file_size, source_file_sha256, operator_user_id, operated_at_utc, operated_offset_min, result, remark, session_id, is_time_anomaly, version) " +
+                "VALUES(@id, @tid, @name, @optype, @ov, @nv, @content, @oldm, @newm, @ipath, @bpath, @fpath, @fname, @fsize, @fsha, @op, @at, @off, @res, @rm, @sid, @anom, 1);",
+                ("@id", u.UpdateId), ("@tid", u.TaskId), ("@name", u.SoftwareName), ("@optype", u.OperationType ?? string.Empty), ("@ov", u.OldVersion ?? string.Empty),
                 ("@nv", u.NewVersion ?? string.Empty), ("@content", u.UpdateContent ?? string.Empty),
                 ("@oldm", u.OldProductModel ?? string.Empty), ("@newm", u.NewProductModel ?? string.Empty),
                 ("@ipath", u.InstallPath ?? string.Empty), ("@bpath", u.BackupPath ?? string.Empty),
@@ -69,8 +70,8 @@ namespace FieldCommissioningLog.Data
         public static void Update(SQLiteConnection c, SQLiteTransaction t, SoftwareUpdate u)
         {
             Sql.Exec(c, t,
-                "UPDATE software_updates SET software_name = @name, old_version = @ov, new_version = @nv, update_content = @content, old_product_model = @oldm, new_product_model = @newm, install_path = @ipath, backup_path = @bpath, result = @res, remark = @rm, version = @ver, updated_by = @ub, updated_at_utc = @uu, updated_offset_min = @uo WHERE update_id = @id;",
-                ("@name", u.SoftwareName), ("@ov", u.OldVersion ?? string.Empty), ("@nv", u.NewVersion ?? string.Empty),
+                "UPDATE software_updates SET software_name = @name, operation_type = @optype, old_version = @ov, new_version = @nv, update_content = @content, old_product_model = @oldm, new_product_model = @newm, install_path = @ipath, backup_path = @bpath, result = @res, remark = @rm, version = @ver, updated_by = @ub, updated_at_utc = @uu, updated_offset_min = @uo WHERE update_id = @id;",
+                ("@name", u.SoftwareName), ("@optype", u.OperationType ?? string.Empty), ("@ov", u.OldVersion ?? string.Empty), ("@nv", u.NewVersion ?? string.Empty),
                 ("@content", u.UpdateContent ?? string.Empty), ("@oldm", u.OldProductModel ?? string.Empty),
                 ("@newm", u.NewProductModel ?? string.Empty), ("@ipath", u.InstallPath ?? string.Empty),
                 ("@bpath", u.BackupPath ?? string.Empty), ("@res", u.Result ?? string.Empty), ("@rm", u.Remark ?? string.Empty),
@@ -271,6 +272,11 @@ namespace FieldCommissioningLog.Data
         public static List<Attachment> ListByTask(SQLiteConnection c, SQLiteTransaction t, string taskId)
         {
             return Sql.Query(c, t, "SELECT * FROM attachments WHERE task_id = @tid ORDER BY rowid ASC;", Map, ("@tid", taskId));
+        }
+
+        public static List<Attachment> ListAll(SQLiteConnection c, SQLiteTransaction t)
+        {
+            return Sql.Query(c, t, "SELECT * FROM attachments ORDER BY rowid ASC;", Map);
         }
     }
 

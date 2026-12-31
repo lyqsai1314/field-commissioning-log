@@ -190,10 +190,10 @@ namespace FieldCommissioningLog.Services.Reporting
                 foreach (var u in data.Updates)
                 {
                     string result = u.ResultText + (string.IsNullOrEmpty(u.Remark) ? "" : "\n备注: " + u.Remark);
-                    rows.Add(new[] { u.TimeText, u.SoftwareName, u.VersionText, u.ModelText, u.PathsText, u.OperatorText, result, u.FileText });
+                    rows.Add(new[] { u.TimeText, u.SoftwareName, u.OperationText, u.VersionText, u.ModelText, u.PathsText, u.OperatorText, result, u.FileText });
                 }
-                w.Table(new[] { "时间", "软件", "版本", "型号", "安装/备份路径", "操作人", "结果", "文件与 SHA-256" },
-                    new[] { 52.0, 50.0, 52.0, 56.0, 86.0, 54.0, 38.0, 135.28 }, rows, 7.2);
+                w.Table(new[] { "时间", "软件", "操作", "版本", "型号", "安装/备份路径", "操作人", "结果", "文件与 SHA-256" },
+                    new[] { 48.0, 44.0, 36.0, 48.0, 46.0, 78.0, 48.0, 36.0, 139.28 }, rows, 6.8);
             }
 
             w.Section("十、问题整改（发现 → 处理 → 附件 → 复测 → 关闭）");

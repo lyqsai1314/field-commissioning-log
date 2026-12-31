@@ -466,19 +466,22 @@ namespace FieldCommissioningLog.Services
 
                 // 5) 软件更新
                 var sw = wb.AddWorksheet("软件更新");
-                WriteHeader(sw, 1, new[] { "软件名称", "版本变化", "结果", "更新内容", "时间" });
+                WriteHeader(sw, 1, new[] { "软件名称", "操作类型", "版本变化", "结果", "更新内容", "时间" });
                 int sr = 2;
                 foreach (var u in updates)
                 {
                     sw.Cell(sr, 1).Value = u.SoftwareName;
-                    sw.Cell(sr, 2).Value = (string.IsNullOrEmpty(u.OldVersion) ? "—" : u.OldVersion) + " → " + (string.IsNullOrEmpty(u.NewVersion) ? "—" : u.NewVersion);
-                    sw.Cell(sr, 3).Value = u.Result;
-                    sw.Cell(sr, 4).Value = u.UpdateContent ?? string.Empty;
-                    sw.Cell(sr, 5).Value = TimeText.ToLocalDisplay(u.OperatedAtUtc);
-                    sw.Cell(sr, 4).Style.Alignment.WrapText = true;
+                    sw.Cell(sr, 2).Value = SoftwareUpdateOperations.Display(u.OperationType);
+                    sw.Cell(sr, 3).Value = (string.IsNullOrEmpty(u.OldVersion) && string.IsNullOrEmpty(u.NewVersion))
+                        ? "—"
+                        : (string.IsNullOrEmpty(u.OldVersion) ? "—" : u.OldVersion) + " → " + (string.IsNullOrEmpty(u.NewVersion) ? "—" : u.NewVersion);
+                    sw.Cell(sr, 4).Value = u.Result;
+                    sw.Cell(sr, 5).Value = u.UpdateContent ?? string.Empty;
+                    sw.Cell(sr, 6).Value = TimeText.ToLocalDisplay(u.OperatedAtUtc);
+                    sw.Cell(sr, 5).Style.Alignment.WrapText = true;
                     sr++;
                 }
-                SetWidths(sw, new[] { 24.0, 20.0, 12.0, 44.0, 20.0 });
+                SetWidths(sw, new[] { 24.0, 12.0, 20.0, 10.0, 42.0, 20.0 });
                 sw.SheetView.FreezeRows(1);
 
                 // 6) 附件索引

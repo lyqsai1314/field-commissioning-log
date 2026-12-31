@@ -51,28 +51,43 @@ namespace FieldCommissioningLog.Services
             if (!IsAllowedExtension(ext))
                 throw new InvalidOperationException("仅支持 JPG/PNG/TXT/LOG/CSV 附件，当前文件类型：" + (ext.Length == 0 ? "(无扩展名)" : ext));
 
-            string id = Guid.NewGuid().ToString("D");
-            string rel = "Attachments/" + DateTime.Now.ToString("yyyyMM") + "/" + id + "_" + SanitizeFileName(Path.GetFileName(sourceFilePath));
-            string full = GetFullPath(rel);
+            // 与完整备份/恢复快照共用协调锁：保证数据库附件记录与附件库文件集合在快照时点一致
+            lock (BackupService.AttachmentLibraryLock)
+            {
+                string id = Guid.NewGuid().ToString("D");
+                string rel = "Attachments/" + DateTime.Now.ToString("yyyyMM") + "/" + id + "_" + SanitizeFileName(Path.GetFileName(sourceFilePath));
+                string full = GetFullPath(rel);
 
-            // 1) 先把文件拷入数据目录（失败直接抛错，不写任何业务记录）
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(full));
-                File.Copy(sourceFilePath, full, false);
-            }
-            catch (Exception ex)
-            {
-                throw new IOException("附件复制失败：" + ex.Message, ex);
-            }
-
-            // 2) 再写数据库（同一事务写附件记录 + 审计 + 问题日志）；失败清理已拷入文件，不留下虚假成功记录
-            try
-            {
-                string sha = Sha256Helper.ComputeFile(full);
-                long size = new FileInfo(full).Length;
-                return _db.Write((conn, tx) =>
+                // 1) 计算源文件 SHA-256 并拷入集中附件库（不移动/不删除用户原文件；失败不写任何业务记录）
+                string srcSha;
+                try
                 {
+                    srcSha = Sha256Helper.ComputeFile(sourceFilePath);
+                }
+                catch (Exception ex)
+                {
+                    throw new IOException("读取附件源文件失败：" + ex.Message, ex);
+                }
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(full));
+                    File.Copy(sourceFilePath, full, false);
+                }
+                catch (Exception ex)
+                {
+                    throw new IOException("附件复制失败：" + ex.Message, ex);
+                }
+
+                // 2) 复制后再次计算目标副本 SHA-256 并与源文件比较；不一致拒绝登记并清理副本
+                //    再写数据库（同一事务写附件记录 + 审计 + 问题日志）；失败清理已拷入文件，不留下虚假成功记录
+                try
+                {
+                    string sha = Sha256Helper.ComputeFile(full);
+                    if (!string.Equals(sha, srcSha, StringComparison.OrdinalIgnoreCase))
+                        throw new IOException("附件复制后校验失败：附件库副本与源文件 SHA-256 不一致，已拒绝登记。");
+                    long size = new FileInfo(full).Length;
+                    return _db.Write((conn, tx) =>
+                    {
                     var credit = _time.CaptureForWrite(conn, tx);
                     var a = new Attachment
                     {
@@ -115,11 +130,12 @@ namespace FieldCommissioningLog.Services
                         "添加附件：" + a.FileName + "（" + a.RelativePath + "）", null, a.Sha256, a.Note, credit);
                     return a;
                 });
-            }
-            catch
-            {
-                try { if (File.Exists(full)) File.Delete(full); } catch { }
-                throw;
+                }
+                catch
+                {
+                    try { if (File.Exists(full)) File.Delete(full); } catch { }
+                    throw;
+                }
             }
         }
 

@@ -62,10 +62,15 @@ namespace FieldCommissioningLog.Models
 
     public sealed class ReportItemRow
     {
+        public string TaskItemId { get; set; }
         public string CheckCode { get; set; }
         public string Category { get; set; }
         public string Name { get; set; }
         public string Standard { get; set; }
+        /// <summary>默认检查此功能（是 / 否 / 未指定）。</summary>
+        public string DefaultCheckText { get; set; }
+        /// <summary>默认必加项（是 / 否 / 未指定）。</summary>
+        public string DefaultRequiredText { get; set; }
         public string StatusText { get; set; }
         public string ReviewText { get; set; }
         public string SourceText { get; set; }
@@ -109,6 +114,7 @@ namespace FieldCommissioningLog.Models
     {
         public string TimeText { get; set; }
         public string SoftwareName { get; set; }
+        public string OperationText { get; set; }
         public string VersionText { get; set; }
         public string ModelText { get; set; }
         public string PathsText { get; set; }
@@ -137,6 +143,7 @@ namespace FieldCommissioningLog.Models
         public string RetestText { get; set; }
         public string CloseText { get; set; }
         public bool IsClosed { get; set; }
+        public string StatusText { get { return IsClosed ? "已关闭" : "处理中"; } }
         public List<ReportIssueLogRow> Logs { get; set; }
 
         public ReportIssueRow()

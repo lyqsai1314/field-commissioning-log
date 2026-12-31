@@ -4,7 +4,7 @@
              SizeChanged="OnLayoutChanged">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
-            <TextBlock Text="导出" Style="{StaticResource TextSectionTitle}" />
+            <TextBlock Text="导出文件" Style="{StaticResource TextSectionTitle}" />
             <TextBlock x:Name="ContextText" Style="{StaticResource TextSecondary}" Margin="0,6,0,16" />
 
             <Grid x:Name="CardsGrid">

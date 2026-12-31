@@ -140,6 +140,7 @@ namespace FieldCommissioningLog.Views
             DetailHint.Text = string.Empty;
             DTitle.Text = row.SoftwareName;
             DSub.Text = "记录时间 " + Dash(row.TimeText) + " · 操作人 " + Dash(row.OperatorText);
+            DOperation.Text = Dash(row.OperationText);
             DVersion.Text = Dash(row.VersionText);
             DModel.Text = Dash(row.ModelText);
             DResult.Text = Dash(row.ResultText);

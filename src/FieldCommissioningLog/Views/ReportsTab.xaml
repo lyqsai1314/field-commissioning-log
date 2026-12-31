@@ -5,182 +5,387 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="168" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!-- 页面标题 + 归档编号 + 主操作 -->
         <Grid Grid.Row="0" Margin="0,0,0,10">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="报告" Style="{StaticResource TextSectionTitle}" VerticalAlignment="Center" />
+                <TextBlock Text="正式归档" Style="{StaticResource TextSectionTitle}" VerticalAlignment="Center" />
                 <TextBlock x:Name="CountText" Style="{StaticResource TextSecondary}" Margin="12,0,0,0" VerticalAlignment="Center" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <TextBlock Text="归档编号" Style="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,8,0" />
                 <TextBox x:Name="ArchiveBox" Style="{StaticResource InputBase}" Width="140" MaxLength="60"
                          ToolTip="可选；填写后写入任务与导出记录（例如 FL-2026-001）" />
-                <Button x:Name="ExportPdfBtn" Style="{StaticResource BtnPrimary}" Margin="8,0,0,0" Click="ExportPdf_Click">
+                <Button x:Name="ExportPdfBtn" Style="{StaticResource BtnPrimary}" Margin="8,0,0,0" Click="ExportPdf_Click"
+                        ToolTip="基于真实数据预览 → 浏览报告 → 末页手写签名 → 确认生成 PDF 与 .fclogx 完整归档">
                     <StackPanel Orientation="Horizontal">
                         <Path Data="{StaticResource IconDownload}" Style="{StaticResource IconPath}" Stroke="White" Width="12" Height="12" />
-                        <TextBlock Text="生成任务 PDF" Margin="6,0,0,0" />
+                        <TextBlock Text="生成新归档（预览 / 签名）" Margin="6,0,0,0" />
                     </StackPanel>
                 </Button>
             </StackPanel>
         </Grid>
 
-        <!-- 导出记录 + 详情抽屉 -->
-        <Grid Grid.Row="1">
-            <Border Style="{StaticResource PanelCard}" Padding="0">
-                <Grid>
-                    <DataGrid x:Name="ExportGrid" Style="{StaticResource GridStyle}" SelectionChanged="ExportGrid_SelectionChanged">
+        <!-- 归档生成结果固定区：持续可见（直到切换任务或下一次导出），提供直接操作入口 -->
+        <Border x:Name="SuccessPanel" Grid.Row="1" Margin="0,0,0,10" Background="{StaticResource BrushSuccessBg}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" CornerRadius="10" Padding="14,12" Visibility="Collapsed">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                    <TextBlock x:Name="SuccessTitle" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrushSuccess}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="SuccessMeta" Style="{StaticResource TextBase}" Margin="0,5,0,0" TextWrapping="Wrap" />
+                    <TextBlock x:Name="SuccessFile" Style="{StaticResource TextBase}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                    <TextBlock x:Name="SuccessPath" Style="{StaticResource TextCaption}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+                    <Button x:Name="SuccessOpenArchiveBtn" Content="打开归档文件" Style="{StaticResource BtnPrimary}" Height="32" Padding="12,0" Click="SuccessOpenArchive_Click" />
+                    <Button x:Name="SuccessOpenArchiveDirBtn" Content="打开归档文件夹" Style="{StaticResource BtnBase}" Height="32" Padding="10,0" Margin="6,0,0,0" Click="SuccessOpenArchiveDir_Click" />
+                    <Button x:Name="SuccessCopyPathBtn" Content="复制完整路径" Style="{StaticResource BtnBase}" Height="32" Padding="10,0" Margin="6,0,0,0" Click="SuccessCopyPath_Click" />
+                    <Button x:Name="SuccessOpenPdfBtn" Content="打开 PDF" Style="{StaticResource BtnBase}" Height="32" Padding="10,0" Margin="6,0,0,0" Click="SuccessOpenPdf_Click" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 归档列表筛选：归档编号/文件名搜索 + 完整性 + 签名状态 -->
+        <Grid Grid.Row="2" Margin="0,0,0,8">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBox x:Name="ArchSearch" Style="{StaticResource InputBase}" Width="230" MaxLength="80"
+                         ToolTip="按归档编号或归档文件名搜索"
+                         TextChanged="ArchFilter_Changed" />
+                <ComboBox x:Name="ArchIntegrityFilter" Width="132" Margin="8,0,0,0" SelectionChanged="ArchFilter_Changed"
+                          ToolTip="按完整性状态筛选">
+                    <ComboBoxItem Content="完整性：全部" Tag="" IsSelected="True" />
+                    <ComboBoxItem Content="完整性：通过" Tag="通过" />
+                    <ComboBoxItem Content="完整性：校验失败" Tag="校验失败" />
+                    <ComboBoxItem Content="完整性：文件缺失" Tag="文件缺失" />
+                </ComboBox>
+                <ComboBox x:Name="ArchSignatureFilter" Width="132" Margin="8,0,0,0" SelectionChanged="ArchFilter_Changed"
+                          ToolTip="按可信来源签名状态筛选">
+                    <ComboBoxItem Content="签名：全部" Tag="" IsSelected="True" />
+                    <ComboBoxItem Content="签名：有效" Tag="有效" />
+                    <ComboBoxItem Content="签名：未提供" Tag="未提供" />
+                    <ComboBoxItem Content="签名：无效" Tag="无效" />
+                    <ComboBoxItem Content="签名：不受信任" Tag="不受信任" />
+                    <ComboBoxItem Content="签名：已过期" Tag="已过期" />
+                    <ComboBoxItem Content="签名：验证失败" Tag="验证失败" />
+                </ComboBox>
+                <Button Content="清除筛选" Style="{StaticResource BtnGhost}" Margin="6,0,0,0" Height="30" Padding="8,0" Click="ArchFilterClear_Click" />
+            </StackPanel>
+            <TextBlock x:Name="ArchFilterHint" Style="{StaticResource TextCaption}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+
+        <!-- 正式归档列表（.fclogx，独立于 PDF 报告记录） -->
+        <Border Grid.Row="3" Style="{StaticResource PanelCard}" Padding="0">
+            <Grid>
+                <DataGrid x:Name="ArchiveGrid" Style="{StaticResource GridStyle}" SelectionChanged="ArchiveGrid_SelectionChanged">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="归档编号" Binding="{Binding ArchiveNo}" Width="110" ElementStyle="{StaticResource TrimCell}" />
+                        <DataGridTextColumn Header="归档文件" Binding="{Binding FileName}" Width="2*" ElementStyle="{StaticResource TrimCell}" />
+                        <DataGridTextColumn Header="生成时间" Binding="{Binding TimeText}" Width="150" />
+                        <DataGridTextColumn Header="版本" Binding="{Binding VersionText}" Width="52" />
+                        <DataGridTemplateColumn Header="完整性" Width="86">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding IntegrityText}" Foreground="{Binding IntegrityFg}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="签名" Width="116">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding SignatureText}" Foreground="{Binding SignatureFg}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding SignatureTip}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="大小" Binding="{Binding SizeText}" Width="74" />
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock x:Name="EmptyArchiveHint" Style="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Visibility="Collapsed" IsHitTestVisible="False" Text="还没有生成过正式归档（点击右上角“生成新归档”预览并签名）" />
+            </Grid>
+        </Border>
+
+        <!-- 折叠：PDF 报告导出记录与导入批次（次要追溯信息） -->
+        <Border x:Name="SectionToggle" Grid.Row="4" CornerRadius="8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="12,9" Margin="0,10,0,0"
+                Background="{StaticResource BrushSurface}" Cursor="Hand" MouseLeftButtonDown="SectionToggle_Click">
+            <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path x:Name="SectionChevron" Data="{StaticResource IconChevronDown}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}" Width="13" Height="13" RenderTransformOrigin="0.5,0.5">
+                        <Path.RenderTransform><RotateTransform Angle="-90" /></Path.RenderTransform>
+                    </Path>
+                    <TextBlock x:Name="SectionTitleText" Text="PDF 报告记录与导入批次" Style="{StaticResource TextBase}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock x:Name="SectionHint" Text="点击展开" Style="{StaticResource TextCaption}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+
+        <Border x:Name="SectionPanel" Grid.Row="5" Visibility="Collapsed" Style="{StaticResource PanelCard}" Padding="0" Margin="0,8,0,0" Height="220">
+            <TabControl Style="{StaticResource TabControlStyle}" Margin="6,0,6,4">
+                <TabItem x:Name="PdfRecordsTabItem">
+                    <TabItem.Header>
+                        <TextBlock x:Name="PdfTabHeader" Text="PDF 报告记录" />
+                    </TabItem.Header>
+                    <Grid>
+                        <DataGrid x:Name="PdfGrid" Style="{StaticResource GridStyle}" SelectionChanged="PdfGrid_SelectionChanged">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="报告文件" Binding="{Binding FileName}" Width="1.8*" ElementStyle="{StaticResource TrimCell}" />
+                                <DataGridTextColumn Header="归档编号" Binding="{Binding ArchiveNo}" Width="110" ElementStyle="{StaticResource TrimCell}" />
+                                <DataGridTextColumn Header="生成时间" Binding="{Binding TimeText}" Width="150" />
+                                <DataGridTextColumn Header="版本" Binding="{Binding VersionText}" Width="52" />
+                                <DataGridTemplateColumn Header="校验" Width="86">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding VerifyText}" Foreground="{Binding VerifyFg}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock x:Name="PdfEmptyHint" Style="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Visibility="Collapsed" IsHitTestVisible="False" Text="还没有生成过任务 PDF" />
+                    </Grid>
+                </TabItem>
+                <TabItem>
+                    <TabItem.Header>
+                        <TextBlock x:Name="BatchTabHeader" Text="导入批次" />
+                    </TabItem.Header>
+                    <DataGrid x:Name="BatchGrid" Style="{StaticResource GridStyle}">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="归档编号" Binding="{Binding ArchiveNo}" Width="116" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="版本" Binding="{Binding VersionText}" Width="56" />
-                            <DataGridTextColumn Header="生成时间" Binding="{Binding TimeText}" Width="180" />
-                            <DataGridTextColumn Header="报告文件" Binding="{Binding FileName}" Width="1.6*" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="导出人" Binding="{Binding ExporterText}" Width="86" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="签名" Binding="{Binding SignatureText}" Width="70" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="大小" Binding="{Binding SizeText}" Width="78" />
-                            <DataGridTemplateColumn Header="校验" Width="86">
+                            <DataGridTextColumn Header="时间" Binding="{Binding TimeText}" Width="150" />
+                            <DataGridTextColumn Header="模式" Binding="{Binding ModeText}" Width="74" ElementStyle="{StaticResource TrimCell}" />
+                            <DataGridTemplateColumn Header="源文件" Width="1.3*">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding VerifyText}" Foreground="{Binding VerifyFg}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding FileName}" ToolTip="{Binding Sha256}" Style="{StaticResource TrimCell}" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="标记" Binding="{Binding FlagsText}" Width="70" ElementStyle="{StaticResource TrimCell}" />
+                            <DataGridTextColumn Header="大小" Binding="{Binding SizeText}" Width="70" />
+                            <DataGridTextColumn Header="操作人" Binding="{Binding OperatorText}" Width="82" ElementStyle="{StaticResource TrimCell}" />
+                            <DataGridTextColumn Header="摘要" Binding="{Binding Summary}" Width="1.5*" ElementStyle="{StaticResource TrimCell}" />
+                            <DataGridTextColumn Header="标记" Binding="{Binding FlagsText}" Width="68" ElementStyle="{StaticResource TrimCell}" />
                         </DataGrid.Columns>
                     </DataGrid>
-                    <TextBlock x:Name="EmptyHint" Style="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                               Visibility="Collapsed" IsHitTestVisible="False" Text="还没有生成过任务 PDF" />
+                </TabItem>
+            </TabControl>
+        </Border>
+
+        <!-- 正式归档详情弹窗（顶部偏中；点击遮罩/Esc 关闭） -->
+        <Grid x:Name="ArchiveOverlay" Grid.Row="0" Grid.RowSpan="5" Style="{StaticResource DetailOverlay}" ClipToBounds="True"
+              MouseLeftButtonDown="DetailOverlay_Click" Background="#33172B4D">
+            <Border x:Name="ArchiveCard" Style="{StaticResource DetailCard}" MaxHeight="{Binding ActualHeight, ElementName=ArchiveOverlay, Converter={StaticResource DetailCardMaxHeight}}" Width="640" Padding="26,22,8,22"
+                    MouseLeftButtonDown="DetailCard_Click">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0">
+                        <TextBlock Text="归档记录详情" Style="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+                        <Button Style="{StaticResource BtnGhost}" HorizontalAlignment="Right" Height="28" Width="28" Padding="0" Margin="0" Click="CloseDetail_Click" ToolTip="关闭详情">
+                            <Path Data="{StaticResource IconX}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}" Width="11" Height="11" />
+                        </Button>
+                    </Grid>
+
+                    <ScrollViewer Style="{StaticResource DetailScroll}" Grid.Row="1">
+                        <StackPanel>
+                            <TextBlock x:Name="ArchTitle" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource BrushText}" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Border x:Name="ArchStatusBadge" Style="{StaticResource BadgeBorder}">
+                                    <TextBlock x:Name="ArchStatusText" FontSize="12" FontWeight="SemiBold" />
+                                </Border>
+                                <TextBlock x:Name="ArchSub" Style="{StaticResource TextSecondary}" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="106" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="任务 / 归档编号" Style="{StaticResource DetailLabel}" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" x:Name="ArchArchiveNo" Style="{StaticResource DetailValue}" />
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="报告版本" Style="{StaticResource DetailLabel}" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" x:Name="ArchVersion" Style="{StaticResource DetailValue}" />
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="导出人 / 时间" Style="{StaticResource DetailLabel}" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" x:Name="ArchExporter" Style="{StaticResource DetailValue}" />
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="完整性校验" Style="{StaticResource DetailLabel}" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" x:Name="ArchIntegrity" Style="{StaticResource DetailValue}" TextWrapping="Wrap" />
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="可信来源签名" Style="{StaticResource DetailLabel}" />
+                                <TextBlock Grid.Row="4" Grid.Column="1" x:Name="ArchSignature" Style="{StaticResource DetailValue}" TextWrapping="Wrap" />
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="文件大小" Style="{StaticResource DetailLabel}" />
+                                <TextBlock Grid.Row="5" Grid.Column="1" x:Name="ArchSize" Style="{StaticResource DetailValue}" />
+                                <TextBlock Grid.Row="6" Grid.Column="0" Text="对应 PDF" Style="{StaticResource DetailLabel}" />
+                                <TextBlock Grid.Row="6" Grid.Column="1" x:Name="ArchPdfName" Style="{StaticResource DetailValue}" TextWrapping="Wrap" />
+                            </Grid>
+
+                            <TextBlock x:Name="ArchFlags" Style="{StaticResource TextSecondary}" Foreground="{StaticResource BrushTimeAnomaly}" Margin="0,6,0,0" Visibility="Collapsed" />
+
+                            <!-- 路径 / 哈希 / 标识等技术信息：默认折叠 -->
+                            <Border x:Name="ArchMoreToggle" CornerRadius="8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="12,10" Margin="0,10,0,0" Background="{StaticResource BrushSurface}"
+                                    Cursor="Hand" MouseLeftButtonDown="ArchMoreToggle_Click">
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path x:Name="ArchMoreChevron" Data="{StaticResource IconChevronDown}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}" Width="13" Height="13" RenderTransformOrigin="0.5,0.5">
+                                            <Path.RenderTransform><RotateTransform Angle="-90" /></Path.RenderTransform>
+                                        </Path>
+                                        <TextBlock Text="路径、哈希与标识（技术信息）" Style="{StaticResource TextBase}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="ArchMoreToggleHint" Text="点击展开" Style="{StaticResource TextCaption}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+                            <Grid x:Name="ArchMorePanel" Visibility="Collapsed" Margin="2,12,2,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="106" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="完整路径" Style="{StaticResource DetailLabel}" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" x:Name="ArchFullPath" Style="{StaticResource DetailValue}" TextWrapping="Wrap" />
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="归档 ID" Style="{StaticResource DetailLabel}" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" x:Name="ArchId" Style="{StaticResource DetailValue}" FontFamily="{StaticResource MonoFont}" FontSize="12" TextWrapping="Wrap" />
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="格式版本" Style="{StaticResource DetailLabel}" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" x:Name="ArchFormat" Style="{StaticResource DetailValue}" />
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="清单摘要 SHA-256" Style="{StaticResource DetailLabel}" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" x:Name="ArchManifestSha" Style="{StaticResource DetailValue}" FontFamily="{StaticResource MonoFont}" FontSize="12" TextWrapping="Wrap" />
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="归档 SHA-256" Style="{StaticResource DetailLabel}" />
+                                <TextBlock Grid.Row="4" Grid.Column="1" x:Name="ArchArchiveSha" Style="{StaticResource DetailValue}" FontFamily="{StaticResource MonoFont}" FontSize="12" TextWrapping="Wrap" />
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="导出人" Style="{StaticResource DetailLabel}" />
+                                <TextBlock Grid.Row="5" Grid.Column="1" x:Name="ArchExporterId" Style="{StaticResource DetailValue}" TextWrapping="Wrap" />
+                            </Grid>
+
+                            <WrapPanel Margin="0,14,0,0">
+                                <Button x:Name="ArchOpenBtn" Content="打开归档（只读查看器）" Style="{StaticResource BtnPrimary}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="ArchOpen_Click" />
+                                <Button x:Name="ArchOpenDirBtn" Content="打开所在文件夹" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="ArchOpenDir_Click" />
+                                <Button x:Name="ArchCopyPathBtn" Content="复制完整路径" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="ArchCopyPath_Click" />
+                                <Button x:Name="ArchReverifyBtn" Content="重新校验" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="ArchReverify_Click" />
+                            </WrapPanel>
+                            <TextBlock x:Name="ArchHint" Style="{StaticResource HintText}" Margin="0,2,0,0" MinHeight="16" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </ScrollViewer>
                 </Grid>
             </Border>
-
         </Grid>
 
-        <!-- 导入批次 -->
-        <Grid Grid.Row="2" Margin="0,16,0,10">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="导入批次" Style="{StaticResource TextSectionTitle}" VerticalAlignment="Center" />
-                <TextBlock x:Name="BatchCountText" Style="{StaticResource TextSecondary}" Margin="12,0,0,0" VerticalAlignment="Center" />
-            </StackPanel>
-        </Grid>
-
-        <Border Grid.Row="3" Style="{StaticResource PanelCard}" Padding="0">
-            <DataGrid x:Name="BatchGrid" Style="{StaticResource GridStyle}">
-                <DataGrid.Columns>
-                    <DataGridTextColumn Header="时间" Binding="{Binding TimeText}" Width="180" />
-                    <DataGridTextColumn Header="模式" Binding="{Binding ModeText}" Width="78" ElementStyle="{StaticResource TrimCell}" />
-                    <DataGridTemplateColumn Header="源文件" Width="1.3*">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding FileName}" ToolTip="{Binding Sha256}" Style="{StaticResource TrimCell}" />
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="大小" Binding="{Binding SizeText}" Width="72" />
-                    <DataGridTextColumn Header="操作人" Binding="{Binding OperatorText}" Width="86" ElementStyle="{StaticResource TrimCell}" />
-                    <DataGridTextColumn Header="摘要" Binding="{Binding Summary}" Width="1.5*" ElementStyle="{StaticResource TrimCell}" />
-                    <DataGridTextColumn Header="标记" Binding="{Binding FlagsText}" Width="70" ElementStyle="{StaticResource TrimCell}" />
-                </DataGrid.Columns>
-            </DataGrid>
-        </Border>
-        <Grid x:Name="DetailOverlay" Grid.Row="0" Grid.RowSpan="4" Style="{StaticResource DetailOverlay}" ClipToBounds="True"
+        <!-- PDF 报告详情弹窗（次要区域中的 PDF 记录；结构同上） -->
+        <Grid x:Name="PdfOverlay" Grid.Row="0" Grid.RowSpan="5" Style="{StaticResource DetailOverlay}" ClipToBounds="True"
               MouseLeftButtonDown="DetailOverlay_Click" Background="#33172B4D">
-            <Border x:Name="DetailPanel" Style="{StaticResource DetailCard}" MaxHeight="{Binding ActualHeight, ElementName=DetailOverlay, Converter={StaticResource DetailCardMaxHeight}}" Width="620" Padding="26,22,8,22"
+            <Border x:Name="PdfCard" Style="{StaticResource DetailCard}" MaxHeight="{Binding ActualHeight, ElementName=PdfOverlay, Converter={StaticResource DetailCardMaxHeight}}" Width="620" Padding="26,22,8,22"
                     MouseLeftButtonDown="DetailCard_Click">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                <Grid Grid.Row="0">
-                    <TextBlock Text="报告详情" Style="{StaticResource TextSecondary}" VerticalAlignment="Center" />
-                    <Button Style="{StaticResource BtnGhost}" HorizontalAlignment="Right" Height="28" Width="28" Padding="0" Margin="0" Click="CloseDetail_Click" ToolTip="关闭详情">
-                        <Path Data="{StaticResource IconX}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}" Width="11" Height="11" />
-                    </Button>
-                </Grid>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0">
+                        <TextBlock Text="PDF 报告详情" Style="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+                        <Button Style="{StaticResource BtnGhost}" HorizontalAlignment="Right" Height="28" Width="28" Padding="0" Margin="0" Click="ClosePdfDetail_Click" ToolTip="关闭详情">
+                            <Path Data="{StaticResource IconX}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}" Width="11" Height="11" />
+                        </Button>
+                    </Grid>
 
-                <ScrollViewer Style="{StaticResource DetailScroll}" Grid.Row="1">
-                    <StackPanel>
-                        <TextBlock x:Name="DTitle" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource BrushText}" TextWrapping="Wrap" />
-                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                            <Border x:Name="DStatusBadge" Style="{StaticResource BadgeBorder}">
-                                <TextBlock x:Name="DStatusText" FontSize="12" FontWeight="SemiBold" />
-                            </Border>
-                            <TextBlock x:Name="DSub" Style="{StaticResource TextSecondary}" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
+                    <ScrollViewer Style="{StaticResource DetailScroll}" Grid.Row="1">
+                        <StackPanel>
+                            <TextBlock x:Name="PdfTitle" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource BrushText}" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Border x:Name="PdfStatusBadge" Style="{StaticResource BadgeBorder}">
+                                    <TextBlock x:Name="PdfStatusText" FontSize="12" FontWeight="SemiBold" />
+                                </Border>
+                                <TextBlock x:Name="PdfSub" Style="{StaticResource TextSecondary}" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
 
-                        <Grid Margin="0,8,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="94" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="归档编号" Style="{StaticResource DetailLabel}" />
-                            <TextBlock Grid.Row="0" Grid.Column="1" x:Name="DArchive" Style="{StaticResource DetailValue}" />
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="生成时间" Style="{StaticResource DetailLabel}" />
-                            <TextBlock Grid.Row="1" Grid.Column="1" x:Name="DTime" Style="{StaticResource DetailValue}" />
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="导出人" Style="{StaticResource DetailLabel}" />
-                            <TextBlock Grid.Row="2" Grid.Column="1" x:Name="DExporter" Style="{StaticResource DetailValue}" />
-                            <TextBlock Grid.Row="3" Grid.Column="0" Text="报告版本" Style="{StaticResource DetailLabel}" />
-                            <TextBlock Grid.Row="3" Grid.Column="1" x:Name="DVersion" Style="{StaticResource DetailValue}" />
-                            <TextBlock Grid.Row="4" Grid.Column="0" Text="现场签名" Style="{StaticResource DetailLabel}" />
-                            <TextBlock Grid.Row="4" Grid.Column="1" x:Name="DSignature" Style="{StaticResource DetailValue}" />
-                        </Grid>
-
-                        <!-- 文件大小 / 路径 / SHA-256：默认折叠 -->
-                        <Border x:Name="MoreToggle" CornerRadius="8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="12,10" Margin="0,4,0,0" Background="{StaticResource BrushSurface}"
-                                Cursor="Hand" MouseLeftButtonDown="MoreToggle_Click">
-                            <Grid>
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Path x:Name="MoreChevron" Data="{StaticResource IconChevronDown}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}" Width="13" Height="13" RenderTransformOrigin="0.5,0.5">
-                                        <Path.RenderTransform><RotateTransform Angle="-90" /></Path.RenderTransform>
-                                    </Path>
-                                    <TextBlock Text="文件与校验信息" Style="{StaticResource TextBase}" Margin="6,0,0,0" VerticalAlignment="Center" />
-                                </StackPanel>
-                                <TextBlock x:Name="MoreToggleHint" Text="点击展开" Style="{StaticResource TextCaption}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            <Grid Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="94" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="归档编号" Style="{StaticResource DetailLabel}" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" x:Name="PdfArchive" Style="{StaticResource DetailValue}" />
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="生成时间" Style="{StaticResource DetailLabel}" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" x:Name="PdfTime" Style="{StaticResource DetailValue}" />
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="导出人" Style="{StaticResource DetailLabel}" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" x:Name="PdfExporter" Style="{StaticResource DetailValue}" />
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="报告版本" Style="{StaticResource DetailLabel}" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" x:Name="PdfVersion" Style="{StaticResource DetailValue}" />
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="现场签名" Style="{StaticResource DetailLabel}" />
+                                <TextBlock Grid.Row="4" Grid.Column="1" x:Name="PdfSignature" Style="{StaticResource DetailValue}" />
                             </Grid>
-                        </Border>
-                        <Grid x:Name="MorePanel" Visibility="Collapsed" Margin="2,12,2,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="94" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="文件大小" Style="{StaticResource DetailLabel}" />
-                            <TextBlock Grid.Row="0" Grid.Column="1" x:Name="DSize" Style="{StaticResource DetailValue}" />
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="相对路径" Style="{StaticResource DetailLabel}" />
-                            <TextBlock Grid.Row="1" Grid.Column="1" x:Name="DPath" Style="{StaticResource DetailValue}" />
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="PDF SHA-256" Style="{StaticResource DetailLabel}" />
-                            <TextBlock Grid.Row="2" Grid.Column="1" x:Name="DPdfSha" Style="{StaticResource DetailValue}" FontFamily="{StaticResource MonoFont}" FontSize="12" />
-                            <TextBlock Grid.Row="3" Grid.Column="0" Text="内容 SHA-256" Style="{StaticResource DetailLabel}" />
-                            <TextBlock Grid.Row="3" Grid.Column="1" x:Name="DContentSha" Style="{StaticResource DetailValue}" FontFamily="{StaticResource MonoFont}" FontSize="12" />
-                        </Grid>
-                        <TextBlock x:Name="DFlags" Style="{StaticResource TextSecondary}" Foreground="{StaticResource BrushTimeAnomaly}" Margin="0,4,0,0" Visibility="Collapsed" />
 
-                        <WrapPanel Margin="0,12,0,0">
-                            <Button x:Name="OpenPdfBtn" Content="打开 PDF" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="OpenPdf_Click" />
-                            <Button x:Name="OpenDirBtn" Content="打开所在目录" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="OpenDir_Click" />
-                            <Button x:Name="CopyShaBtn" Content="复制 SHA-256" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="CopySha_Click" />
-                            <Button x:Name="ReverifyBtn" Content="重新校验" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="Reverify_Click" />
-                        </WrapPanel>
-                        <TextBlock x:Name="DetailHint" Style="{StaticResource HintText}" Margin="0,2,0,0" MinHeight="16" />
-                    </StackPanel>
-                </ScrollViewer>
-            </Grid>
+                            <!-- 文件大小 / 路径 / SHA-256：默认折叠 -->
+                            <Border x:Name="PdfMoreToggle" CornerRadius="8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="12,10" Margin="0,4,0,0" Background="{StaticResource BrushSurface}"
+                                    Cursor="Hand" MouseLeftButtonDown="PdfMoreToggle_Click">
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path x:Name="PdfMoreChevron" Data="{StaticResource IconChevronDown}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}" Width="13" Height="13" RenderTransformOrigin="0.5,0.5">
+                                            <Path.RenderTransform><RotateTransform Angle="-90" /></Path.RenderTransform>
+                                        </Path>
+                                        <TextBlock Text="文件与校验信息" Style="{StaticResource TextBase}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="PdfMoreToggleHint" Text="点击展开" Style="{StaticResource TextCaption}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+                            <Grid x:Name="PdfMorePanel" Visibility="Collapsed" Margin="2,12,2,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="94" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="文件大小" Style="{StaticResource DetailLabel}" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" x:Name="PdfSize" Style="{StaticResource DetailValue}" />
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="相对路径" Style="{StaticResource DetailLabel}" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" x:Name="PdfPath" Style="{StaticResource DetailValue}" />
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="PDF SHA-256" Style="{StaticResource DetailLabel}" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" x:Name="PdfFileSha" Style="{StaticResource DetailValue}" FontFamily="{StaticResource MonoFont}" FontSize="12" TextWrapping="Wrap" />
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="内容 SHA-256" Style="{StaticResource DetailLabel}" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" x:Name="PdfContentSha" Style="{StaticResource DetailValue}" FontFamily="{StaticResource MonoFont}" FontSize="12" TextWrapping="Wrap" />
+                            </Grid>
+                            <TextBlock x:Name="PdfFlags" Style="{StaticResource TextSecondary}" Foreground="{StaticResource BrushTimeAnomaly}" Margin="0,4,0,0" Visibility="Collapsed" />
+
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button x:Name="PdfOpenBtn" Content="打开 PDF" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="OpenPdf_Click" />
+                                <Button x:Name="PdfOpenDirBtn" Content="打开所在目录" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="OpenDir_Click" />
+                                <Button x:Name="PdfCopyShaBtn" Content="复制 SHA-256" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="CopySha_Click" />
+                                <Button x:Name="PdfReverifyBtn" Content="重新校验" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="Reverify_Click" />
+                            </WrapPanel>
+                            <TextBlock x:Name="PdfHint" Style="{StaticResource HintText}" Margin="0,2,0,0" MinHeight="16" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
             </Border>
         </Grid>
     </Grid>

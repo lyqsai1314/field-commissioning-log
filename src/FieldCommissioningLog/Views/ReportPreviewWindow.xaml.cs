@@ -41,6 +41,10 @@ namespace FieldCommissioningLog.Views
         public ReportExport ResultExport { get; private set; }
         public string ResultPdfPath { get; private set; }
         public string ResultArchivePath { get; private set; }
+        /// <summary>本次生成的 .fclogx 归档结果（含哈希完整性、签名状态、自校验结论）；未生成时为 null。</summary>
+        public ArchiveExportResult ResultArchive { get; private set; }
+        /// <summary>归档未生成或生成失败时的原因说明。</summary>
+        public string ResultArchiveNote { get; private set; }
 
         public ReportPreviewWindow(AppServices svc, string taskId, User user, string sessionId, string archiveNo)
         {
@@ -318,6 +322,7 @@ namespace FieldCommissioningLog.Views
                     LogService.Error("生成 .fclogx 归档失败", aex);
                     archiveNote = "归档生成失败：" + aex.Message;
                 }
+                ResultArchiveNote = archiveNote;
                 ResultArchivePath = archivePath;
 
                 // 生成后校验：文件存在、长度一致、SHA-256 与记录一致、.sha256 校验文件存在

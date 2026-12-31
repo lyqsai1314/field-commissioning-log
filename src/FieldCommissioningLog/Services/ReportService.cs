@@ -680,10 +680,13 @@ namespace FieldCommissioningLog.Services
                 }
                 data.Items.Add(new ReportItemRow
                 {
+                    TaskItemId = it.TaskItemId,
                     CheckCode = it.CheckCode,
                     Category = it.Category,
                     Name = it.ItemName,
                     Standard = it.CheckStandard,
+                    DefaultCheckText = it.DefaultCheck.HasValue ? (it.DefaultCheck.Value ? "是" : "否") : "未指定",
+                    DefaultRequiredText = it.DefaultRequired.HasValue ? (it.DefaultRequired.Value ? "是" : "否") : "未指定",
                     StatusText = ItemStatus.Display(myStatus(it)),
                     ReviewText = rv == null ? "未复核" : ReviewResults.Display(rv.ReviewResult),
                     SourceText = ItemSources.Display(it.Source),
@@ -779,7 +782,10 @@ namespace FieldCommissioningLog.Services
                 {
                     TimeText = TimeText.ToLocalDisplay(u.OperatedAtUtc),
                     SoftwareName = u.SoftwareName,
-                    VersionText = (u.OldVersion ?? string.Empty) + " → " + (u.NewVersion ?? string.Empty),
+                    OperationText = SoftwareUpdateOperations.Display(u.OperationType),
+                    VersionText = (string.IsNullOrEmpty(u.OldVersion) && string.IsNullOrEmpty(u.NewVersion))
+                        ? "—"
+                        : (u.OldVersion ?? string.Empty) + " → " + (u.NewVersion ?? string.Empty),
                     ModelText = (string.IsNullOrEmpty(u.OldProductModel) && string.IsNullOrEmpty(u.NewProductModel)) ? "—" : (u.OldProductModel ?? string.Empty) + " → " + (u.NewProductModel ?? string.Empty),
                     PathsText = paths.ToString(),
                     OperatorText = userWithNo(u.OperatorUserId),

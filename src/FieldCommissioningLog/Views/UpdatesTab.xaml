@@ -26,13 +26,11 @@
                 <Grid>
                     <DataGrid x:Name="UpdateGrid" Style="{StaticResource GridStyle}" SelectionChanged="UpdateGrid_SelectionChanged">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="时间" Binding="{Binding TimeText}" Width="180" />
-                            <DataGridTextColumn Header="软件名称" Binding="{Binding SoftwareName}" Width="1*" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="版本变化" Binding="{Binding VersionText}" Width="1*" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="型号变化" Binding="{Binding ModelText}" Width="1*" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="结果" Binding="{Binding ResultText}" Width="72" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="操作人" Binding="{Binding OperatorText}" Width="88" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="标记" Binding="{Binding FlagsText}" Width="76" ElementStyle="{StaticResource TrimCell}" />
+                            <DataGridTextColumn Header="软件名称" Binding="{Binding SoftwareName}" Width="1.6*" ElementStyle="{StaticResource TrimCell}" />
+                            <DataGridTextColumn Header="操作" Binding="{Binding OperationText}" Width="88" ElementStyle="{StaticResource TrimCell}" />
+                            <DataGridTextColumn Header="版本变化" Binding="{Binding VersionText}" Width="1.2*" ElementStyle="{StaticResource TrimCell}" />
+                            <DataGridTextColumn Header="结果" Binding="{Binding ResultText}" Width="76" ElementStyle="{StaticResource TrimCell}" />
+                            <DataGridTextColumn Header="更新时间" Binding="{Binding TimeText}" Width="150" />
                         </DataGrid.Columns>
                     </DataGrid>
                     <TextBlock x:Name="EmptyHint" Style="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -70,13 +68,16 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="版本变化" Style="{StaticResource DetailLabel}" />
-                            <TextBlock Grid.Row="0" Grid.Column="1" x:Name="DVersion" Style="{StaticResource DetailValue}" />
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="型号变化" Style="{StaticResource DetailLabel}" />
-                            <TextBlock Grid.Row="1" Grid.Column="1" x:Name="DModel" Style="{StaticResource DetailValue}" />
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="结果" Style="{StaticResource DetailLabel}" />
-                            <TextBlock Grid.Row="2" Grid.Column="1" x:Name="DResult" Style="{StaticResource DetailValue}" />
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="操作类型" Style="{StaticResource DetailLabel}" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" x:Name="DOperation" Style="{StaticResource DetailValue}" />
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="版本变化" Style="{StaticResource DetailLabel}" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" x:Name="DVersion" Style="{StaticResource DetailValue}" />
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="型号变化" Style="{StaticResource DetailLabel}" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" x:Name="DModel" Style="{StaticResource DetailValue}" />
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="结果" Style="{StaticResource DetailLabel}" />
+                            <TextBlock Grid.Row="3" Grid.Column="1" x:Name="DResult" Style="{StaticResource DetailValue}" />
                         </Grid>
 
                         <Border Height="1" Background="{StaticResource BrushBorder}" Margin="0,8,0,8" />

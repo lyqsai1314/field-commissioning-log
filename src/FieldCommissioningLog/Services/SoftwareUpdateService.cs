@@ -26,6 +26,13 @@ namespace FieldCommissioningLog.Services
             if (input == null) throw new ArgumentNullException(nameof(input));
             input.SoftwareName = (input.SoftwareName ?? string.Empty).Trim();
             if (input.SoftwareName.Length == 0) throw new ArgumentException("软件名称不能为空。");
+            if (!string.IsNullOrWhiteSpace(input.OperationType) && !SoftwareUpdateOperations.IsValid(input.OperationType))
+                throw new ArgumentException("操作类型无效：" + input.OperationType + "（允许：安装 / 升级 / 降级 / 回滚 / 配置变更）。");
+            input.OperationType = SoftwareUpdateOperations.NormalizeOrInfer(input.OperationType, input.OldVersion, input.NewVersion);
+            if (!SoftwareUpdateOperations.HasVersionChange(input.OperationType))
+            {
+                // 回滚 / 配置变更不涉及版本字段展示，但仍保留用户可能填写的内容，不擅自清空
+            }
 
             // 选择/拖入的文件：自动计算文件名、大小、SHA-256；路径失效时保留原始路径记录
             string path = (sourceFilePath ?? input.SourceFilePath ?? string.Empty).Trim();
@@ -88,6 +95,7 @@ namespace FieldCommissioningLog.Services
                 Func<SoftwareUpdate, Dictionary<string, string>> snap = u => new Dictionary<string, string>
                 {
                     { "软件名称", u.SoftwareName ?? string.Empty },
+                    { "操作类型", u.OperationType ?? string.Empty },
                     { "原版本", u.OldVersion ?? string.Empty },
                     { "新版本", u.NewVersion ?? string.Empty },
                     { "更新内容", u.UpdateContent ?? string.Empty },
@@ -99,9 +107,15 @@ namespace FieldCommissioningLog.Services
                     { "备注", u.Remark ?? string.Empty }
                 };
                 var before = snap(cur);
+                if (!string.IsNullOrWhiteSpace(input.OperationType) && !SoftwareUpdateOperations.IsValid(input.OperationType))
+                    throw new ArgumentException("操作类型无效：" + input.OperationType + "（允许：安装 / 升级 / 降级 / 回滚 / 配置变更）。");
+                string nextOp = SoftwareUpdateOperations.IsValid(input.OperationType)
+                    ? input.OperationType.Trim()
+                    : SoftwareUpdateOperations.NormalizeOrInfer(cur.OperationType, input.OldVersion, input.NewVersion);
                 var next = new SoftwareUpdate
                 {
                     SoftwareName = name,
+                    OperationType = nextOp,
                     OldVersion = (input.OldVersion ?? string.Empty).Trim(),
                     NewVersion = (input.NewVersion ?? string.Empty).Trim(),
                     UpdateContent = (input.UpdateContent ?? string.Empty).Trim(),
@@ -130,6 +144,7 @@ namespace FieldCommissioningLog.Services
                 var credit = _time.CaptureForWrite(conn, tx);
                 string changeType = keys.Count > 0 ? ItemChangeTypes.Revision : ItemChangeTypes.Supplement;
                 cur.SoftwareName = after["软件名称"];
+                cur.OperationType = after["操作类型"];
                 cur.OldVersion = after["原版本"];
                 cur.NewVersion = after["新版本"];
                 cur.UpdateContent = after["更新内容"];

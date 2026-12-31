@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -67,8 +68,8 @@ namespace FieldCommissioningLog.Views
 
             AddSection("九、软件更新履历");
             if (d.Updates.Count == 0) AddParagraph("无软件更新记录。");
-            else AddTable(new[] { "时间", "软件", "版本", "型号", "操作人", "结果", "备注" }, new[] { 1.1, 1.2, 0.9, 0.9, 0.9, 0.8, 1.3 },
-                d.Updates.Select(u => new[] { u.TimeText, u.SoftwareName, u.VersionText, u.ModelText, u.OperatorText, u.ResultText, u.Remark }));
+            else AddTable(new[] { "时间", "软件", "操作", "版本", "型号", "操作人", "结果", "备注" }, new[] { 1.1, 1.1, 0.7, 0.9, 0.8, 0.9, 0.8, 1.1 },
+                d.Updates.Select(u => new[] { u.TimeText, u.SoftwareName, u.OperationText, u.VersionText, u.ModelText, u.OperatorText, u.ResultText, u.Remark }));
 
             AddSection("十、问题整改（发现 → 处理 → 附件 → 复测 → 关闭）");
             if (d.Issues.Count == 0) AddParagraph("无问题整改记录。");
@@ -193,6 +194,13 @@ namespace FieldCommissioningLog.Views
                 note = "归档生成后完整性校验未通过：" + res.IntegrityText;
                 return null;
             }
+            // 成功条件：归档文件存在 + 自校验通过 + 归档记录已写入数据库（ArchiveService.Export 内已完成）
+            if (!File.Exists(res.FilePath))
+            {
+                note = "归档记录已登记但归档文件不存在：" + res.FilePath;
+                return null;
+            }
+            ResultArchive = res;
             return res.FilePath;
         }
     }

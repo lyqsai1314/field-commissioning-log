@@ -61,19 +61,43 @@
                         <StackPanel Grid.Column="0">
                             <TextBlock Text="备份与恢复" Style="{StaticResource TextSectionTitle}" />
                             <TextBlock x:Name="BackupDirText" Style="{StaticResource TextSecondary}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="BackupSummaryText" Style="{StaticResource TextCaption}" Margin="0,3,0,0" TextWrapping="Wrap" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="打开备份目录" Style="{StaticResource BtnGhost}" Click="OpenBackupDir_Click" />
-                            <Button Content="立即备份" Style="{StaticResource BtnPrimary}" Margin="4,0,8,0" Click="BackupNow_Click" />
+                            <Button Content="仅数据库备份" Style="{StaticResource BtnBase}" Margin="4,0,6,0" Click="LegacyBackup_Click" ToolTip="旧格式 .db：只备份数据库，不包含附件（建议优先使用立即完整备份）" />
+                            <Button Content="立即完整备份" Style="{StaticResource BtnPrimary}" Margin="0,0,8,0" Click="BackupNow_Click" ToolTip="生成 .fclbackup：数据库一致性快照 + 完整附件库 + 逐文件 SHA-256 清单" />
                             <Button x:Name="RestoreBtn" Content="从所选备份恢复…" Style="{StaticResource BtnDanger}" Margin="0" Click="Restore_Click" />
                         </StackPanel>
                     </Grid>
-                    <DataGrid x:Name="BackupGrid" Style="{StaticResource GridStyle}" Margin="0,12,0,0" MinHeight="132" MaxHeight="280" SelectionChanged="BackupGrid_SelectionChanged">
+
+                    <!-- 备份/恢复固定结果区（持续可见，提供直接操作入口） -->
+                    <Border x:Name="BackupResultBar" Margin="0,12,0,0" Background="{StaticResource BrushSuccessBg}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" CornerRadius="8" Padding="12,10" Visibility="Collapsed">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                <TextBlock x:Name="BackupResultTitle" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource BrushSuccess}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="BackupResultDetail" Style="{StaticResource TextSecondary}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                <TextBlock x:Name="BackupResultPath" Style="{StaticResource TextCaption}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="OpenBackupFileBtn" Content="打开备份包" Style="{StaticResource BtnBase}" Height="30" Padding="10,0" Click="OpenBackupFile_Click" />
+                                <Button Content="打开备份文件夹" Style="{StaticResource BtnBase}" Height="30" Padding="10,0" Margin="6,0,0,0" Click="OpenBackupDir_Click" />
+                                <Button Content="复制完整路径" Style="{StaticResource BtnBase}" Height="30" Padding="10,0" Margin="6,0,0,0" Click="CopyBackupPath_Click" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <DataGrid x:Name="BackupGrid" Style="{StaticResource GridStyle}" Margin="0,12,0,0" MinHeight="132" MaxHeight="260" SelectionChanged="BackupGrid_SelectionChanged">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="备份文件名" Binding="{Binding FileName}" Width="*" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="大小" Binding="{Binding SizeText}" Width="90" />
-                            <DataGridTextColumn Header="修改时间" Binding="{Binding TimeText}" Width="180" />
-                            <DataGridTextColumn Header="类型" Binding="{Binding KindText}" Width="130" />
+                            <DataGridTextColumn Header="大小" Binding="{Binding SizeText}" Width="84" />
+                            <DataGridTextColumn Header="修改时间" Binding="{Binding TimeText}" Width="156" />
+                            <DataGridTextColumn Header="类型" Binding="{Binding KindText}" Width="200" ElementStyle="{StaticResource TrimCell}" />
+                            <DataGridTextColumn Header="附件数" Binding="{Binding AttachmentCountText}" Width="68" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </StackPanel>

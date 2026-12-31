@@ -181,11 +181,54 @@ namespace FieldCommissioningLog.Models
         public bool IsTimeAnomaly { get; set; }
     }
 
+    /// <summary>软件更新操作类型（标准清单 §4.1）：安装 / 升级 / 降级 / 回滚 / 配置变更。</summary>
+    public static class SoftwareUpdateOperations
+    {
+        public const string Install = "安装";
+        public const string Upgrade = "升级";
+        public const string Downgrade = "降级";
+        public const string Rollback = "回滚";
+        public const string ConfigChange = "配置变更";
+
+        public static readonly string[] All = { Install, Upgrade, Downgrade, Rollback, ConfigChange };
+        private static readonly string[] VersionOps = { Install, Upgrade, Downgrade };
+        public static readonly string[] Results = { "成功", "失败", "已回滚" };
+
+        public static bool IsValid(string op)
+        {
+            return !string.IsNullOrWhiteSpace(op) && Array.IndexOf(All, op.Trim()) >= 0;
+        }
+
+        /// <summary>仅 安装/升级/降级 涉及版本变化，表单显示原版本/新版本。</summary>
+        public static bool HasVersionChange(string op)
+        {
+            return !string.IsNullOrWhiteSpace(op) && Array.IndexOf(VersionOps, op.Trim()) >= 0;
+        }
+
+        public static string Display(string op)
+        {
+            return string.IsNullOrWhiteSpace(op) ? "未指定" : op.Trim();
+        }
+
+        /// <summary>兼容旧调用与旧数据：未指定操作类型时按版本字段推断（不覆盖显式指定的合法值）。</summary>
+        public static string NormalizeOrInfer(string op, string oldVersion, string newVersion)
+        {
+            if (IsValid(op)) return op.Trim();
+            bool hasOld = !string.IsNullOrWhiteSpace(oldVersion);
+            bool hasNew = !string.IsNullOrWhiteSpace(newVersion);
+            if (hasOld && hasNew) return Upgrade;
+            if (!hasOld && hasNew) return Install;
+            return ConfigChange;
+        }
+    }
+
     public sealed class SoftwareUpdate
     {
         public string UpdateId { get; set; }
         public string TaskId { get; set; }
         public string SoftwareName { get; set; }
+        /// <summary>操作类型：安装 / 升级 / 降级 / 回滚 / 配置变更（旧数据为空表示未指定）。</summary>
+        public string OperationType { get; set; }
         public string OldVersion { get; set; }
         public string NewVersion { get; set; }
         public string UpdateContent { get; set; }

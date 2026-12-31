@@ -97,6 +97,7 @@ namespace FieldCommissioningLog.ViewModels
         public string UpdateId { get; set; }
         public string TimeText { get; set; }
         public string SoftwareName { get; set; }
+        public string OperationText { get; set; }
         public string VersionText { get; set; }
         public string ModelText { get; set; }
         public string InstallPath { get; set; }
@@ -148,6 +149,8 @@ namespace FieldCommissioningLog.ViewModels
         public string ExtText { get; set; }
         public string LinkText { get; set; }
         public string SizeText { get; set; }
+        /// <summary>类型与大小合并列（例如 PNG · 70 KB）。</summary>
+        public string TypeSizeText { get; set; }
         public string TimeText { get; set; }
         public string AddedByText { get; set; }
         public string Sha256 { get; set; }

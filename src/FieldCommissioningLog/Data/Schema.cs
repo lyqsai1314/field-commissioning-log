@@ -24,7 +24,7 @@ namespace FieldCommissioningLog.Data
     /// </summary>
     public static class Schema
     {
-        public const int CurrentVersion = 4;
+        public const int CurrentVersion = 5;
         public const string AppVersion = "1.0.0";
 
         public static DatabaseInitResult Initialize(Db db, string backupsDir, IClock clock, Action<string> log = null)
@@ -56,6 +56,7 @@ namespace FieldCommissioningLog.Data
                         if (previous < 2) ApplyVersion2(conn, tx, clock);
                         if (previous < 3) ApplyVersion3(conn, tx, clock);
                         if (previous < 4) ApplyVersion4(conn, tx, clock);
+                        if (previous < 5) ApplyVersion5(conn, tx, clock);
                         Sql.Exec(conn, tx, "PRAGMA user_version = " + CurrentVersion + ";");
                         tx.Commit();
                     }
@@ -477,6 +478,18 @@ CREATE INDEX IF NOT EXISTS ix_archive_exports_task ON archive_exports(task_id, e
             var now = clock.UtcNow;
             MetaStore.Set(conn, tx, "schema_version", CurrentVersion.ToString(CultureInfo.InvariantCulture));
             MetaStore.Set(conn, tx, "migrated_v2_at_utc", TimeText.ToUtcText(now));
+        }
+
+        /// <summary>
+        /// v5：软件更新履历新增“操作类型”（安装/升级/降级/回滚/配置变更）。
+        /// 旧数据保持空字符串（未指定），不做猜测性回填；界面与导出按“未指定”如实展示。
+        /// </summary>
+        private static void ApplyVersion5(System.Data.SQLite.SQLiteConnection conn, System.Data.SQLite.SQLiteTransaction tx, IClock clock)
+        {
+            Sql.Exec(conn, tx, "ALTER TABLE software_updates ADD COLUMN operation_type TEXT NOT NULL DEFAULT '';");
+            var now = clock.UtcNow;
+            MetaStore.Set(conn, tx, "schema_version", CurrentVersion.ToString(CultureInfo.InvariantCulture));
+            MetaStore.Set(conn, tx, "migrated_v5_at_utc", TimeText.ToUtcText(now));
         }
 
         /// <summary>

@@ -41,6 +41,11 @@ namespace FieldCommissioningLog.Views
             TabSummary.Initialize(_ctx);
             TabSummary.CategoryRequested += OnSummaryCategoryRequested;
             TabReports.Initialize(_ctx);
+            TabReports.ArchiveImported += res =>
+            {
+                RefreshTasks(res.TaskId);
+                Toast("已从归档导入新任务副本：" + res.TaskNo + "（" + res.ItemCount + " 条检查项）");
+            };
             TabExports.Initialize(_ctx);
             _tabs.Add(TabChecklist);
             _tabs.Add(TabHistory);

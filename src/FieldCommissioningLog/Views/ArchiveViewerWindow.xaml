@@ -4,7 +4,8 @@
         Title="打开归档（.fclogx · 只读查看）" Width="1260" Height="830" MinWidth="1060" MinHeight="700"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Style="{StaticResource ToolWindow}"
         Background="{StaticResource BrushBg}" FontFamily="{StaticResource AppFont}"
-        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" Closed="Window_Closed">
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" Closed="Window_Closed"
+        PreviewKeyDown="Window_PreviewKeyDown">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -23,6 +24,8 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="OpenBtn" Content="打开归档…" Style="{StaticResource BtnBase}" Height="34" Padding="12,0" Margin="0" Click="Open_Click" ToolTip="选择 .fclogx 归档文件（先验证，再只读展示）" />
+                    <Button x:Name="OpenArchiveFolderBtn" Content="打开归档文件夹" Style="{StaticResource BtnBase}" Height="34" Padding="12,0" Margin="8,0,0,0" Click="OpenArchiveFolder_Click" IsEnabled="False"
+                            ToolTip="在资源管理器中打开当前归档所在目录" />
                     <Button x:Name="ImportCopyBtn" Content="导入为新任务 / 新副本" Style="{StaticResource BtnPrimary}" Height="34" Padding="14,0" Margin="8,0,0,0" Click="ImportCopy_Click" IsEnabled="False"
                             ToolTip="以归档内的原始清单创建新任务副本，继续现场执行；原归档文件不会被修改" />
                 </StackPanel>
@@ -60,187 +63,222 @@
             </StackPanel>
         </Border>
 
-        <!-- 只读内容页签 -->
-        <TabControl x:Name="MainTabs" Grid.Row="2" Margin="16,10,16,0" Style="{StaticResource TabControlStyle}">
-            <TabItem Header="任务">
-                <Border Style="{StaticResource PanelCard}" Padding="0">
-                    <DataGrid x:Name="TaskGrid" Style="{StaticResource GridStyle}" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="项目" Binding="{Binding Key}" Width="180" />
-                            <DataGridTextColumn Header="内容" Binding="{Binding Value}" Width="*" />
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </Border>
-            </TabItem>
-            <TabItem Header="清单">
-                <Border Style="{StaticResource PanelCard}" Padding="0">
-                    <DataGrid x:Name="ChecklistGrid" Style="{StaticResource GridStyle}" IsReadOnly="True" AutoGenerateColumns="False">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="检查编号" Binding="{Binding CheckCode}" Width="86" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="分类" Binding="{Binding Category}" Width="90" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="检查项目" Binding="{Binding Name}" Width="1.8*" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="标准" Binding="{Binding Standard}" Width="1.3*" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="状态" Binding="{Binding StatusText}" Width="76" />
-                            <DataGridTextColumn Header="复核" Binding="{Binding ReviewText}" Width="70" />
-                            <DataGridTextColumn Header="来源" Binding="{Binding SourceText}" Width="96" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="有效性" Binding="{Binding ActiveText}" Width="72" />
-                            <DataGridTextColumn Header="备注" Binding="{Binding Remark}" Width="1.4*" ElementStyle="{StaticResource TrimCell}" />
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </Border>
-            </TabItem>
-            <TabItem Header="历史">
+        <!-- 只读内容页签（默认：归档总览） -->
+        <TabControl x:Name="MainTabs" Grid.Row="2" Margin="16,10,16,0" Style="{StaticResource TabControlStyle}" SelectedIndex="0">
+            <TabItem Header="归档总览">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Text="条目变更事件" Style="{StaticResource TextSecondary}" Margin="2,0,0,4" />
+                    <Border Grid.Row="0" Style="{StaticResource PanelCard}" Padding="16,12" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock x:Name="OverviewTitleText" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource BrushText}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="OverviewStatsText" Style="{StaticResource TextBase}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                            <TextBlock Style="{StaticResource TextCaption}" Margin="0,6,0,0" TextWrapping="Wrap"
+                                       Text="口径：按检测大类汇总当前归档清单中的有效检查项；已完成 / 未完成 / 异常 / 不适用 / 未记录分别计数。点击某个检测大类可在“检查清单”中筛选查看。" />
+                        </StackPanel>
+                    </Border>
                     <Border Grid.Row="1" Style="{StaticResource PanelCard}" Padding="0">
-                        <DataGrid x:Name="HistoryGrid" Style="{StaticResource GridStyle}" IsReadOnly="True" AutoGenerateColumns="False">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="时间" Binding="{Binding TimeText}" Width="168" />
-                                <DataGridTextColumn Header="条目" Binding="{Binding Code}" Width="150" ElementStyle="{StaticResource TrimCell}" />
-                                <DataGridTextColumn Header="事件" Binding="{Binding EventText}" Width="86" />
-                                <DataGridTextColumn Header="状态变化" Binding="{Binding StatusChangeText}" Width="110" ElementStyle="{StaticResource TrimCell}" />
-                                <DataGridTextColumn Header="变更内容" Binding="{Binding ChangeText}" Width="1.6*" ElementStyle="{StaticResource TrimCell}" />
-                                <DataGridTextColumn Header="操作人" Binding="{Binding OperatorText}" Width="120" ElementStyle="{StaticResource TrimCell}" />
-                                <DataGridTextColumn Header="标记" Binding="{Binding FlagsText}" Width="76" />
-                            </DataGrid.Columns>
-                        </DataGrid>
-                    </Border>
-                    <TextBlock Grid.Row="2" Text="复核记录" Style="{StaticResource TextSecondary}" Margin="2,10,0,4" />
-                    <Border Grid.Row="3" Style="{StaticResource PanelCard}" Padding="0">
-                        <DataGrid x:Name="ReviewsGrid" Style="{StaticResource GridStyle}" IsReadOnly="True" AutoGenerateColumns="False">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="时间" Binding="{Binding TimeText}" Width="168" />
-                                <DataGridTextColumn Header="条目" Binding="{Binding Code}" Width="170" ElementStyle="{StaticResource TrimCell}" />
-                                <DataGridTextColumn Header="结果" Binding="{Binding ResultText}" Width="80" />
-                                <DataGridTextColumn Header="复核说明" Binding="{Binding Remark}" Width="*" ElementStyle="{StaticResource TrimCell}" />
-                                <DataGridTextColumn Header="复核人" Binding="{Binding ReviewerText}" Width="130" ElementStyle="{StaticResource TrimCell}" />
-                                <DataGridTextColumn Header="标记" Binding="{Binding FlagsText}" Width="76" />
-                            </DataGrid.Columns>
-                        </DataGrid>
-                    </Border>
-                </Grid>
-            </TabItem>
-            <TabItem Header="成员">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Text="参与人员" Style="{StaticResource TextSecondary}" Margin="2,0,0,4" />
-                    <Border Grid.Row="1" Style="{StaticResource PanelCard}" Padding="0">
-                        <DataGrid x:Name="ParticipantsGrid" Style="{StaticResource GridStyle}" IsReadOnly="True" AutoGenerateColumns="False">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="姓名" Binding="{Binding Name}" Width="110" />
-                                <DataGridTextColumn Header="工号" Binding="{Binding EmployeeNo}" Width="110" />
-                                <DataGridTextColumn Header="部门/岗位" Binding="{Binding DeptPost}" Width="190" ElementStyle="{StaticResource TrimCell}" />
-                                <DataGridTextColumn Header="操作记录数" Binding="{Binding ActionCount}" Width="96" />
-                                <DataGridTextColumn Header="首次操作" Binding="{Binding FirstActionText}" Width="168" />
-                                <DataGridTextColumn Header="最近操作" Binding="{Binding LastActionText}" Width="168" />
-                            </DataGrid.Columns>
-                        </DataGrid>
-                    </Border>
-                    <TextBlock Grid.Row="2" Text="会话记录" Style="{StaticResource TextSecondary}" Margin="2,10,0,4" />
-                    <Border Grid.Row="3" Style="{StaticResource PanelCard}" Padding="0">
-                        <DataGrid x:Name="SessionsGrid" Style="{StaticResource GridStyle}" IsReadOnly="True" AutoGenerateColumns="False">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="姓名" Binding="{Binding UserName}" Width="90" />
-                                <DataGridTextColumn Header="工号" Binding="{Binding EmployeeNo}" Width="80" />
-                                <DataGridTextColumn Header="登录" Binding="{Binding LoginText}" Width="168" />
-                                <DataGridTextColumn Header="锁定" Binding="{Binding LockText}" Width="168" />
-                                <DataGridTextColumn Header="解锁" Binding="{Binding UnlockText}" Width="168" />
-                                <DataGridTextColumn Header="登出" Binding="{Binding LogoutText}" Width="168" />
-                                <DataGridTextColumn Header="结束原因" Binding="{Binding ReasonText}" Width="*" ElementStyle="{StaticResource TrimCell}" />
-                            </DataGrid.Columns>
-                        </DataGrid>
-                    </Border>
-                </Grid>
-            </TabItem>
-            <TabItem Header="更新">
-                <Border Style="{StaticResource PanelCard}" Padding="0">
-                    <DataGrid x:Name="UpdatesGrid" Style="{StaticResource GridStyle}" IsReadOnly="True" AutoGenerateColumns="False">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="时间" Binding="{Binding TimeText}" Width="168" />
-                            <DataGridTextColumn Header="软件" Binding="{Binding SoftwareName}" Width="140" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="版本" Binding="{Binding VersionText}" Width="120" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="型号" Binding="{Binding ModelText}" Width="120" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="操作人" Binding="{Binding OperatorText}" Width="130" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="结果" Binding="{Binding ResultText}" Width="100" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTextColumn Header="备注" Binding="{Binding Remark}" Width="*" ElementStyle="{StaticResource TrimCell}" />
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </Border>
-            </TabItem>
-            <TabItem Header="问题">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="190" />
-                    </Grid.RowDefinitions>
-                    <Border Grid.Row="0" Style="{StaticResource PanelCard}" Padding="0">
-                        <DataGrid x:Name="IssuesGrid" Style="{StaticResource GridStyle}" IsReadOnly="True" AutoGenerateColumns="False" SelectionChanged="IssuesGrid_SelectionChanged">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="问题" Binding="{Binding Title}" Width="1.4*" ElementStyle="{StaticResource TrimCell}" />
-                                <DataGridTextColumn Header="是否关闭" Binding="{Binding IsClosed}" Width="90" />
-                                <DataGridTextColumn Header="基本信息" Binding="{Binding MetaText}" Width="2.2*" ElementStyle="{StaticResource TrimCell}" />
-                            </DataGrid.Columns>
-                        </DataGrid>
-                    </Border>
-                    <TextBlock Grid.Row="1" Text="问题详情与处理日志（选中问题）" Style="{StaticResource TextSecondary}" Margin="2,10,0,4" />
-                    <Border Grid.Row="2" Style="{StaticResource PanelCard}" Padding="10,8">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <TextBlock x:Name="IssueDetailText" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource BrushText}" Text="（未选择问题）" />
-                        </ScrollViewer>
-                    </Border>
-                </Grid>
-            </TabItem>
-            <TabItem Header="附件">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.25*" />
-                        <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" Style="{StaticResource PanelCard}" Padding="0">
-                        <DataGrid x:Name="AttachGrid" Style="{StaticResource GridStyle}" IsReadOnly="True" AutoGenerateColumns="False" SelectionChanged="AttachGrid_SelectionChanged">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="文件名" Binding="{Binding FileName}" Width="1.5*" ElementStyle="{StaticResource TrimCell}" />
-                                <DataGridTextColumn Header="大小" Binding="{Binding SizeText}" Width="84" />
-                                <DataGridTextColumn Header="状态" Binding="{Binding StatusText}" Width="80" />
-                                <DataGridTextColumn Header="关联对象" Binding="{Binding LinkText}" Width="1.2*" ElementStyle="{StaticResource TrimCell}" />
-                            </DataGrid.Columns>
-                        </DataGrid>
-                    </Border>
-                    <Border Grid.Column="2" Style="{StaticResource PanelCard}" Padding="12,10">
                         <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="*" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <TextBlock x:Name="AttachPreviewTitle" Grid.Row="0" Style="{StaticResource TextSecondary}" Text="附件预览（只读）" TextTrimming="CharacterEllipsis" />
-                            <ScrollViewer Grid.Row="1" Margin="0,8,0,8" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
-                                <Grid>
-                                    <Image x:Name="AttachImage" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
-                                    <TextBox x:Name="AttachTextBox" IsReadOnly="True" BorderThickness="0" Background="Transparent" FontSize="12" FontFamily="{StaticResource MonoFont}"
-                                             TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" />
-                                    <TextBlock x:Name="AttachHint" Style="{StaticResource TextSecondary}" TextWrapping="Wrap" Text="选择左侧附件以只读预览图片或文本内容。" VerticalAlignment="Top" />
-                                </Grid>
-                            </ScrollViewer>
-                            <Button x:Name="OpenAttachBtn" Grid.Row="2" Content="用系统程序打开（受控临时副本）" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0" HorizontalAlignment="Left"
-                                    Click="OpenAttach_Click" IsEnabled="False" />
+                            <DataGrid x:Name="CategorySummaryGrid" Style="{StaticResource GridStyle}" IsReadOnly="True" AutoGenerateColumns="False" SelectionChanged="CategorySummaryGrid_SelectionChanged">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="检测大类" Binding="{Binding Category}" Width="1.6*" ElementStyle="{StaticResource TrimCell}" />
+                                    <DataGridTextColumn Header="总项数" Binding="{Binding Total}" Width="74" />
+                                    <DataGridTextColumn Header="默认检查" Binding="{Binding DefaultCheck}" Width="82" />
+                                    <DataGridTextColumn Header="默认必加" Binding="{Binding DefaultRequired}" Width="82" />
+                                    <DataGridTextColumn Header="完成" Binding="{Binding Completed}" Width="66" />
+                                    <DataGridTextColumn Header="未完成" Binding="{Binding NotCompleted}" Width="70" />
+                                    <DataGridTextColumn Header="异常" Binding="{Binding Abnormal}" Width="66" />
+                                    <DataGridTextColumn Header="不适用" Binding="{Binding NotApplicable}" Width="70" />
+                                    <DataGridTextColumn Header="未记录" Binding="{Binding NotRecorded}" Width="70" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <TextBlock x:Name="OverviewEmptyHint" Style="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Visibility="Collapsed" IsHitTestVisible="False" Text="归档中没有检查项记录" />
                         </Grid>
                     </Border>
                 </Grid>
             </TabItem>
+
+            <TabItem x:Name="ChecklistTabItem" Header="检查清单">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0" Margin="0,0,0,8">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="检测大类" Style="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <ComboBox x:Name="ChecklistCategoryFilter" Width="176" SelectionChanged="ChecklistCategoryFilter_SelectionChanged" ToolTip="按检测大类筛选归档检查项" />
+                            <TextBlock x:Name="ChecklistCountText" Style="{StaticResource TextSecondary}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource TextCaption}" HorizontalAlignment="Right" VerticalAlignment="Center" Text="单击一行查看完整详情（标准、备注、复核与来源）" />
+                    </Grid>
+                    <Border Grid.Row="1" Style="{StaticResource PanelCard}" Padding="0">
+                        <DataGrid x:Name="ChecklistGrid" Style="{StaticResource GridStyle}" IsReadOnly="True" AutoGenerateColumns="False" SelectionChanged="ChecklistGrid_SelectionChanged">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="检测大类" Binding="{Binding Category}" Width="130" ElementStyle="{StaticResource TrimCell}" />
+                                <DataGridTextColumn Header="检查细分" Binding="{Binding Name}" Width="2.4*" ElementStyle="{StaticResource TrimCell}" />
+                                <DataGridTextColumn Header="默认检查" Binding="{Binding DefaultCheckText}" Width="80" />
+                                <DataGridTextColumn Header="默认必加" Binding="{Binding DefaultRequiredText}" Width="80" />
+                                <DataGridTextColumn Header="执行状态" Binding="{Binding StatusText}" Width="82" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="操作历史">
+                <TabControl Style="{StaticResource TabControlStyle}">
+                    <TabItem Header="操作事件">
+                        <Border Style="{StaticResource PanelCard}" Padding="0">
+                            <DataGrid x:Name="HistoryGrid" Style="{StaticResource GridStyle}" IsReadOnly="True" AutoGenerateColumns="False" SelectionChanged="HistoryGrid_SelectionChanged">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="时间" Binding="{Binding TimeText}" Width="150" />
+                                    <DataGridTemplateColumn Header="条目" Width="180">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Style="{StaticResource TrimCell}" ToolTip="{Binding Name}">
+                                                    <Run Text="{Binding Code}" /><Run Text=" " /><Run Text="{Binding Name}" />
+                                                </TextBlock>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="事件" Binding="{Binding EventText}" Width="82" />
+                                    <DataGridTemplateColumn Header="摘要" Width="2*">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Style="{StaticResource TrimCell}">
+                                                    <Run Text="{Binding StatusChangeText}" /><Run Text=" " /><Run Text="{Binding ChangeText}" />
+                                                </TextBlock>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="操作人" Binding="{Binding OperatorText}" Width="110" ElementStyle="{StaticResource TrimCell}" />
+                                    <DataGridTextColumn Header="标记" Binding="{Binding FlagsText}" Width="74" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Border>
+                    </TabItem>
+                    <TabItem Header="复核记录">
+                        <Border Style="{StaticResource PanelCard}" Padding="0">
+                            <DataGrid x:Name="ReviewsGrid" Style="{StaticResource GridStyle}" IsReadOnly="True" AutoGenerateColumns="False" SelectionChanged="ReviewsGrid_SelectionChanged">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="时间" Binding="{Binding TimeText}" Width="150" />
+                                    <DataGridTemplateColumn Header="条目" Width="200">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Style="{StaticResource TrimCell}" ToolTip="{Binding Name}">
+                                                    <Run Text="{Binding Code}" /><Run Text=" " /><Run Text="{Binding Name}" />
+                                                </TextBlock>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="结果" Binding="{Binding ResultText}" Width="78" />
+                                    <DataGridTextColumn Header="复核说明" Binding="{Binding Remark}" Width="2*" ElementStyle="{StaticResource TrimCell}" />
+                                    <DataGridTextColumn Header="复核人" Binding="{Binding ReviewerText}" Width="120" ElementStyle="{StaticResource TrimCell}" />
+                                    <DataGridTextColumn Header="标记" Binding="{Binding FlagsText}" Width="74" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Border>
+                    </TabItem>
+                </TabControl>
+            </TabItem>
+
+            <TabItem Header="成员">
+                <TabControl Style="{StaticResource TabControlStyle}">
+                    <TabItem Header="参与人员">
+                        <Border Style="{StaticResource PanelCard}" Padding="0">
+                            <DataGrid x:Name="ParticipantsGrid" Style="{StaticResource GridStyle}" IsReadOnly="True" AutoGenerateColumns="False" SelectionChanged="ParticipantsGrid_SelectionChanged">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="姓名" Binding="{Binding Name}" Width="120" />
+                                    <DataGridTextColumn Header="工号" Binding="{Binding EmployeeNo}" Width="120" />
+                                    <DataGridTextColumn Header="部门/岗位" Binding="{Binding DeptPost}" Width="1.6*" ElementStyle="{StaticResource TrimCell}" />
+                                    <DataGridTextColumn Header="操作记录数" Binding="{Binding ActionCount}" Width="96" />
+                                    <DataGridTextColumn Header="首次操作" Binding="{Binding FirstActionText}" Width="150" />
+                                    <DataGridTextColumn Header="最近操作" Binding="{Binding LastActionText}" Width="150" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Border>
+                    </TabItem>
+                    <TabItem Header="会话记录">
+                        <Border Style="{StaticResource PanelCard}" Padding="0">
+                            <DataGrid x:Name="SessionsGrid" Style="{StaticResource GridStyle}" IsReadOnly="True" AutoGenerateColumns="False" SelectionChanged="SessionsGrid_SelectionChanged">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="姓名" Binding="{Binding UserName}" Width="100" />
+                                    <DataGridTextColumn Header="工号" Binding="{Binding EmployeeNo}" Width="100" />
+                                    <DataGridTextColumn Header="登录" Binding="{Binding LoginText}" Width="150" />
+                                    <DataGridTextColumn Header="登出" Binding="{Binding LogoutText}" Width="150" />
+                                    <DataGridTextColumn Header="结束原因" Binding="{Binding ReasonText}" Width="*" ElementStyle="{StaticResource TrimCell}" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Border>
+                    </TabItem>
+                </TabControl>
+            </TabItem>
+
+            <TabItem Header="软件更新">
+                <Border Style="{StaticResource PanelCard}" Padding="0">
+                    <DataGrid x:Name="UpdatesGrid" Style="{StaticResource GridStyle}" IsReadOnly="True" AutoGenerateColumns="False" SelectionChanged="UpdatesGrid_SelectionChanged">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="时间" Binding="{Binding TimeText}" Width="150" />
+                            <DataGridTextColumn Header="软件" Binding="{Binding SoftwareName}" Width="1.3*" ElementStyle="{StaticResource TrimCell}" />
+                            <DataGridTextColumn Header="操作" Binding="{Binding OperationText}" Width="84" ElementStyle="{StaticResource TrimCell}" />
+                            <DataGridTextColumn Header="版本" Binding="{Binding VersionText}" Width="1.1*" ElementStyle="{StaticResource TrimCell}" />
+                            <DataGridTextColumn Header="结果" Binding="{Binding ResultText}" Width="88" ElementStyle="{StaticResource TrimCell}" />
+                            <DataGridTextColumn Header="操作人" Binding="{Binding OperatorText}" Width="110" ElementStyle="{StaticResource TrimCell}" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Border>
+            </TabItem>
+
+            <TabItem Header="问题整改">
+                <Border Style="{StaticResource PanelCard}" Padding="0">
+                    <DataGrid x:Name="IssuesGrid" Style="{StaticResource GridStyle}" IsReadOnly="True" AutoGenerateColumns="False" SelectionChanged="IssuesGrid_SelectionChanged">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="状态" Width="84">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding StatusText}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{StaticResource BrushWarning}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsClosed}" Value="True">
+                                                            <Setter Property="Foreground" Value="{StaticResource BrushSuccess}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="问题标题" Binding="{Binding Title}" Width="1.5*" ElementStyle="{StaticResource TrimCell}" />
+                            <DataGridTextColumn Header="关联检查项 / 基本信息" Binding="{Binding MetaText}" Width="2.2*" ElementStyle="{StaticResource TrimCell}" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Border>
+            </TabItem>
+
+            <TabItem Header="附件">
+                <Border Style="{StaticResource PanelCard}" Padding="0">
+                    <Grid>
+                        <DataGrid x:Name="AttachGrid" Style="{StaticResource GridStyle}" IsReadOnly="True" AutoGenerateColumns="False" SelectionChanged="AttachGrid_SelectionChanged">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="文件名" Binding="{Binding FileName}" Width="2*" ElementStyle="{StaticResource TrimCell}" />
+                                <DataGridTextColumn Header="关联对象" Binding="{Binding LinkText}" Width="1.6*" ElementStyle="{StaticResource TrimCell}" />
+                                <DataGridTextColumn Header="大小" Binding="{Binding SizeText}" Width="84" />
+                                <DataGridTextColumn Header="状态" Binding="{Binding StatusText}" Width="130" ElementStyle="{StaticResource TrimCell}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock x:Name="AttachEmptyHint" Style="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Visibility="Collapsed" IsHitTestVisible="False" Text="归档中没有附件" />
+                    </Grid>
+                </Border>
+            </TabItem>
+
             <TabItem Header="PDF 报告">
                 <Border Style="{StaticResource PanelCard}" Padding="18,16">
                     <StackPanel>
@@ -253,6 +291,7 @@
                     </StackPanel>
                 </Border>
             </TabItem>
+
             <TabItem Header="签名">
                 <Border Style="{StaticResource PanelCard}" Padding="18,16">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -271,7 +310,30 @@
         <!-- 底栏 -->
         <Border Grid.Row="3" Padding="16,8,16,10">
             <TextBlock x:Name="FooterHint" Style="{StaticResource HintText}" TextWrapping="Wrap"
-                       Text="归档为只读：本窗口不会修改原归档文件；「导入为新任务/新副本」会创建新的任务与清单副本。" />
+                       Text="归档为只读：本窗口不会修改原归档文件；所有页签单击一行打开详情；「导入为新任务/新副本」会创建新的任务与清单副本。" />
         </Border>
+
+        <!-- 通用只读详情弹窗（顶部偏中；点击遮罩 / Esc 关闭；内容区独立滚动） -->
+        <Grid x:Name="DetailOverlay" Grid.Row="0" Grid.RowSpan="4" Style="{StaticResource DetailOverlay}" ClipToBounds="True"
+              MouseLeftButtonDown="DetailOverlay_Click" Background="#33172B4D" Visibility="Collapsed">
+            <Border x:Name="DetailCard" Style="{StaticResource DetailCard}" MaxHeight="{Binding ActualHeight, ElementName=DetailOverlay, Converter={StaticResource DetailCardMaxHeight}}" Width="640" Padding="26,22,8,22"
+                    MouseLeftButtonDown="DetailCard_Click">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0">
+                        <TextBlock x:Name="DetailKindText" Text="归档只读详情" Style="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+                        <Button Style="{StaticResource BtnGhost}" HorizontalAlignment="Right" Height="28" Width="28" Padding="0" Margin="0" Click="CloseDetail_Click" ToolTip="关闭详情">
+                            <Path Data="{StaticResource IconX}" Style="{StaticResource IconPath}" Stroke="{StaticResource BrushTextSecondary}" Width="11" Height="11" />
+                        </Button>
+                    </Grid>
+                    <ScrollViewer Style="{StaticResource DetailScroll}" Grid.Row="1">
+                        <StackPanel x:Name="DetailBody" Margin="0,0,0,4" />
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
     </Grid>
 </Window>

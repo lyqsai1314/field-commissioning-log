@@ -18,6 +18,7 @@ namespace FieldCommissioningLog.Views
     {
         private WorkContext _ctx;
         private List<AttachmentRow> _rows = new List<AttachmentRow>();
+        private BackupInfo _latestBackup;
         private bool _suppress;
         private string _pendingSelectId;
 
@@ -56,6 +57,7 @@ namespace FieldCommissioningLog.Views
                 AttGrid.ItemsSource = null;
                 _suppress = false;
                 CountText.Text = string.Empty;
+                LibraryInfoText.Text = string.Empty;
                 EmptyHint.Visibility = Visibility.Collapsed;
                 ShowDetail(null);
                 return;
@@ -68,6 +70,7 @@ namespace FieldCommissioningLog.Views
             var issues = svc.Tasks.ListIssues(taskId).ToDictionary(i => i.IssueId);
             var atts = svc.Tasks.ListAttachments(taskId);
             _rows = atts.Select(a => RowFactory.AttachmentRow(a, svc.Attachments.GetFullPath(a), items, updates, issues, users)).ToList();
+            _latestBackup = svc.Backup.GetLatestFullBackup();
 
             _suppress = true;
             AttGrid.ItemsSource = _rows;
@@ -77,8 +80,57 @@ namespace FieldCommissioningLog.Views
             int missing = _rows.Count(r => r.StatusText == "缺失");
             CountText.Text = "共 " + _rows.Count + " 个" + (missing > 0 ? "（缺失 " + missing + " 个）" : string.Empty);
             CountText.Foreground = missing > 0 ? UiBrushes.DangerFg : UiBrushes.Muted;
+            UpdateLibraryInfo();
             EmptyHint.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             ShowDetail(AttGrid.SelectedItem as AttachmentRow);
+        }
+
+        /// <summary>附件是否已被最近一次完整备份覆盖（按受管副本文件写入时间与备份包时间比较）。</summary>
+        private bool IsCoveredByLatestBackup(AttachmentRow row)
+        {
+            if (_latestBackup == null || row == null) return false;
+            try
+            {
+                string full = _ctx.Svc.Attachments.GetFullPath(row.Raw);
+                if (string.IsNullOrEmpty(full) || !File.Exists(full)) return false;
+                return File.GetLastWriteTime(full) <= _latestBackup.ModifiedLocal.AddSeconds(1);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private void UpdateLibraryInfo()
+        {
+            if (_ctx == null || _ctx.Task == null)
+            {
+                LibraryInfoText.Text = string.Empty;
+                return;
+            }
+            string dir = _ctx.Svc.Paths.AttachmentsDir;
+            string text = "集中附件库：共 " + _rows.Count + " 个附件已统一复制入库（移动或删除源文件不影响软件内打开）";
+            bool warn = false;
+            if (_latestBackup == null)
+            {
+                text += "　·　尚无完整备份：请到“设置 → 备份与恢复”执行“立即完整备份”（同时备份数据库与附件库）";
+                warn = true;
+            }
+            else
+            {
+                int covered = _rows.Count(r => IsCoveredByLatestBackup(r));
+                text += "　·　最近完整备份：" + _latestBackup.ModifiedLocal.ToString("yyyy-MM-dd HH:mm")
+                    + "（含 " + (_latestBackup.AttachmentCount.HasValue ? _latestBackup.AttachmentCount.Value + " 个附件" : "附件数未知") + "）"
+                    + "；当前任务已覆盖 " + covered + " / " + _rows.Count + " 个附件";
+                if (_rows.Count > 0 && covered < _rows.Count)
+                {
+                    text += "，其中 " + (_rows.Count - covered) + " 个为备份后新增，请再次执行完整备份";
+                    warn = true;
+                }
+            }
+            LibraryInfoText.Text = text;
+            LibraryInfoText.ToolTip = "受管附件库目录：" + dir;
+            LibraryInfoText.Foreground = warn ? UiBrushes.WarningFg : UiBrushes.Muted;
         }
 
         private void AttGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -153,6 +205,31 @@ namespace FieldCommissioningLog.Views
             DTypeSize.Text = Dash(row.ExtText) + " / " + Dash(row.SizeText);
             DAddedBy.Text = Dash(row.AddedByText);
             DTime.Text = Dash(row.TimeText);
+            string full = FullPathOf(row);
+            string relDir = (Path.GetDirectoryName((row.RelativePath ?? string.Empty).Replace('/', Path.DirectorySeparatorChar)) ?? string.Empty).Replace('\\', '/');
+            DStorage.Text = "集中附件库 · " + relDir + "/（受管副本" + (missing ? "，文件缺失" : string.Empty) + "）";
+            DStorage.ToolTip = full;
+            if (missing)
+            {
+                DBackupCoverage.Text = "附件文件缺失，无法判断备份覆盖；可从完整备份恢复附件库后重新校验。";
+                DBackupCoverage.Foreground = UiBrushes.DangerFg;
+            }
+            else if (_latestBackup == null)
+            {
+                DBackupCoverage.Text = "尚未做过完整备份（仅数据库备份不包含附件）；请到“设置 → 备份与恢复”执行“立即完整备份”。";
+                DBackupCoverage.Foreground = UiBrushes.WarningFg;
+            }
+            else if (IsCoveredByLatestBackup(row))
+            {
+                DBackupCoverage.Text = "已纳入最近完整备份：" + _latestBackup.ModifiedLocal.ToString("yyyy-MM-dd HH:mm")
+                    + "（" + (_latestBackup.AttachmentCount.HasValue ? _latestBackup.AttachmentCount.Value + " 个附件" : "附件数未知") + "）";
+                DBackupCoverage.Foreground = UiBrushes.SuccessFg;
+            }
+            else
+            {
+                DBackupCoverage.Text = "未被最近完整备份覆盖：该附件添加于 " + _latestBackup.ModifiedLocal.ToString("yyyy-MM-dd HH:mm") + " 的备份之后，请重新执行完整备份。";
+                DBackupCoverage.Foreground = UiBrushes.WarningFg;
+            }
             DPath.Text = Dash(row.RelativePath);
             DSha.Text = Dash(row.Sha256);
             OpenBtn.IsEnabled = true;
@@ -262,6 +339,26 @@ namespace FieldCommissioningLog.Views
             catch (Exception ex)
             {
                 SetHint("无法打开目录：" + ex.Message, true);
+            }
+        }
+
+        private void OpenLibraryDir_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ctx == null) return;
+            try
+            {
+                string dir = _ctx.Svc.Paths.AttachmentsDir;
+                if (!Directory.Exists(dir))
+                {
+                    SetHint("附件库目录不存在：" + dir, true);
+                    return;
+                }
+                ShellHelper.OpenFolder(dir);
+                SetHint("已打开集中附件库目录：" + dir, false);
+            }
+            catch (Exception ex)
+            {
+                SetHint("无法打开附件库目录：" + ex.Message, true);
             }
         }
 

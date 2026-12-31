@@ -36,12 +36,13 @@
 
 | 文件 | 说明 |
 |---|---|
-| [08-attachments-list.png](08-attachments-list.png) | 附件列表：类型、大小、关联对象、添加人、存在状态 |
-| [09-attachment-detail.png](09-attachment-detail.png) | 附件详情（居中弹框）：关联对象、相对路径、SHA-256 与校验入口 |
-| [10-reports-list.png](10-reports-list.png) | 报告页：报告生成记录与导入批次 |
-| [11-report-detail.png](11-report-detail.png) | 报告详情（居中弹框）：归档编号、导出人、PDF 与内容 SHA-256、签名状态与校验 |
-| [13-execution-summary.png](13-execution-summary.png) | 执行汇总：任务概览 + 按检测大类统计（本人记录），支持导出执行汇总 XLSX 与点击大类跳转筛选 |
+| [08-attachments-list.png](08-attachments-list.png) | 附件列表：四列（文件名 / 关联对象 / 类型与大小 / 状态），顶部显示集中附件库状态与最近完整备份覆盖情况 |
+| [09-attachment-detail.png](09-attachment-detail.png) | 附件详情（居中偏上弹框）：关联对象、入库位置（受管附件库）、备份覆盖状态、折叠的路径与 SHA-256，以及打开文件 / 打开所在目录 / 打开附件库 / 校验 / 复制哈希 |
+| [10-reports-list.png](10-reports-list.png) | 汇总与导出 → 正式归档：生成新归档后的固定成功结果区（四个直接操作入口）+ 独立的 `.fclogx` 归档列表（归档编号 / 归档文件 / 生成时间 / 版本 / 完整性 / 签名 / 大小）与搜索、完整性/签名筛选 |
+| [11-archive-detail.png](11-archive-detail.png) | 正式归档详情（居中偏上弹框）：归档编号、版本、导出人、完整性校验与可信来源签名分开展示、对应 PDF，折叠的路径/哈希/标识技术信息，以及打开归档 / 打开所在文件夹 / 复制路径 / 重新校验 |
+| [13-execution-summary.png](13-execution-summary.png) | 汇总与导出 → 执行汇总：任务概览 + 按检测大类统计（本人记录），支持导出执行汇总 XLSX 与点击大类跳转筛选 |
 | [14-history.png](14-history.png) | 变更历史：操作事件 / 复核记录切换，单击行查看详情弹框 |
+| [15-archive-viewer-overview.png](15-archive-viewer-overview.png) | 只读归档查看器默认「归档总览」：任务摘要、四态统计、按检测大类汇总、完整性校验与可信来源签名分开展示，顶栏提供「打开归档文件夹」 |
 
 ## 详情弹框交互
 
