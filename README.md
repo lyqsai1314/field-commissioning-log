@@ -29,10 +29,11 @@ V1.0 已实现并可运行，仓库内包含：
 | 内容 | 位置 |
 |---|---|
 | WPF 主程序（C# / .NET Framework 4.8 / x64） | `src/FieldCommissioningLog/` |
-| 自动化测试（当前源码登记 79 项，控制台程序） | `tests/FieldCommissioningLog.Tests/` |
+| 自动化测试（当前源码登记 81 项，控制台程序） | `tests/FieldCommissioningLog.Tests/` |
 | 单 EXE 便携版（x64） | `publish/现场调试台账.exe` |
 | 依赖清单与许可证 | `docs/依赖清单与许可证.md` |
 | 构建、测试与发布说明 | `docs/构建与发布说明.md` |
+| 便携 EXE 发布脚本（仅构建主程序并安全替换发布文件） | `scripts/Publish-Portable.ps1` |
 
 已验证（开发机，历史基线记录；以下结果不代表当前 main 的阶段四变更）：
 
