@@ -109,27 +109,31 @@ namespace FieldCommissioningLog.Views
                 return;
             }
             string dir = _ctx.Svc.Paths.AttachmentsDir;
-            string text = "集中附件库：共 " + _rows.Count + " 个附件已统一复制入库（移动或删除源文件不影响软件内打开）";
+            // 常态只保留一行简短提示；备份细节与库目录放入 ToolTip（悬停可见）
+            string text = "附件库：共 " + _rows.Count + " 个，已集中入库";
+            string tip = "集中附件库：附件已统一复制入库（移动或删除源文件不影响软件内打开）\n受管附件库目录：" + dir;
             bool warn = false;
             if (_latestBackup == null)
             {
-                text += "　·　尚无完整备份：请到“设置 → 备份与恢复”执行“立即完整备份”（同时备份数据库与附件库）";
+                text += "　·　尚无完整备份";
+                tip += "\n尚无完整备份：请到“设置 → 备份与恢复”执行“立即完整备份”（同时备份数据库与附件库）";
                 warn = true;
             }
             else
             {
                 int covered = _rows.Count(r => IsCoveredByLatestBackup(r));
-                text += "　·　最近完整备份：" + _latestBackup.ModifiedLocal.ToString("yyyy-MM-dd HH:mm")
+                tip += "\n最近完整备份：" + _latestBackup.ModifiedLocal.ToString("yyyy-MM-dd HH:mm")
                     + "（含 " + (_latestBackup.AttachmentCount.HasValue ? _latestBackup.AttachmentCount.Value + " 个附件" : "附件数未知") + "）"
                     + "；当前任务已覆盖 " + covered + " / " + _rows.Count + " 个附件";
                 if (_rows.Count > 0 && covered < _rows.Count)
                 {
-                    text += "，其中 " + (_rows.Count - covered) + " 个为备份后新增，请再次执行完整备份";
+                    text += "　·　" + (_rows.Count - covered) + " 个新增待备份";
+                    tip += "\n其中 " + (_rows.Count - covered) + " 个为备份后新增，请再次执行完整备份";
                     warn = true;
                 }
             }
             LibraryInfoText.Text = text;
-            LibraryInfoText.ToolTip = "受管附件库目录：" + dir;
+            LibraryInfoText.ToolTip = tip;
             LibraryInfoText.Foreground = warn ? UiBrushes.WarningFg : UiBrushes.Muted;
         }
 

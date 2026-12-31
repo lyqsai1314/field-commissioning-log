@@ -135,7 +135,7 @@ namespace FieldCommissioningLog.Views
             });
             sp.Children.Add(new TextBlock
             {
-                Text = "完整任务报告（V1.0 归档版） · 任务编号 " + d.TaskNo + " · 报告版本 R" + d.ReportVersion + " · 预览生成于 " + d.ExportTimeText,
+                Text = "任务编号 " + d.TaskNo + " · 预览生成于 " + d.ExportTimeText,
                 FontSize = 11.5,
                 Foreground = Res("BrushTextSecondary"),
                 Margin = new Thickness(0, 6, 0, 0),

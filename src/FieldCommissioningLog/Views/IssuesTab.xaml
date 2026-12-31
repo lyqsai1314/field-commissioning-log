@@ -47,6 +47,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <Grid Grid.Row="0">
                     <TextBlock Text="问题详情" Style="{StaticResource TextSecondary}" VerticalAlignment="Center" />
@@ -99,15 +100,21 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <WrapPanel Margin="0,4,0,0">
-                            <Button x:Name="ProcessBtn" Content="添加处理过程" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="Process_Click" />
-                            <Button x:Name="AttachBtn" Content="添加附件" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="Attach_Click" />
-                            <Button x:Name="RetestBtn" Content="记录复测" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="Retest_Click" />
-                            <Button x:Name="CloseBtn" Content="关闭问题" Style="{StaticResource BtnDanger}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="Close_Click" />
-                        </WrapPanel>
-                        <TextBlock x:Name="DetailHint" Style="{StaticResource HintText}" Margin="0,2,0,0" MinHeight="16" />
                     </StackPanel>
                 </ScrollViewer>
+
+                <!-- 底部固定操作区：日志再长，操作入口始终可见 -->
+                <Border Grid.Row="2" BorderBrush="{StaticResource BrushDividerSoft}" BorderThickness="0,1,0,0" Margin="0,10,18,0" Padding="0,10,0,0">
+                    <StackPanel>
+                        <WrapPanel>
+                            <Button x:Name="ProcessBtn" Content="添加处理过程" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,0" Click="Process_Click" />
+                            <Button x:Name="AttachBtn" Content="添加附件" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,0" Click="Attach_Click" />
+                            <Button x:Name="RetestBtn" Content="记录复测" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,0" Click="Retest_Click" />
+                            <Button x:Name="CloseBtn" Content="关闭问题" Style="{StaticResource BtnDanger}" Height="32" Padding="12,0" Margin="0,0,6,0" Click="Close_Click" />
+                        </WrapPanel>
+                        <TextBlock x:Name="DetailHint" Style="{StaticResource HintText}" Margin="0,6,0,0" MinHeight="16" />
+                    </StackPanel>
+                </Border>
             </Grid>
             </Border>
         </Grid>

@@ -13,7 +13,7 @@ namespace FieldCommissioningLog.Views
 {
     /// <summary>
     /// 现场执行汇总页签（信息分级版）：
-    /// 一级 = 完成 / 未完成 / 异常 大数字 + 检查总项 + 完成率进度条 + 待处理项目列表（点击直达检查项）；
+    /// 一级 = 完成 / 未完成 / 异常 / 总项 大数字（可点击按状态筛选）+ 状态分布条 + 待处理项目列表（点击直达检查项）；
     /// 二级 = 问题 / 软件更新 / 附件数量与不适用 / 未记录计数；
     /// 三级（默认收起）= 按检测大类统计表 + 统计口径说明。
     /// 统计口径由 SummaryCalculator 统一提供，界面与导出共用同一计算结果。
@@ -42,6 +42,9 @@ namespace FieldCommissioningLog.Views
 
         /// <summary>用户点击某条待处理项目，请求跳转到检查清单并打开该条目详情。</summary>
         public event Action<string> ItemRequested;
+
+        /// <summary>用户点击统计大数字（完成/未完成/异常/全部），请求跳转到检查清单并按该状态筛选。</summary>
+        public event Action<string> StatusRequested;
 
         public SummaryTab()
         {
@@ -76,8 +79,7 @@ namespace FieldCommissioningLog.Views
                 PendingEmpty.Visibility = Visibility.Visible;
                 MineDoneText.Text = MineNotDoneText.Text = MineAbnormalText.Text = MineTotalText.Text = "—";
                 RateText.Text = string.Empty;
-                RateDoneCol.Width = new GridLength(0.5, GridUnitType.Star);
-                RateRestCol.Width = new GridLength(99.5, GridUnitType.Star);
+                SegDone.Width = SegNotDone.Width = SegAbnormal.Width = SegNA.Width = SegUnrec.Width = new GridLength(1, GridUnitType.Star);
                 return;
             }
             var s = _ctx.Svc.Summary.Build(_ctx.Task.TaskId, _ctx.User.UserId);
@@ -92,10 +94,16 @@ namespace FieldCommissioningLog.Views
             double active = s.ActiveCount;
             double rate = active > 0 ? s.Completed * 100.0 / active : 0;
             int rateRound = (int)Math.Round(rate);
-            RateText.Text = active > 0 ? "完成率 " + rateRound.ToString("0.#") + "%（" + s.Completed + " / " + s.ActiveCount + " 项）" : "—";
-            // 星号列自适应：完成率 0.5%~99.5% 都可见，100% 时整条绿色
-            RateDoneCol.Width = new GridLength(active > 0 ? Math.Max(rate, 0.5) : 0.5, GridUnitType.Star);
-            RateRestCol.Width = new GridLength(active > 0 ? Math.Max(100 - rate, 0.5) : 99.5, GridUnitType.Star);
+            RateText.Text = active > 0
+                ? "完成率 " + rateRound.ToString("0.#") + "%（完成 " + s.Completed + " / " + s.ActiveCount + " 项；未完成 " + s.NotCompleted +
+                  " · 异常 " + s.Abnormal + " · 不适用 " + s.NotApplicable + " · 未记录 " + s.Unrecorded + "）"
+                : "—";
+            // 状态分布条：星号列按各状态占比分配（非零段至少 0.5 保证可见）
+            SegDone.Width = new GridLength(s.Completed > 0 ? Math.Max(s.Completed * 100.0 / active, 0.5) : 0, GridUnitType.Star);
+            SegNotDone.Width = new GridLength(s.NotCompleted > 0 ? Math.Max(s.NotCompleted * 100.0 / active, 0.5) : 0, GridUnitType.Star);
+            SegAbnormal.Width = new GridLength(s.Abnormal > 0 ? Math.Max(s.Abnormal * 100.0 / active, 0.5) : 0, GridUnitType.Star);
+            SegNA.Width = new GridLength(s.NotApplicable > 0 ? Math.Max(s.NotApplicable * 100.0 / active, 0.5) : 0, GridUnitType.Star);
+            SegUnrec.Width = new GridLength(s.Unrecorded > 0 ? Math.Max(s.Unrecorded * 100.0 / active, 0.5) : 0, GridUnitType.Star);
 
             // 二级：其他记录与次要状态
             var extra = new List<string>();
@@ -167,6 +175,14 @@ namespace FieldCommissioningLog.Views
             PendingList.SelectedItem = null;
             _suppress = false;
             if (ItemRequested != null) ItemRequested(row.TaskItemId);
+        }
+
+        /// <summary>点击统计大数字：完成/未完成/异常/全部 → 跳转检查清单并按对应状态筛选。</summary>
+        private void StatBig_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (StatusRequested == null) return;
+            string tag = (sender as FrameworkElement)?.Tag as string;
+            if (!string.IsNullOrEmpty(tag)) StatusRequested(tag);
         }
 
         private void CategoryToggle_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)

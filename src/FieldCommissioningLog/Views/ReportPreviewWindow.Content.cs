@@ -25,12 +25,14 @@ namespace FieldCommissioningLog.Views
             AddKeyValues(d.TaskFields.Where(kv => kv.Key != "任务 ID（系统）").ToList());
             double activeItems = s.ActiveItems;
             double ratePct = activeItems > 0 ? s.ActiveCompleted * 100.0 / activeItems : 0;
-            AddParagraph("执行结果：有效检查项 " + s.ActiveItems + " 条，完成 " + s.ActiveCompleted + " / 未完成 " + s.ActiveNotCompleted +
-                         " / 异常 " + s.ActiveAbnormal + " / 不适用 " + s.ActiveNotApplicable + " / 未记录 " + s.ActiveNotRecorded +
-                         (activeItems > 0 ? "；完成率 " + ratePct.ToString("0.#") + "%（按已完成 ÷ 有效检查项计算，不适用与未记录不计入完成项）" : string.Empty) + "。", 11.5);
+            AddParagraph("执行结果：完成 " + s.ActiveCompleted + " / " + s.ActiveItems + " 项"
+                         + (activeItems > 0 ? "，完成率 " + ratePct.ToString("0.#") + "%；" : "；")
+                         + "未完成 " + s.ActiveNotCompleted + " · 异常 " + s.ActiveAbnormal + " · 不适用 " + s.ActiveNotApplicable +
+                         " · 未记录 " + s.ActiveNotRecorded
+                         + (activeItems > 0 ? "（完成率按已完成 ÷ 有效检查项计算，不适用与未记录不计入完成项）" : string.Empty) + "。", 11.5);
             AddParagraph("其他记录：软件更新 " + s.UpdateCount + " 条 · 问题整改 " + s.IssueCount + " 条（未关闭 " + s.OpenIssueCount +
-                         "）· 附件 " + s.AttachmentCount + " 个（文件缺失 " + s.AttachmentMissingCount + "）· 复核记录 " + s.ReviewCount +
-                         " 条（通过 " + s.ReviewPass + " / 不通过 " + s.ReviewFail + "）", 11.5);
+                         "）· 附件 " + s.AttachmentCount + " 个" +
+                         (s.AttachmentMissingCount > 0 ? "（文件缺失 " + s.AttachmentMissingCount + "）" : string.Empty) + "。", 11.5);
 
             // 二、检查条目与当前状态
             AddSection("二、检查条目与当前状态（含已撤销条目）");

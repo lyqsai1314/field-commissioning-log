@@ -41,6 +41,7 @@ namespace FieldCommissioningLog.Views
             TabSummary.Initialize(_ctx);
             TabSummary.CategoryRequested += OnSummaryCategoryRequested;
             TabSummary.ItemRequested += OnSummaryItemRequested;
+            TabSummary.StatusRequested += OnSummaryStatusRequested;
             TabReports.Initialize(_ctx);
             TabReports.ArchiveImported += res =>
             {
@@ -69,6 +70,14 @@ namespace FieldCommissioningLog.Views
             Tabs.SelectedItem = RecordTabItem;
             RecordTabs.SelectedItem = ChecklistTabItem;
             TabChecklist.FocusCategory(string.IsNullOrEmpty(category) ? "__NONE__" : category);
+        }
+
+        /// <summary>执行汇总页点击统计大数字（完成/未完成/异常/全部）：切到「现场记录 · 检查清单」并按该状态筛选。</summary>
+        private void OnSummaryStatusRequested(string statusTag)
+        {
+            Tabs.SelectedItem = RecordTabItem;
+            RecordTabs.SelectedItem = ChecklistTabItem;
+            TabChecklist.FocusStatus(statusTag);
         }
 
         /// <summary>执行汇总页点击某条待处理项目（异常 / 未完成）：切到「现场记录 · 检查清单」并打开该条目详情。</summary>

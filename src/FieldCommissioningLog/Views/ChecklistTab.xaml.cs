@@ -208,6 +208,22 @@ namespace FieldCommissioningLog.Views
             ApplyFilter(_editorItemId ?? _selectedItemId);
         }
 
+        /// <summary>供汇总页跳转：按执行状态筛选检查清单（statusTag = FilterStatus 的 Tag，如 Completed / NotCompleted / Abnormal / ALL）。</summary>
+        public void FocusStatus(string statusTag)
+        {
+            if (_ctx == null || _ctx.Task == null) return;
+            _loadingFilter = true;
+            FilterCategory.SelectedIndex = 0; // 全部大类
+            ComboBoxItem pick = null;
+            foreach (ComboBoxItem ci in FilterStatus.Items)
+            {
+                if ((string)ci.Tag == statusTag) { pick = ci; break; }
+            }
+            FilterStatus.SelectedItem = pick ?? FilterStatus.Items[0];
+            _loadingFilter = false;
+            ApplyFilter(null);
+        }
+
         /// <summary>供汇总页跳转：打开指定检查项详情（必要时清除筛选以显示该条目；已撤销条目按“全部条目”查看）。</summary>
         public void FocusItem(string taskItemId)
         {

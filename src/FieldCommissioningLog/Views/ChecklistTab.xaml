@@ -50,8 +50,8 @@
                 <Grid>
                     <DataGrid x:Name="ItemGrid" Style="{StaticResource GridStyle}" SelectionChanged="ItemGrid_SelectionChanged">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="检测大类" Binding="{Binding CategoryText}" Width="102" ElementStyle="{StaticResource TrimCell}" />
-                            <DataGridTemplateColumn Header="检查项目" Width="1.15*">
+                            <DataGridTextColumn Header="检测大类" Binding="{Binding CategoryText}" Width="88" ElementStyle="{StaticResource TrimCell}" />
+                            <DataGridTemplateColumn Header="检查项目" Width="2*" SortMemberPath="ItemName">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding ItemName}" ToolTip="{Binding ItemName}" Foreground="{StaticResource BrushText}"
@@ -60,7 +60,7 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTemplateColumn Header="执行状态" Width="86" CellTemplate="{StaticResource StatusBadgeTemplate}" />
-                            <DataGridTemplateColumn Header="备注 / 问题说明" Width="1.35*">
+                            <DataGridTemplateColumn Header="备注 / 问题说明" Width="1.2*">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding Remark}" ToolTip="{Binding Remark}" Foreground="{StaticResource BrushTextSecondary}"
@@ -68,7 +68,14 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="最近记录时间" Binding="{Binding TimeText}" Width="176" ElementStyle="{StaticResource TrimCell}" />
+                            <DataGridTemplateColumn Header="最近记录时间" Width="134" SortMemberPath="TimeText">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding TimeText}" ToolTip="{Binding TimeText}" Foreground="{StaticResource BrushTextSecondary}"
+                                                   FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
                     <TextBlock x:Name="EmptyHint" Style="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"
