@@ -29,6 +29,8 @@ namespace FieldCommissioningLog.Tests
             list.Add(new KeyValuePair<string, Action>("归档统计：签名无效但完整性通过的归档隔离出正常统计层", Stats_SignatureLayering));
             list.Add(new KeyValuePair<string, Action>("归档统计：复核人计入执行统计；执行人时间跨归档正确合并", Stats_ReviewExecutor_TimeMerge));
             list.Add(new KeyValuePair<string, Action>("归档统计：机台按任务+机台文本组合识别不按名称合并；空项目/空机台归类不丢弃", Stats_Machine_Project_Identity));
+            list.Add(new KeyValuePair<string, Action>("归档统计：缺少机台标识时按归档文件隔离，不自动去重", Stats_MissingMachine_Identity));
+            list.Add(new KeyValuePair<string, Action>("归档统计：members.json 缺失时仍保留 history 执行人", Stats_MergeExecutors_WithoutMembersPayload));
             list.Add(new KeyValuePair<string, Action>("归档统计：口径规则单元校验（完成率分母/去重键/人员键/签名分层）", Stats_Rules_Unit));
         }
 
@@ -602,6 +604,48 @@ namespace FieldCommissioningLog.Tests
         private static List<ArchiveStatsEntry> aggLatest(ArchiveStatisticsService svc, List<ArchiveStatsEntry> entries)
         {
             return svc.Aggregate(entries, true).LatestPerTask;
+        }
+
+        private static void Stats_MissingMachine_Identity()
+        {
+            var a = new ArchiveStatsEntry
+            {
+                TaskNo = "T-1", ExporterUserId = "u1", MachineName = ArchiveStatsRules.NoMachine,
+                FilePath = @"C:\\archives\\a.fclogx", IntegrityOk = true, Parsed = true
+            };
+            var b = new ArchiveStatsEntry
+            {
+                TaskNo = "T-1", ExporterUserId = "u1", MachineName = ArchiveStatsRules.NoMachine,
+                FilePath = @"C:\\archives\\b.fclogx", IntegrityOk = true, Parsed = true
+            };
+            AssertEx.True(a.DedupKey != b.DedupKey, "机台标识缺失时不同归档不得因任务编号/导出人相同而去重");
+            AssertEx.True(ArchiveStatsRules.MachineIdentity(a) != ArchiveStatsRules.MachineIdentity(b),
+                "机台标识缺失时不同归档必须保持独立身份");
+            var svc = new ArchiveStatisticsService(null, null);
+            var aggregate = svc.Aggregate(new List<ArchiveStatsEntry> { a, b }, true);
+            AssertEx.Equal(2, aggregate.Counted.Count, "无法识别机台身份时逐份归档计数");
+            AssertEx.Equal(0, aggregate.ExcludedByDedup.Count);
+        }
+
+        private static void Stats_MergeExecutors_WithoutMembersPayload()
+        {
+            var entry = new ArchiveStatsEntry
+            {
+                HasMemberPayload = false,
+                Executors = new List<ArchiveStatsExecutor>
+                {
+                    new ArchiveStatsExecutor
+                    {
+                        Name = "张三", EmployeeNo = "E8001", ActionCount = 2,
+                        FirstActionText = "2026-12-31 09:00:00",
+                        LastActionText = "2026-12-31 09:10:00"
+                    }
+                }
+            };
+            var merged = new ArchiveStatisticsService(null, null).MergeExecutors(new[] { entry });
+            AssertEx.Equal(1, merged.Count, "members.json 是可选载荷，不能阻断 history 中已识别的执行人");
+            AssertEx.Equal("张三", merged[0].Name);
+            AssertEx.Equal(2, merged[0].ActionCount);
         }
 
         private static void Stats_Rules_Unit()
