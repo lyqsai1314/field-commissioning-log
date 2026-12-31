@@ -158,8 +158,8 @@ namespace FieldCommissioningLog.Services
         }
 
         /// <summary>
-        /// 解析数据目录：默认 EXE 同级 FieldLog_Data；不可写时使用用户配置的位置；
-        /// 仍不可用则调用 askFolder 让用户选择可写目录并保存。返回 null 表示用户取消。
+        /// 解析数据目录：已有用户配置时优先使用已保存位置；仅首次运行使用 EXE 同级 FieldLog_Data。
+        /// 已保存位置不可用时要求用户重新定位并持久化设置。返回 null 表示用户取消或无法安全保存配置。
         /// </summary>
         public static AppPaths Resolve(AppSettings settings, Func<string, string> askFolder, out string error)
         {
