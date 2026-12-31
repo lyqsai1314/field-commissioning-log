@@ -33,6 +33,30 @@ namespace FieldCommissioningLog.Services
             _time = time ?? new TimeService(db);
         }
 
+        /// <summary>局部兼容历史归档 TaskFields，避免全局修改 JsonHelper 的序列化行为。</summary>
+        private static List<KeyValuePair<string, string>> ParseTaskFieldsRaw(string taskJson)
+        {
+            var fields = new List<KeyValuePair<string, string>>();
+            if (string.IsNullOrWhiteSpace(taskJson)) return fields;
+            var root = JsonHelper.DeserializeDict(taskJson);
+            object raw;
+            if (root == null || !root.TryGetValue("TaskFields", out raw) || raw == null) return fields;
+            var items = raw as System.Collections.IEnumerable;
+            if (items == null) return fields;
+            foreach (var item in items)
+            {
+                var pair = item as Dictionary<string, object>;
+                if (pair == null) continue;
+                object key, value;
+                pair.TryGetValue("Key", out key);
+                pair.TryGetValue("Value", out value);
+                fields.Add(new KeyValuePair<string, string>(
+                    key == null ? string.Empty : Convert.ToString(key),
+                    value == null ? string.Empty : Convert.ToString(value)));
+            }
+            return fields;
+        }
+
         private static string FieldOr(IList<KeyValuePair<string, string>> fields, params string[] keys)
         {
             foreach (var k in keys)
@@ -75,7 +99,7 @@ namespace FieldCommissioningLog.Services
             return _db.Write((conn, tx) =>
             {
                 var credit = _time.CaptureForWrite(conn, tx);
-                var f = taskPayload != null ? taskPayload.TaskFields : null;
+                var f = ParseTaskFieldsRaw(verify.TaskJson);
                 string baseNo = (verify.TaskNo ?? (taskPayload != null ? taskPayload.TaskNo : null) ?? "归档任务").Trim();
                 if (baseNo.Length == 0) baseNo = "归档任务";
                 string taskNo = baseNo + "-副本";
