@@ -350,15 +350,26 @@ namespace FieldCommissioningLog.Views
 
             var machinePanel = Panel("项目内机台", Text("按任务编号与机台文本组合识别；无法确认身份的归档不会被自动合并。", MutedBrush, 11));
             var machines = rows.Where(IsMachineIdentified).GroupBy(x => x.MachineIdentity, StringComparer.Ordinal)
-                .Select(g => new { Entry = g.OrderByDescending(ArchiveStatsRules.VersionSortKey).First(), Archives = g.Count() })
-                .OrderBy(x => x.Entry.MachineName, StringComparer.OrdinalIgnoreCase).ToList();
+                .Select(g => new
+                {
+                    Entry = g.OrderByDescending(ArchiveStatsRules.VersionSortKey).First(),
+                    Archives = g.Count(),
+                    Active = g.Sum(x => x.ActiveItems),
+                    Completed = g.Sum(x => x.Completed),
+                    NotCompleted = g.Sum(x => x.NotCompleted),
+                    Abnormal = g.Sum(x => x.Abnormal),
+                    NotApplicable = g.Sum(x => x.NotApplicable)
+                })
+                .OrderByDescending(x => x.Abnormal + x.NotCompleted)
+                .ThenBy(x => x.Entry.MachineName, StringComparer.OrdinalIgnoreCase).ToList();
             if (machines.Count == 0) AddPanelChild(machinePanel, Empty("该项目暂无可识别机台"));
             foreach (var machine in machines)
             {
                 var e = machine.Entry;
-                AddPanelChild(machinePanel, CompactRow(e.MachineName,
-                    e.TaskNo + " · " + machine.Archives + " 份有效归档 · 完成 " + e.Completed + " · 未完成 " + e.NotCompleted + " · 异常 " + e.Abnormal,
-                    AccentBrush, delegate { ShowArchiveList("项目机台归档 · " + e.MachineName, "当前显示该项目中该机台的有效归档；机台整体体检在阶段五实现。", rows.Where(x => x.MachineIdentity == e.MachineIdentity)); }));
+                int? machineRate = ArchiveStatsRules.CompletionRate(machine.Active, machine.Completed, machine.NotApplicable);
+                AddPanelChild(machinePanel, ProjectRow(e.MachineName, machine.Archives, machine.Completed,
+                    machine.Active, machineRate, machine.Abnormal, machine.NotCompleted,
+                    delegate { ShowArchiveList("项目机台归档 · " + e.MachineName, "按该机台的有效归档视图汇总；机台整体体检报告在阶段五实现。", rows.Where(x => x.MachineIdentity == e.MachineIdentity)); }));
             }
             _content.Children.Add(machinePanel);
 
