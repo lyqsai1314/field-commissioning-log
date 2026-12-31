@@ -764,7 +764,7 @@ namespace FieldCommissioningLog.Views
                 CornerRadius = new CornerRadius(10), Padding = new Thickness(17, 14, 17, 13),
                 Margin = new Thickness(0, 0, 12, 0), Child = stack
             };
-            return ActionSurface(card, action, false);
+            return action == null ? (UIElement)card : ActionSurface(card, action, false);
         }
 
         private static void AddPanelChild(Border panel, UIElement child)
