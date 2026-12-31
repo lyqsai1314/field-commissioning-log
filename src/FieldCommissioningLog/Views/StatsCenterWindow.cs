@@ -411,21 +411,30 @@ namespace FieldCommissioningLog.Views
             }
             _content.Children.Add(personStatus);
 
-            var projectPanel = Panel("参与项目", Text("按实际执行事件所在归档归类。", MutedBrush, 11));
-            foreach (var name in person.ProjectNames)
-                AddPanelChild(projectPanel, CompactRow(name, "点击查看项目状态与机台分布", AccentBrush,
-                    delegate { RenderProjectDetail(name); }));
+            var projectPanel = Panel("参与项目分布", Text("按本人实际执行/复核事件次数统计。点击项目查看项目整体状态和机台分布。", MutedBrush, 11));
+            var projectActivity = machines.GroupBy(x => x.ProjectName, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new { Name = g.Key, Actions = g.Sum(x => x.ActionCount) })
+                .OrderByDescending(x => x.Actions).ToList();
+            int maxProjectActions = projectActivity.Count == 0 ? 0 : projectActivity.Max(x => x.Actions);
+            if (projectActivity.Count == 0) AddPanelChild(projectPanel, Empty("暂无可统计的项目参与记录"));
+            foreach (var item in projectActivity)
+            {
+                string name = item.Name;
+                AddPanelChild(projectPanel, ActivityRow(name, item.Actions, maxProjectActions,
+                    item.Actions + " 次执行/复核", delegate { RenderProjectDetail(name); }));
+            }
             _content.Children.Add(projectPanel);
 
-            var machinePanel = Panel("个人 × 机台执行汇总", Text("以下仅表示该人员在对应机台上的执行/复核活动，不代表机台整体检查结果。", MutedBrush, 11));
+            var machinePanel = Panel("个人 × 机台执行分布", Text("以下仅表示该人员在对应机台上的执行/复核活动，不代表机台整体检查结果。", MutedBrush, 11));
+            int maxMachineActions = machines.Count == 0 ? 0 : machines.Max(x => x.ActionCount);
             if (machines.Count == 0) AddPanelChild(machinePanel, Empty("暂无个人机台记录"));
             foreach (var machine in machines)
             {
                 var captured = machine;
-                AddPanelChild(machinePanel, CompactRow(captured.MachineName ?? "机台未记录",
+                AddPanelChild(machinePanel, ActivityRow(captured.MachineName ?? "机台未记录", captured.ActionCount, maxMachineActions,
                     captured.ProjectName + " · " + captured.ActionCount + " 次执行/复核 · " + captured.SourceArchiveCount
                     + " 份来源归档 · 最近 " + (captured.LastActionText ?? "时间未记录"),
-                    AccentBrush, delegate { RenderPersonMachineDetail(personKey, captured.MachineIdentity); }));
+                    delegate { RenderPersonMachineDetail(personKey, captured.MachineIdentity); }));
             }
             _content.Children.Add(machinePanel);
         }
@@ -566,6 +575,35 @@ namespace FieldCommissioningLog.Views
             Grid.SetColumn(right, 1);
             grid.Children.Add(right);
             return ActionSurface(grid, action, false);
+        }
+
+        private static UIElement ActivityRow(string title, int count, int maxCount, string detail, Action action)
+        {
+            var grid = new Grid { Margin = new Thickness(0, 11, 0, 0) };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var left = new StackPanel();
+            left.Children.Add(Text(title, TextBrush, 12, FontWeights.SemiBold));
+            left.Children.Add(Text(detail, MutedBrush, 10));
+            var track = new Border
+            {
+                Background = Brush("#EEF1F5"), CornerRadius = new CornerRadius(4),
+                Height = 7, Width = 250, HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 7, 0, 0)
+            };
+            track.Child = new Border
+            {
+                Background = AccentBrush, CornerRadius = new CornerRadius(4), Height = 7,
+                Width = maxCount > 0 ? 250.0 * Math.Max(0, count) / maxCount : 0,
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
+            left.Children.Add(track);
+            grid.Children.Add(left);
+            var value = Text(count.ToString("N0"), AccentBrush, 15, FontWeights.SemiBold);
+            value.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(value, 1);
+            grid.Children.Add(value);
+            return ActionSurface(grid, action, count <= 0);
         }
 
         private static UIElement CompactRow(string title, string detail, Brush accent, Action action = null)
