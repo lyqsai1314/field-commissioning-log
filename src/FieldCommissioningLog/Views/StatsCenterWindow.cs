@@ -340,11 +340,11 @@ namespace FieldCommissioningLog.Views
             var status = Panel("项目检查状态", Text("状态来源为项目下有效归档的导出人视图，不代表单个执行人的个人完成率。", MutedBrush, 11));
             if (project != null)
             {
-                AddStatusBar(status, "完成", project.Completed, project.ActiveItems, SuccessBrush, delegate { ShowArchiveList("项目完成归档", "项目中包含完成项的归档。", rows.Where(x => x.Completed > 0)); });
-                AddStatusBar(status, "未完成", project.NotCompleted, project.ActiveItems, WarningBrush, delegate { ShowArchiveList("项目未完成归档", "项目中包含未完成项的归档。", rows.Where(x => x.NotCompleted > 0)); });
-                AddStatusBar(status, "异常", project.Abnormal, project.ActiveItems, DangerBrush, delegate { ShowArchiveList("项目异常归档", "项目中包含异常项的归档。", rows.Where(x => x.Abnormal > 0)); });
-                AddStatusBar(status, "不适用", project.NotApplicable, project.ActiveItems, Brush("#8C83B8"), delegate { ShowArchiveList("项目不适用归档", "不适用不计入完成率分母。", rows.Where(x => x.NotApplicable > 0)); });
-                AddStatusBar(status, "未记录", project.NotRecorded, project.ActiveItems, NeutralBrush, delegate { ShowArchiveList("项目未记录归档", "项目中包含未记录项的归档。", rows.Where(x => x.NotRecorded > 0)); });
+                AddStatusBar(status, "完成", project.Completed, project.ActiveItems, SuccessBrush, delegate { ShowArchiveList("项目完成归档", "项目中包含完成项的归档。", rows.Where(x => x.Completed > 0), delegate { RenderProjectDetail(projectName); }); });
+                AddStatusBar(status, "未完成", project.NotCompleted, project.ActiveItems, WarningBrush, delegate { ShowArchiveList("项目未完成归档", "项目中包含未完成项的归档。", rows.Where(x => x.NotCompleted > 0), delegate { RenderProjectDetail(projectName); }); });
+                AddStatusBar(status, "异常", project.Abnormal, project.ActiveItems, DangerBrush, delegate { ShowArchiveList("项目异常归档", "项目中包含异常项的归档。", rows.Where(x => x.Abnormal > 0), delegate { RenderProjectDetail(projectName); }); });
+                AddStatusBar(status, "不适用", project.NotApplicable, project.ActiveItems, Brush("#8C83B8"), delegate { ShowArchiveList("项目不适用归档", "不适用不计入完成率分母。", rows.Where(x => x.NotApplicable > 0), delegate { RenderProjectDetail(projectName); }); });
+                AddStatusBar(status, "未记录", project.NotRecorded, project.ActiveItems, NeutralBrush, delegate { ShowArchiveList("项目未记录归档", "项目中包含未记录项的归档。", rows.Where(x => x.NotRecorded > 0), delegate { RenderProjectDetail(projectName); }); });
             }
             _content.Children.Add(status);
 
@@ -369,7 +369,7 @@ namespace FieldCommissioningLog.Views
                 int? machineRate = ArchiveStatsRules.CompletionRate(machine.Active, machine.Completed, machine.NotApplicable);
                 AddPanelChild(machinePanel, ProjectRow(e.MachineName, machine.Archives, machine.Completed,
                     machine.Active, machineRate, machine.Abnormal, machine.NotCompleted,
-                    delegate { ShowArchiveList("项目机台归档 · " + e.MachineName, "按该机台的有效归档视图汇总；机台整体体检报告在阶段五实现。", rows.Where(x => x.MachineIdentity == e.MachineIdentity)); }));
+                    delegate { ShowArchiveList("项目机台归档 · " + e.MachineName, "按该机台的有效归档视图汇总；机台整体体检报告在阶段五实现。", rows.Where(x => x.MachineIdentity == e.MachineIdentity), delegate { RenderProjectDetail(projectName); }); }));
             }
             _content.Children.Add(machinePanel);
 
@@ -711,7 +711,7 @@ namespace FieldCommissioningLog.Views
             return template;
         }
 
-        private void ShowArchiveList(string title, string description, IEnumerable<ArchiveStatsEntry> source)
+        private void ShowArchiveList(string title, string description, IEnumerable<ArchiveStatsEntry> source, Action returnAction = null)
         {
             var rows = (source ?? Enumerable.Empty<ArchiveStatsEntry>())
                 .Where(e => e != null && !string.IsNullOrWhiteSpace(e.FilePath))
@@ -722,7 +722,7 @@ namespace FieldCommissioningLog.Views
 
             _content.Children.Clear();
             var top = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
-            top.Children.Add(ActionButton("← 返回总览", false, delegate { RenderOverview(); }));
+            top.Children.Add(ActionButton("← 返回上一级", false, delegate { if (returnAction != null) returnAction(); else RenderOverview(); }));
             top.Children.Add(Text(title, TextBrush, 19, FontWeights.SemiBold));
             top.Children.Add(Text(description, MutedBrush, 12));
             top.Children.Add(Text("共 " + rows.Count + " 份归档 · 点击单条记录可打开只读详情", MutedBrush, 11));
