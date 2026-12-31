@@ -138,7 +138,7 @@ namespace FieldCommissioningLog.Services
                                 FileText = update.FileText, Remark = update.Remark,
                                 IsTimeAnomaly = update.IsTimeAnomaly,
                                 FilePath = source.FilePath, ArchiveTime = source.ExportTimeText
-                            })).OrderByDescending(x => x.TimeText).ToList(),
+                            })).ToList(),
                         Issues = sources.SelectMany(source => (source.Issues ?? new List<ReportIssueRow>())
                             .Where(issue => issue != null)
                             .Select(issue => new MachineHealthIssueRow
