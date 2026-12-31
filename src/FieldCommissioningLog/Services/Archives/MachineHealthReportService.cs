@@ -125,7 +125,7 @@ namespace FieldCommissioningLog.Services
                         HealthStatus = status,
                         LatestArchiveTime = sources[0].ExportTimeText ?? "时间未记录",
                         Sources = sources,
-                        Updates = sources.SelectMany(source => (source.Updates ?? new List<ReportUpdateRow>())
+                        Updates = OrderUpdatesNewestFirst(sources.SelectMany(source => (source.Updates ?? new List<ReportUpdateRow>())
                             .Where(update => update != null)
                             .Select(update => new MachineHealthUpdateRow
                             {
@@ -138,7 +138,7 @@ namespace FieldCommissioningLog.Services
                                 FileText = update.FileText, Remark = update.Remark,
                                 IsTimeAnomaly = update.IsTimeAnomaly,
                                 FilePath = source.FilePath, ArchiveTime = source.ExportTimeText
-                            })).ToList(),
+                            }))),
                         Issues = sources.SelectMany(source => (source.Issues ?? new List<ReportIssueRow>())
                             .Where(issue => issue != null)
                             .Select(issue => new MachineHealthIssueRow
