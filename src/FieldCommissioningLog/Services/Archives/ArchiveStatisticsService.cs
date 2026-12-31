@@ -163,7 +163,7 @@ namespace FieldCommissioningLog.Services
             if (!e.TaskNoRecognized || string.IsNullOrWhiteSpace(e.MachineName)
                 || string.Equals(e.MachineName, NoMachine, StringComparison.Ordinal))
                 return "archive|" + ArchiveFileIdentity(e);
-            return "machine|" + e.TaskNo + "|" + e.MachineName.Trim().ToUpperInvariant();
+            return "machine|" + e.TaskNo.Trim().ToUpperInvariant() + "|" + e.MachineName.Trim().ToUpperInvariant();
         }
 
         private static string ArchiveFileIdentity(ArchiveStatsEntry e)
@@ -196,7 +196,7 @@ namespace FieldCommissioningLog.Services
             string exporter = !string.IsNullOrWhiteSpace(e.ExporterUserId)
                 ? "u:" + e.ExporterUserId
                 : "n:" + (e.ExporterName ?? string.Empty) + "|" + (e.ExporterEmployeeNo ?? string.Empty);
-            return e.TaskNo + "|" + exporter + "|" + e.MachineName.Trim().ToUpperInvariant();
+            return e.TaskNo.Trim().ToUpperInvariant() + "|" + exporter + "|" + e.MachineName.Trim().ToUpperInvariant();
         }
 
         /// <summary>
