@@ -593,6 +593,8 @@ namespace FieldCommissioningLog.Services
             string stage = Path.Combine(_paths.BackupsDir, ".restore-stage-" + Guid.NewGuid().ToString("N"));
             string oldAtt = Path.Combine(_paths.DataDir, "Attachments.old-" + Guid.NewGuid().ToString("N"));
             string attDir = _paths.AttachmentsDir;
+            string oldArchives = Path.Combine(_paths.DataDir, "Archives.old-" + Guid.NewGuid().ToString("N"));
+            string archivesDir = _paths.ArchivesDir;
 
             // ② 解包到受控暂存目录
             try
@@ -611,6 +613,7 @@ namespace FieldCommissioningLog.Services
             }
             string stagedDb = Path.Combine(stage, "database", "fieldlog.db");
             string stagedAtt = Path.Combine(stage, "attachments");
+            string stagedArchives = Path.Combine(stage, "archives");
 
             // ③ 对当前数据创建保护性完整备份（允许当前附件已有异常，保证任何情况下都能回滚）
             string protective;
@@ -635,6 +638,9 @@ namespace FieldCommissioningLog.Services
             bool movedOld = false;
             bool placedNew = false;
             bool rolledBackAtt = false;
+            bool movedOldArchives = false;
+            bool placedNewArchives = false;
+            bool rolledBackArchives = false;
             try
             {
                 if (FaultBeforeFullRestore != null) FaultBeforeFullRestore(packagePath);
@@ -648,6 +654,16 @@ namespace FieldCommissioningLog.Services
                 if (Directory.Exists(stagedAtt)) Directory.Move(stagedAtt, attDir);
                 else Directory.CreateDirectory(attDir);
                 placedNew = true;
+
+                // 正式归档目录与附件目录一并切换，保证数据库中的归档路径仍可用。
+                if (Directory.Exists(archivesDir))
+                {
+                    Directory.Move(archivesDir, oldArchives);
+                    movedOldArchives = true;
+                }
+                if (Directory.Exists(stagedArchives)) Directory.Move(stagedArchives, archivesDir);
+                else Directory.CreateDirectory(archivesDir);
+                placedNewArchives = true;
 
                 if (FaultDuringFullRestore != null) FaultDuringFullRestore(packagePath);
 
@@ -682,6 +698,7 @@ namespace FieldCommissioningLog.Services
 
                 // 成功后清理旧附件与暂存目录
                 TryDeleteDirectory(oldAtt);
+                TryDeleteDirectory(oldArchives);
                 TryDeleteDirectory(stage);
                 return result;
             }
@@ -706,6 +723,16 @@ namespace FieldCommissioningLog.Services
                     {
                         Directory.Move(oldAtt, attDir);
                         rolledBackAtt = true;
+                    }
+                    if (placedNewArchives)
+                    {
+                        if (Directory.Exists(archivesDir)) Directory.Delete(archivesDir, true);
+                        placedNewArchives = false;
+                    }
+                    if (movedOldArchives && Directory.Exists(oldArchives) && !Directory.Exists(archivesDir))
+                    {
+                        Directory.Move(oldArchives, archivesDir);
+                        rolledBackArchives = true;
                     }
                     // 回滚数据库：从保护性完整备份包提取数据库快照并写回
                     string rbDb = Path.Combine(stage, "rollback_protective.db");
@@ -737,7 +764,8 @@ namespace FieldCommissioningLog.Services
                 else
                 {
                     string keepOldAtt = (movedOld && !rolledBackAtt) ? oldAtt : null;
-                    string steps = BuildFullManualRecoverySteps(protective, packagePath, keepOldAtt);
+                    string keepOldArchives = (movedOldArchives && !rolledBackArchives) ? oldArchives : null;
+                    string steps = BuildFullManualRecoverySteps(protective, packagePath, keepOldAtt, keepOldArchives);
                     result.CurrentStateText =
                         "回滚未完成：当前数据库或附件库可能处于不完整状态。" +
                         "（目标完整备份：" + packagePath + "；恢复前保护性完整备份：" + protective + "）";
@@ -759,7 +787,7 @@ namespace FieldCommissioningLog.Services
             try { if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
         }
 
-        private static string BuildFullManualRecoverySteps(string protectivePackage, string backupPath, string oldAttachmentsDir)
+        private static string BuildFullManualRecoverySteps(string protectivePackage, string backupPath, string oldAttachmentsDir, string oldArchivesDir)
         {
             var lines = new List<string>
             {
@@ -770,7 +798,9 @@ namespace FieldCommissioningLog.Services
             };
             if (!string.IsNullOrEmpty(oldAttachmentsDir))
                 lines.Add("   也可把保留的旧附件目录 " + oldAttachmentsDir + " 改名为 FieldLog_Data\\Attachments；");
-            lines.Add("5. 重新启动程序，使用恢复前的账号登录，确认任务/清单/历史/附件均可打开；");
+            if (!string.IsNullOrEmpty(oldArchivesDir))
+                lines.Add("   旧正式归档目录保留在 " + oldArchivesDir + "，必要时可改名恢复为 FieldLog_Data\\Archives；");
+            lines.Add("5. 重新启动程序，使用恢复前的账号登录，确认任务/清单/历史/附件/正式归档均可打开；");
             lines.Add("6. 若保护性备份包不可用，可尝试目标完整备份包：" + backupPath + "（注意其为更早时点的数据）；");
             lines.Add("7. 仍无法恢复时，请保留 FieldLog_Data 目录、上述备份包与程序 Logs 目录一并交给管理员排查。");
             return string.Join("\n", lines);
