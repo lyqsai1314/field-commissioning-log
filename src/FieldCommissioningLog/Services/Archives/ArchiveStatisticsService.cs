@@ -33,8 +33,10 @@ namespace FieldCommissioningLog.Services
         public string IntegrityText { get; set; }
         public string SignatureStatus { get; set; }
         public string SignatureText { get; set; }
+        /// <summary>已携带签名但未通过完整验证（无效/不受信任/过期/验证失败）：隔离出正常统计层，不与可信来源混计。</summary>
+        public bool HasSignatureRisk { get { return ArchiveStatsRules.IsSignatureRisk(SignatureStatus); } }
         public List<string> Problems { get; set; }
-        /// <summary>载荷 JSON 是否全部解析成功（失败时不参与统计，只进失败列表）。</summary>
+        /// <summary>必需载荷（task/checklist/history）解析成功；缺失/为空/JSON null 均视为结构不完整（false 时不参与统计）。</summary>
         public bool Parsed { get; set; }
         /// <summary>状态计数来源：true=task.json Stats（导出人有效视图）；false=逐条解析 checklist（旧数据兜底）。</summary>
         public bool FromPayloadStats { get; set; }
@@ -136,7 +138,7 @@ namespace FieldCommissioningLog.Services
             return no.Length > 0 ? n + "|" + no : n;
         }
 
-        /// <summary>统计版本去重键：任务编号 + 导出人；任务编号未识别时不合并（按文件隔离）。</summary>
+        /// <summary>统计版本去重键：任务编号 + 机台文本 + 导出人（与机台识别口径一致：同任务编号不同机台不合并）；任务编号未识别时按文件隔离。</summary>
         public static string DedupKey(ArchiveStatsEntry e)
         {
             if (e == null) return Guid.NewGuid().ToString("N");
@@ -144,7 +146,20 @@ namespace FieldCommissioningLog.Services
             string exporter = !string.IsNullOrWhiteSpace(e.ExporterUserId)
                 ? "u:" + e.ExporterUserId
                 : "n:" + (e.ExporterName ?? string.Empty) + "|" + (e.ExporterEmployeeNo ?? string.Empty);
-            return e.TaskNo + "|" + exporter;
+            return e.TaskNo + "|" + exporter + "|" + (e.MachineName ?? NoMachine);
+        }
+
+        /// <summary>
+        /// 签名状态分层（阶段 2 口径）：已携带签名但未通过完整验证（无效/证书不受信任/证书过期/验证失败）
+        /// → 归档隔离出正常统计层（SignatureRisk），不得与可信来源混计；
+        /// 未提供签名（NotProvided，当前允许使用）与签名有效（Valid）→ 正常统计层，仅在界面标注签名状态。
+        /// </summary>
+        public static bool IsSignatureRisk(string signatureStatus)
+        {
+            return signatureStatus == ArchiveSignatureStatus.Invalid
+                || signatureStatus == ArchiveSignatureStatus.Untrusted
+                || signatureStatus == ArchiveSignatureStatus.Expired
+                || signatureStatus == ArchiveSignatureStatus.Error;
         }
 
         /// <summary>
@@ -187,15 +202,18 @@ namespace FieldCommissioningLog.Services
     {
         /// <summary>全部归档条目（含校验失败与解析失败，用于失败列表展示）。</summary>
         public List<ArchiveStatsEntry> All { get; set; }
-        /// <summary>完整性与解析均通过、可参与统计的条目。</summary>
+        /// <summary>完全可信：完整性通过、必需载荷解析成功、无签名风险（未签名或签名有效）→ 参与正常统计。</summary>
         public List<ArchiveStatsEntry> Trusted { get; set; }
-        /// <summary>去重后实际计入统计的条目（同一任务+同一导出人只计最新一份）。</summary>
+        /// <summary>签名风险层：完整性通过、载荷可解析，但已携带签名且验签未通过（无效/不受信任/过期/验证失败）。
+        /// 哈希完整性通过只证明内容未被改动，不证明来源身份；该层与可信来源分开，不计入正常统计。</summary>
+        public List<ArchiveStatsEntry> SignatureRisk { get; set; }
+        /// <summary>去重后实际计入统计的条目（同一任务+机台+导出人只计最新一份）。</summary>
         public List<ArchiveStatsEntry> Counted { get; set; }
         /// <summary>因去重被排除的历史版本（明细仍可查）。</summary>
         public List<ArchiveStatsEntry> ExcludedByDedup { get; set; }
         /// <summary>完整性校验或解析失败、被排除出正常统计的条目（单独提示）。</summary>
         public List<ArchiveStatsEntry> Failed { get; set; }
-        /// <summary>按任务编号取每个任务最新一份（人员执行统计防重复累计的口径）。</summary>
+        /// <summary>按任务编号+机台取每台机最新一份（人员执行统计防重复累计的口径）。</summary>
         public List<ArchiveStatsEntry> LatestPerTask { get; set; }
 
         // 视图层合计（Counted 求和；注意：同一任务不同导出人的视图累加，清单条目会按视图重复，展示层必须标注口径）
@@ -212,6 +230,7 @@ namespace FieldCommissioningLog.Services
         {
             All = new List<ArchiveStatsEntry>();
             Trusted = new List<ArchiveStatsEntry>();
+            SignatureRisk = new List<ArchiveStatsEntry>();
             Counted = new List<ArchiveStatsEntry>();
             ExcludedByDedup = new List<ArchiveStatsEntry>();
             Failed = new List<ArchiveStatsEntry>();
@@ -276,20 +295,28 @@ namespace FieldCommissioningLog.Services
                     return entry; // 校验失败：不解析载荷，不参与统计
                 }
 
+                // 载荷分层（阶段 2 口径）：
+                // 必需载荷 task/checklist/history —— 缺失、为空或 JSON null 都视为结构不完整（Parsed=false，进失败层）；
+                // 可选载荷 members/updates/issues —— 缺失按兼容规则处理（计数按 0 / 人员信息标注不完整），其余统计继续。
                 var parseProblems = new List<string>();
-                var task = Parse<ArchiveTaskPayload>(rv.TaskJson, "task.json", parseProblems);
-                var checklist = Parse<ArchiveChecklistPayload>(rv.ChecklistJson, "checklist.json", parseProblems);
-                var history = Parse<ArchiveHistoryPayload>(rv.HistoryJson, "history.json", parseProblems);
-                var members = Parse<ArchiveMembersPayload>(rv.MembersJson, "members.json", parseProblems);
-                var updates = Parse<ArchiveUpdatesPayload>(rv.UpdatesJson, "updates.json", parseProblems);
-                var issues = Parse<ArchiveIssuesPayload>(rv.IssuesJson, "issues.json", parseProblems);
+                var optionalNotes = new List<string>();
+                var task = Parse<ArchiveTaskPayload>(rv.TaskJson, "task.json", parseProblems, true);
+                var checklist = Parse<ArchiveChecklistPayload>(rv.ChecklistJson, "checklist.json", parseProblems, true);
+                var history = Parse<ArchiveHistoryPayload>(rv.HistoryJson, "history.json", parseProblems, true);
+                var members = Parse<ArchiveMembersPayload>(rv.MembersJson, "members.json", parseProblems, false);
+                var updates = Parse<ArchiveUpdatesPayload>(rv.UpdatesJson, "updates.json", parseProblems, false);
+                var issues = Parse<ArchiveIssuesPayload>(rv.IssuesJson, "issues.json", parseProblems, false);
                 if (parseProblems.Count > 0)
                 {
                     entry.Parsed = false;
                     entry.Problems.AddRange(parseProblems);
                     return entry;
                 }
-                entry.Parsed = true; // 全部载荷解析成功，可参与统计
+                entry.Parsed = true; // 必需载荷全部解析成功，可参与统计
+                if (members == null) optionalNotes.Add("members.json 缺失或为空：人员信息按不完整处理，其余统计继续");
+                if (updates == null) optionalNotes.Add("updates.json 缺失或为空：软件更新记录按 0 条处理");
+                if (issues == null) optionalNotes.Add("issues.json 缺失或为空：问题记录按 0 条处理");
+                entry.Problems.AddRange(optionalNotes);
 
                 // 归档身份（归档编号来自 manifest / task.json，不使用任务编号兜底）
                 if (rv.Manifest != null)
@@ -392,13 +419,16 @@ namespace FieldCommissioningLog.Services
             return entry;
         }
 
-        /// <summary>按阶段 2 口径聚合：排除失败 → 去重 → 合计。</summary>
+        /// <summary>按阶段 2 口径聚合：签名分层 → 排除失败 → 去重 → 合计。</summary>
         public ArchiveStatsAggregate Aggregate(List<ArchiveStatsEntry> entries, bool onlyLatest = true)
         {
             var agg = new ArchiveStatsAggregate();
             if (entries == null) return agg;
             agg.All = entries.ToList();
-            agg.Trusted = entries.Where(e => e.IntegrityOk && e.Parsed).ToList();
+            // 分层规则：完整性失败或必需载荷缺失 → Failed；签名已携带但验签未通过 → SignatureRisk（隔离，不与可信来源混计）；
+            // 其余（未签名或签名有效）→ Trusted，参与正常统计。哈希完整性通过 ≠ 来源身份可信，两层分开。
+            agg.Trusted = entries.Where(e => e.IntegrityOk && e.Parsed && !e.HasSignatureRisk).ToList();
+            agg.SignatureRisk = entries.Where(e => e.IntegrityOk && e.Parsed && e.HasSignatureRisk).ToList();
             agg.Failed = entries.Where(e => !(e.IntegrityOk && e.Parsed)).ToList();
 
             if (onlyLatest)
@@ -416,10 +446,11 @@ namespace FieldCommissioningLog.Services
                 agg.Counted = agg.Trusted.ToList();
             }
 
-            // 按任务取最新（人员执行统计口径：同一任务的事件集在各导出视图相同，只取最新一份防重复累计）
+            // 人员执行统计口径：按机台组合（任务编号+机台文本）取最新一份。
+            // 同一任务编号出现在不同机台（单机单装复用编号）时各机台事件集相互独立，必须都保留，不得按任务编号合并丢失；
+            // 同一机台任务的多导出视图事件集相同，只取最新一份防重复累计。
             agg.LatestPerTask = agg.Trusted
-                .Where(e => e.TaskNoRecognized)
-                .GroupBy(e => e.TaskNo, StringComparer.Ordinal)
+                .GroupBy(e => e.MachineIdentity, StringComparer.Ordinal)
                 .Select(g => g.OrderByDescending(ArchiveStatsRules.VersionSortKey).First())
                 .ToList();
 
@@ -437,7 +468,8 @@ namespace FieldCommissioningLog.Services
             return agg;
         }
 
-        /// <summary>合并人员执行记录（输入应为 LatestPerTask，避免同一任务多人导出导致重复累计）。</summary>
+        /// <summary>合并人员执行记录（输入应为 LatestPerTask，避免同一任务多人导出导致重复累计）。
+        /// 时间聚合：最早/最近执行时间取各归档记录中的最小/最大值（时间文本为定宽 yyyy-MM-dd HH:mm:ss，字典序即时间序）。</summary>
         public List<ArchiveStatsExecutor> MergeExecutors(IEnumerable<ArchiveStatsEntry> entries)
         {
             var map = new Dictionary<string, ArchiveStatsExecutor>(StringComparer.Ordinal);
@@ -460,6 +492,8 @@ namespace FieldCommissioningLog.Services
                         map[x.IdentityKey] = cur;
                     }
                     cur.ActionCount += x.ActionCount;
+                    cur.FirstActionText = EarlierTime(cur.FirstActionText, x.FirstActionText);
+                    cur.LastActionText = LaterTime(cur.LastActionText, x.LastActionText);
                 }
             }
             return map.Values.OrderByDescending(x => x.ActionCount).ToList();
@@ -516,19 +550,47 @@ namespace FieldCommissioningLog.Services
             var cur = executors.FirstOrDefault(x => ArchiveStatsRules.PersonKey(x.Name, x.EmployeeNo) == key);
             if (cur == null)
             {
-                cur = new ArchiveStatsExecutor { Name = name, EmployeeNo = employeeNo, FirstActionText = timeText };
+                cur = new ArchiveStatsExecutor { Name = name, EmployeeNo = employeeNo };
                 executors.Add(cur);
             }
             cur.ActionCount++;
-            if (!string.IsNullOrEmpty(timeText)) cur.LastActionText = timeText;
+            // 事件按遍历顺序到达，首末时间按时间文本比较维护（不依赖遍历顺序）；空时间不参与比较
+            cur.FirstActionText = EarlierTime(cur.FirstActionText, timeText);
+            cur.LastActionText = LaterTime(cur.LastActionText, timeText);
         }
 
-        private T Parse<T>(string json, string label, List<string> problems) where T : class
+        /// <summary>取较早的时间文本（定宽 yyyy-MM-dd HH:mm:ss 字典序即时间序；空值视为未知，返回另一个值）。</summary>
+        private static string EarlierTime(string a, string b)
         {
-            if (string.IsNullOrEmpty(json)) return null;
+            if (string.IsNullOrEmpty(a)) return b;
+            if (string.IsNullOrEmpty(b)) return a;
+            return string.CompareOrdinal(a, b) <= 0 ? a : b;
+        }
+
+        /// <summary>取较晚的时间文本（定宽 yyyy-MM-dd HH:mm:ss 字典序即时间序；空值视为未知，返回另一个值）。</summary>
+        private static string LaterTime(string a, string b)
+        {
+            if (string.IsNullOrEmpty(a)) return b;
+            if (string.IsNullOrEmpty(b)) return a;
+            return string.CompareOrdinal(a, b) >= 0 ? a : b;
+        }
+
+        /// <summary>
+        /// 解析单个载荷 JSON。required=true 时：内容缺失/为空/JSON null（反序列化得 null）都记录为问题，
+        /// 使必需载荷不完整的归档进入失败层而不是被当成解析成功。
+        /// </summary>
+        private T Parse<T>(string json, string label, List<string> problems, bool required) where T : class
+        {
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                if (required) problems.Add(label + " 缺失或为空（归档结构不完整）");
+                return null;
+            }
             try
             {
-                return JsonHelper.Deserialize<T>(json);
+                var value = JsonHelper.Deserialize<T>(json);
+                if (value == null && required) problems.Add(label + " 内容为空（JSON null），归档结构不完整");
+                return value;
             }
             catch (Exception ex)
             {
