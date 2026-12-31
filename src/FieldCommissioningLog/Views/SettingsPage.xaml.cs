@@ -22,6 +22,7 @@ namespace FieldCommissioningLog.Views
             public string TimeText { get; set; }
             public string KindText { get; set; }
             public string AttachmentCountText { get; set; }
+            public string ArchiveCountText { get; set; }
             public bool IsFullBackup { get; set; }
         }
 
@@ -78,21 +79,22 @@ namespace FieldCommissioningLog.Views
                     TimeText = b.ModifiedLocal.ToString("yyyy-MM-dd HH:mm:ss"),
                     KindText = b.KindText,
                     IsFullBackup = b.IsFullBackup,
-                    AttachmentCountText = b.IsFullBackup ? (b.AttachmentCount.HasValue ? b.AttachmentCount.Value.ToString() : "—") : "—（不含附件）"
+                    AttachmentCountText = b.IsFullBackup ? (b.AttachmentCount.HasValue ? b.AttachmentCount.Value.ToString() : "—") : "—（不含附件）",
+                    ArchiveCountText = b.IsFullBackup ? (b.ArchiveCount.HasValue ? b.ArchiveCount.Value.ToString() : "—") : "—"
                 }).ToList();
                 BackupGrid.ItemsSource = rows;
                 BackupGrid.SelectedItem = rows.FirstOrDefault(r => r.FilePath == selectPath) ?? rows.FirstOrDefault();
 
-                // 最近一次完整备份（数据库 + 附件）概览：时间、附件覆盖数量
+                // 最近一次完整备份（数据库 + 附件 + 正式归档）概览：时间与文件覆盖数量
                 var latestFull = rows.FirstOrDefault(r => r.IsFullBackup);
                 if (latestFull == null)
                 {
-                    BackupSummaryText.Text = "尚无完整备份（数据库 + 附件）：请点击“立即完整备份”";
+                    BackupSummaryText.Text = "尚无完整备份（数据库 + 附件 + 正式归档）：请点击“立即完整备份”";
                     BackupSummaryText.Foreground = UiBrushes.WarningFg;
                 }
                 else
                 {
-                    BackupSummaryText.Text = "最近完整备份：" + latestFull.TimeText + " · 包含 " + latestFull.AttachmentCountText + " 个附件 · " + latestFull.SizeText;
+                    BackupSummaryText.Text = "最近完整备份：" + latestFull.TimeText + " · " + latestFull.AttachmentCountText + " 个附件 · " + latestFull.ArchiveCountText + " 份正式归档 · " + latestFull.SizeText;
                     BackupSummaryText.Foreground = UiBrushes.SuccessFg;
                 }
             }
@@ -189,8 +191,8 @@ namespace FieldCommissioningLog.Views
                 LoadBackups(res.FilePath);
                 UpdateRestoreBtn();
                 ShowBackupResult(true,
-                    "完整备份成功：数据库 + 附件库（" + res.AttachmentCount + " 个附件）已通过完整性校验",
-                    "数据库一致性快照 + 完整附件库，逐文件完整性校验通过 · " + RowFactory.Size(res.FileSize),
+                    "完整备份成功：数据库 + 附件库（" + res.AttachmentCount + " 个附件）+ 正式归档库（" + res.ArchiveCount + " 份归档）已通过完整性校验",
+                    "数据库一致性快照 + 完整附件库 + 正式 .fclogx 归档库，逐文件完整性校验通过 · " + RowFactory.Size(res.FileSize),
                     res.FilePath);
                 Toast("完整备份完成：" + res.FileName);
             }
@@ -298,7 +300,7 @@ namespace FieldCommissioningLog.Views
                 if (res.Success)
                 {
                     string okText = row.IsFullBackup
-                        ? "恢复成功：已从完整备份恢复数据库与附件库（" + res.RestoredAttachmentCount + " 个附件）并通过完整性校验。\n\n" +
+                        ? "恢复成功：已从完整备份恢复数据库、附件库（" + res.RestoredAttachmentCount + " 个附件）与正式归档库（" + res.RestoredArchiveCount + " 份归档）并通过完整性校验。\n\n" +
                           (string.IsNullOrEmpty(res.AttachmentCheckText) ? "" : res.AttachmentCheckText + "\n\n") +
                           "恢复前保护性完整备份：" + Path.GetFileName(res.ProtectiveBackupPath)
                         : "恢复成功并通过完整性校验（仅数据库）。\n\n注意：该备份不包含附件，附件库未回滚。\n恢复前保护性备份：" + Path.GetFileName(res.ProtectiveBackupPath);
