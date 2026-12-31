@@ -428,44 +428,72 @@ namespace FieldCommissioningLog.Views
                     status.Children.Add(rateCard);
                     AddPanelChild(panel, status);
 
-                    AddPanelChild(panel, Text("来源归档（点击定位到归档详情）", TextBrush, 11, FontWeights.SemiBold));
+                    var sourceExpander = new Expander
+                    {
+                        Header = "来源归档（" + machine.Sources.Count + " 份）",
+                        IsExpanded = false,
+                        Margin = new Thickness(0, 12, 0, 0),
+                        Foreground = TextBrush,
+                        FontSize = 11
+                    };
+                    var sourceContent = new StackPanel();
                     foreach (var source in machine.Sources.Take(8))
                     {
                         var captured = source;
                         string line = captured.TaskNo + " · " + (captured.TaskName ?? "未命名任务") + " · "
                             + (captured.ProjectName ?? ArchiveStatsRules.NoProject) + " · " + (captured.ExportTimeText ?? "时间未记录")
                             + " · 完成 " + captured.Completed + " / 未完成 " + captured.NotCompleted + " / 异常 " + captured.Abnormal;
-                        AddPanelChild(panel, CompactRow(line, "有效归档视图 · " + machine.MachineName, AccentBrush,
+                        sourceContent.Children.Add(CompactRow(line, "有效归档视图 · " + machine.MachineName, AccentBrush,
                             delegate { OpenArchiveViewer(captured.FilePath); }));
                     }
                     if (machine.Sources.Count > 8)
-                        AddPanelChild(panel, Text("另有 " + (machine.Sources.Count - 8) + " 份来源归档，完整明细可在导出的 XLSX 中查看。", MutedBrush, 10));
+                        sourceContent.Children.Add(Text("另有 " + (machine.Sources.Count - 8) + " 份来源归档，完整明细可在导出的 XLSX 中查看。", MutedBrush, 10));
+                    sourceExpander.Content = sourceContent;
+                    AddPanelChild(panel, sourceExpander);
 
                     var updateRows = machine.Updates ?? new List<MachineHealthUpdateRow>();
                     if (updateRows.Count > 0)
                     {
-                        AddPanelChild(panel, Text("软件更新履历（" + updateRows.Count + " 条）", TextBrush, 11, FontWeights.SemiBold));
+                        var updateExpander = new Expander
+                        {
+                            Header = "软件更新履历（" + updateRows.Count + " 条）",
+                            IsExpanded = false,
+                            Margin = new Thickness(0, 7, 0, 0),
+                            Foreground = TextBrush,
+                            FontSize = 11
+                        };
+                        var updateContent = new StackPanel();
                         foreach (var update in updateRows.OrderByDescending(x => x.TimeText).Take(3))
                         {
+                            var capturedUpdate = update;
                             string updateTitle = (update.SoftwareName ?? "未命名软件")
                                 + (string.IsNullOrWhiteSpace(update.VersionText) ? "" : " · " + update.VersionText);
                             string updateDetail = (update.TimeText ?? "时间未记录") + " · "
                                 + (update.OperationText ?? "更新") + " · " + (update.OperatorText ?? "操作人未记录")
                                 + (string.IsNullOrWhiteSpace(update.ResultText) ? "" : " · " + update.ResultText);
-                            AddPanelChild(panel, CompactRow(updateTitle, updateDetail,
+                            updateContent.Children.Add(CompactRow(updateTitle, updateDetail,
                                 update.IsTimeAnomaly ? WarningBrush : MutedBrush,
-                                delegate { OpenArchiveViewer(update.FilePath); }));
+                                delegate { OpenArchiveViewer(capturedUpdate.FilePath); }));
                         }
                         if (updateRows.Count > 3)
-                            AddPanelChild(panel, Text("另有 " + (updateRows.Count - 3) + " 条更新记录，可在 XLSX「软件更新追踪」工作表查看。",
+                            updateContent.Children.Add(Text("另有 " + (updateRows.Count - 3) + " 条更新记录，可在 XLSX「软件更新追踪」工作表查看。",
                                 MutedBrush, 10));
+                        updateExpander.Content = updateContent;
+                        AddPanelChild(panel, updateExpander);
                     }
 
                     var issueRows = machine.Issues ?? new List<MachineHealthIssueRow>();
                     if (issueRows.Count > 0)
                     {
-                        AddPanelChild(panel, Text("问题追踪（" + issueRows.Count + " 条，未关闭 " + issueRows.Count(x => !x.IsClosed) + " 条）",
-                            TextBrush, 11, FontWeights.SemiBold));
+                        var issueExpander = new Expander
+                        {
+                            Header = "问题追踪（" + issueRows.Count + " 条 · 未关闭 " + issueRows.Count(x => !x.IsClosed) + " 条）",
+                            IsExpanded = false,
+                            Margin = new Thickness(0, 7, 0, 0),
+                            Foreground = TextBrush,
+                            FontSize = 11
+                        };
+                        var issueContent = new StackPanel();
                         foreach (var issue in issueRows.OrderBy(x => x.IsClosed).ThenByDescending(x => x.ArchiveTime).Take(10))
                         {
                             var capturedIssue = issue;
@@ -474,14 +502,16 @@ namespace FieldCommissioningLog.Views
                                 + (string.IsNullOrWhiteSpace(issue.MetaText) ? "" : " · " + issue.MetaText);
                             string issueDetail = (issue.Description ?? "无问题描述").Trim();
                             if (issueDetail.Length > 100) issueDetail = issueDetail.Substring(0, 100) + "…";
-                            AddPanelChild(panel, CompactRow(issueLine,
+                            issueContent.Children.Add(CompactRow(issueLine,
                                 issueDetail + " · 处理日志 " + issue.LogCount + " 条 · 点击查看来源归档",
                                 issue.IsClosed ? SuccessBrush : DangerBrush,
                                 delegate { OpenArchiveViewer(capturedIssue.FilePath); }));
                         }
                         if (issueRows.Count > 10)
-                            AddPanelChild(panel, Text("另有 " + (issueRows.Count - 10) + " 条问题，完整内容可在 XLSX「机台问题追踪」工作表中查看。",
+                            issueContent.Children.Add(Text("另有 " + (issueRows.Count - 10) + " 条问题，完整内容可在 XLSX「机台问题追踪」工作表中查看。",
                                 MutedBrush, 10));
+                        issueExpander.Content = issueContent;
+                        AddPanelChild(panel, issueExpander);
                     }
                     machineList.Children.Add(panel);
                 }
