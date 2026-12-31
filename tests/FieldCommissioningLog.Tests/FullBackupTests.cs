@@ -118,6 +118,7 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.Equal("FB-001", env.S.Tasks.ListTasks()[0].TaskNo);
                 AssertEx.Equal(2, res.RestoredAttachmentCount);
                 AssertEx.Equal(1, res.RestoredArchiveCount);
+                AssertEx.Contains("长度/SHA-256", res.ArchiveCheckText);
                 AssertEx.True(File.Exists(archiveFull), "正式归档文件应随完整备份恢复");
                 AssertEx.True(File.ReadAllBytes(archiveFull).SequenceEqual(archiveBytes), "正式归档恢复后内容应与备份时一致");
                 AssertEx.False(File.Exists(Path.Combine(env.S.Paths.ArchivesDir, "post-backup.fclogx")), "备份后新增正式归档不应残留");
