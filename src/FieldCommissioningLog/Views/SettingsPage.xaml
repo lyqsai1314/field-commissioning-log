@@ -98,6 +98,7 @@
                             <DataGridTextColumn Header="修改时间" Binding="{Binding TimeText}" Width="156" />
                             <DataGridTextColumn Header="类型" Binding="{Binding KindText}" Width="200" ElementStyle="{StaticResource TrimCell}" />
                             <DataGridTextColumn Header="附件数" Binding="{Binding AttachmentCountText}" Width="68" />
+                            <DataGridTextColumn Header="归档数" Binding="{Binding ArchiveCountText}" Width="68" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </StackPanel>
