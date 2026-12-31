@@ -112,6 +112,8 @@ namespace FieldCommissioningLog.Services
         public List<ArchiveStatsExecutionRecord> ExecutionRecords { get; set; }
         /// <summary>归档中保留的问题记录详情（含处理过程与复测/关闭信息），用于机台体检追溯。</summary>
         public List<ReportIssueRow> Issues { get; set; }
+        /// <summary>归档中的软件更新明细，用于机台维度追踪版本变化。</summary>
+        public List<ReportUpdateRow> Updates { get; set; }
         /// <summary>members.json 是否存在且解析成功（false 时人员统计标注“人员信息不完整”）。</summary>
         public bool HasMemberPayload { get; set; }
 
@@ -121,6 +123,7 @@ namespace FieldCommissioningLog.Services
             Executors = new List<ArchiveStatsExecutor>();
             ExecutionRecords = new List<ArchiveStatsExecutionRecord>();
             Issues = new List<ReportIssueRow>();
+            Updates = new List<ReportUpdateRow>();
         }
 
         /// <summary>统计版本去重键（同一机台任务 + 同一导出人只计最新一份；任务编号或机台标识缺失时按文件隔离）。</summary>
@@ -423,7 +426,8 @@ namespace FieldCommissioningLog.Services
                     entry.EventCount = history.Events != null ? history.Events.Count : 0;
                     entry.ReviewCount = history.Reviews != null ? history.Reviews.Count : 0;
                 }
-                entry.UpdateCount = updates != null && updates.Updates != null ? updates.Updates.Count : 0;
+                entry.Updates = updates != null && updates.Updates != null ? updates.Updates.Where(u => u != null).ToList() : new List<ReportUpdateRow>();
+                entry.UpdateCount = entry.Updates.Count;
                 if (issues != null && issues.Issues != null)
                 {
                     entry.Issues = issues.Issues.Where(i => i != null).ToList();
