@@ -392,11 +392,11 @@ namespace FieldCommissioningLog.Views
             if (personStatusTotal == 0) AddPanelChild(personStatus, Empty("归档中没有可确认的个人状态变更记录"));
             else
             {
-                AddStatusBar(personStatus, "完成", person.StatusCompleted, personStatusTotal, SuccessBrush, delegate { });
-                AddStatusBar(personStatus, "未完成", person.StatusNotCompleted, personStatusTotal, WarningBrush, delegate { });
-                AddStatusBar(personStatus, "异常", person.StatusAbnormal, personStatusTotal, DangerBrush, delegate { });
-                AddStatusBar(personStatus, "不适用", person.StatusNotApplicable, personStatusTotal, Brush("#8C83B8"), delegate { });
-                AddStatusBar(personStatus, "未记录", person.StatusNotRecorded, personStatusTotal, NeutralBrush, delegate { });
+                AddStatusBar(personStatus, "完成", person.StatusCompleted, personStatusTotal, SuccessBrush, null);
+                AddStatusBar(personStatus, "未完成", person.StatusNotCompleted, personStatusTotal, WarningBrush, null);
+                AddStatusBar(personStatus, "异常", person.StatusAbnormal, personStatusTotal, DangerBrush, null);
+                AddStatusBar(personStatus, "不适用", person.StatusNotApplicable, personStatusTotal, Brush("#8C83B8"), null);
+                AddStatusBar(personStatus, "未记录", person.StatusNotRecorded, personStatusTotal, NeutralBrush, null);
             }
             _content.Children.Add(personStatus);
 
@@ -440,11 +440,11 @@ namespace FieldCommissioningLog.Views
             if (machineStatusTotal == 0) AddPanelChild(statusPanel, Empty("没有可确认的状态变更记录"));
             else
             {
-                AddStatusBar(statusPanel, "完成", machine.StatusCompleted, machineStatusTotal, SuccessBrush, delegate { });
-                AddStatusBar(statusPanel, "未完成", machine.StatusNotCompleted, machineStatusTotal, WarningBrush, delegate { });
-                AddStatusBar(statusPanel, "异常", machine.StatusAbnormal, machineStatusTotal, DangerBrush, delegate { });
-                AddStatusBar(statusPanel, "不适用", machine.StatusNotApplicable, machineStatusTotal, Brush("#8C83B8"), delegate { });
-                AddStatusBar(statusPanel, "未记录", machine.StatusNotRecorded, machineStatusTotal, NeutralBrush, delegate { });
+                AddStatusBar(statusPanel, "完成", machine.StatusCompleted, machineStatusTotal, SuccessBrush, null);
+                AddStatusBar(statusPanel, "未完成", machine.StatusNotCompleted, machineStatusTotal, WarningBrush, null);
+                AddStatusBar(statusPanel, "异常", machine.StatusAbnormal, machineStatusTotal, DangerBrush, null);
+                AddStatusBar(statusPanel, "不适用", machine.StatusNotApplicable, machineStatusTotal, Brush("#8C83B8"), null);
+                AddStatusBar(statusPanel, "未记录", machine.StatusNotRecorded, machineStatusTotal, NeutralBrush, null);
             }
             _content.Children.Add(statusPanel);
             var panel = Panel("个人执行来源记录", null);
@@ -490,7 +490,7 @@ namespace FieldCommissioningLog.Views
             value.HorizontalAlignment = HorizontalAlignment.Right;
             Grid.SetColumn(value, 2);
             row.Children.Add(value);
-            parent.Children.Add(ActionSurface(row, action, count <= 0));
+            parent.Children.Add(action == null ? (UIElement)row : ActionSurface(row, action, count <= 0));
         }
 
         private static UIElement Kpi(string label, string value, string note, Brush accent, Action action)
