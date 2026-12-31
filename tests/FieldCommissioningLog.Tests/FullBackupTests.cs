@@ -181,8 +181,11 @@ namespace FieldCommissioningLog.Tests
             using (var env = new TestEnv())
             {
                 var s = SetupWithAttachments(env);
+                Directory.CreateDirectory(env.S.Paths.ArchivesDir);
+                File.WriteAllText(Path.Combine(env.S.Paths.ArchivesDir, "tamper-source.fclogx"), "formal archive payload");
                 var fbc = env.S.Backup.CreateFullBackup("manual", s.u, s.sid);
                 string attEntry = "attachments/" + BackupService.NormalizeAttachmentRel(s.atts[1].RelativePath);
+                string archiveEntry = BackupFormat.ArchivesPrefix + "tamper-source.fclogx";
                 string dir = Path.Combine(env.Root, "tamper");
                 Directory.CreateDirectory(dir);
 
@@ -202,6 +205,22 @@ namespace FieldCommissioningLog.Tests
                 var v2 = FullBackupVerifier.Verify(p2);
                 AssertEx.False(v2.Ok, "移除附件应校验失败");
                 AssertEx.True(v2.Problems.Any(x => x.Contains("缺少登记文件")), "应指出缺少文件");
+
+                // 2b) 正式归档内容被替换
+                string p2b = RewritePackage(fbc.FilePath, Path.Combine(dir, "mod_archive.fclogbackup"), (src, dst) =>
+                {
+                    var bytes = ReadEntry(src, archiveEntry);
+                    bytes[0] = (byte)(bytes[0] ^ 0xFF);
+                    ReplaceEntry(src, dst, archiveEntry, bytes);
+                });
+                var v2b = FullBackupVerifier.Verify(p2b);
+                AssertEx.False(v2b.Ok, "篡改正式归档应校验失败");
+                AssertEx.True(v2b.Problems.Any(x => x.Contains("哈希不符")), "应指出正式归档哈希不符");
+
+                // 2c) 移除正式归档
+                string p2c = RewritePackage(fbc.FilePath, Path.Combine(dir, "missing_archive.fclogbackup"), (src, dst) => dst.GetEntry(archiveEntry).Delete());
+                var v2c = FullBackupVerifier.Verify(p2c);
+                AssertEx.False(v2c.Ok, "移除正式归档应校验失败");
 
                 // 3) 替换数据库快照
                 string p3 = RewritePackage(fbc.FilePath, Path.Combine(dir, "replace_db.fclbackup"), (src, dst) =>
@@ -241,7 +260,7 @@ namespace FieldCommissioningLog.Tests
                 // 拒绝恢复：当前数据与附件库保持原样
                 int taskCount = env.S.Tasks.ListTasks().Count;
                 int backupsBefore = env.S.Backup.ListBackups().Count;
-                foreach (var bad in new[] { p1, p2, p3, p4, p5, p6 })
+                foreach (var bad in new[] { p1, p2, p2b, p2c, p3, p4, p5, p6 })
                 {
                     var res = env.S.Backup.RestoreFullBackupEx(bad, s.u, s.sid);
                     AssertEx.False(res.Success, "被篡改的备份必须拒绝恢复：" + Path.GetFileName(bad));
