@@ -212,6 +212,39 @@ namespace FieldCommissioningLog.Services
                     double[] detailWidths = { 22, 22, 18, 34, 22, 10, 10, 10, 10, 10, 12, 12, 12, 14, 24, 60 };
                     for (int i = 0; i < detailWidths.Length; i++) details.Column(i + 1).Width = detailWidths[i];
 
+                    var issueSheet = wb.Worksheets.Add("机台问题追踪");
+                    string[] issueHeaders =
+                    {
+                        "设备 / 机台", "项目", "任务编号", "任务名称", "问题标题", "状态", "关联检查项",
+                        "问题描述", "处理过程", "复测结果", "关闭信息", "处理日志数", "来源归档路径"
+                    };
+                    WriteHeader(issueSheet, issueHeaders);
+                    int issueRow = 2;
+                    foreach (var machine in summaries)
+                    {
+                        foreach (var issue in machine.Issues ?? new List<MachineHealthIssueRow>())
+                        {
+                            issueSheet.Cell(issueRow, 1).Value = issue.MachineName ?? machine.MachineName;
+                            issueSheet.Cell(issueRow, 2).Value = issue.ProjectName ?? string.Empty;
+                            issueSheet.Cell(issueRow, 3).Value = issue.TaskNo ?? string.Empty;
+                            issueSheet.Cell(issueRow, 4).Value = issue.TaskName ?? string.Empty;
+                            issueSheet.Cell(issueRow, 5).Value = issue.Title ?? string.Empty;
+                            issueSheet.Cell(issueRow, 6).Value = issue.IsClosed ? "已关闭" : "处理中";
+                            issueSheet.Cell(issueRow, 7).Value = issue.MetaText ?? string.Empty;
+                            issueSheet.Cell(issueRow, 8).Value = issue.Description ?? string.Empty;
+                            issueSheet.Cell(issueRow, 9).Value = issue.ProcessText ?? string.Empty;
+                            issueSheet.Cell(issueRow, 10).Value = issue.RetestText ?? string.Empty;
+                            issueSheet.Cell(issueRow, 11).Value = issue.CloseText ?? string.Empty;
+                            issueSheet.Cell(issueRow, 12).Value = issue.LogCount;
+                            issueSheet.Cell(issueRow, 13).Value = issue.FilePath ?? string.Empty;
+                            issueRow++;
+                        }
+                    }
+                    FormatTable(issueSheet, issueRow - 1, issueHeaders.Length);
+                    double[] issueWidths = { 22, 22, 18, 30, 28, 12, 30, 48, 48, 36, 36, 12, 60 };
+                    for (int i = 0; i < issueWidths.Length; i++) issueSheet.Column(i + 1).Width = issueWidths[i];
+                    issueSheet.Columns(8, 11).Style.Alignment.WrapText = true;
+
                     var excluded = wb.Worksheets.Add("未纳入体检的归档");
                     string[] excludedHeaders = { "文件名", "任务编号", "设备 / 机台", "完整性", "签名状态", "排除原因", "文件路径" };
                     WriteHeader(excluded, excludedHeaders);
@@ -258,6 +291,7 @@ namespace FieldCommissioningLog.Services
                         { "历史去重", "每个任务/机台组合仅取最新可信归档视图；同一机台不同任务的历史记录均保留并汇总。" },
                         { "状态判定", "需处理：存在异常检查项或未关闭问题；待确认：存在未完成或未记录检查项；正常：有效检查完成率 100% 且无待处理项；数据不足：无法形成有效完成率。" },
                         { "可信边界", "报告反映已归档记录，不代表实时读取设备传感器、PLC 或设备在线状态；完整性校验不等于绝对防篡改。" },
+                        { "问题追踪", "机台问题明细保留标题、状态、描述、处理过程、复测/关闭信息及来源归档路径；完整处理日志可在来源归档详情中查看。"},
                         { "未纳入数据", "完整性/载荷失败、签名风险及缺少机台名称的归档单独列于“未纳入体检的归档”工作表，不参与机台体检结论。" }
                     };
                     for (int i = 0; i < noteRows.GetLength(0); i++)
