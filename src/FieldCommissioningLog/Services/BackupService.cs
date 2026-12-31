@@ -457,7 +457,8 @@ namespace FieldCommissioningLog.Services
                         Complete = complete,
                         AnomalyCount = anomalies.Count,
                         Anomalies = anomalies,
-                        Attachments = fileEntries
+                        Attachments = fileEntries,
+                        Archives = archiveEntries
                     };
                     byte[] manifestBytes = new UTF8Encoding(false).GetBytes(JsonHelper.Serialize(manifest));
 
