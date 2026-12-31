@@ -45,11 +45,17 @@ namespace FieldCommissioningLog.Services
 
         public static AppSettings Load()
         {
+            return Load(ConfigPath);
+        }
+
+        /// <summary>从指定配置文件读取设置；配置文件存在但无法读取时必须显式失败，不能静默退回默认数据目录。</summary>
+        public static AppSettings Load(string configPath)
+        {
             var s = new AppSettings();
+            if (!File.Exists(configPath)) return s;
             try
             {
-                if (!File.Exists(ConfigPath)) return s;
-                foreach (var line in File.ReadAllLines(ConfigPath, Encoding.UTF8))
+                foreach (var line in File.ReadAllLines(configPath, Encoding.UTF8))
                 {
                     int idx = line.IndexOf('=');
                     if (idx <= 0) continue;
@@ -62,7 +68,10 @@ namespace FieldCommissioningLog.Services
                     else if (k == "archive_signing_store") s.ArchiveSigningStore = string.Equals(v, "LocalMachine", StringComparison.OrdinalIgnoreCase) ? "LocalMachine" : "CurrentUser";
                 }
             }
-            catch { /* 配置损坏时使用默认值 */ }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException("读取用户配置失败，程序已停止启动以避免误用默认空白数据目录。配置文件：" + configPath, ex);
+            }
             s.IdleTimeoutMinutes = Clamp(s.IdleTimeoutMinutes <= 0 ? 5 : s.IdleTimeoutMinutes, MinIdleMinutes, MaxIdleMinutes);
             s.MaxSessionMinutes = Clamp(s.MaxSessionMinutes <= 0 ? 60 : s.MaxSessionMinutes, MinSessionMinutes, MaxSessionMinutes);
             return s;
