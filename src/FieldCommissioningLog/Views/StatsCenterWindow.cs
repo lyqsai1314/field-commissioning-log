@@ -69,7 +69,6 @@ namespace FieldCommissioningLog.Views
             titleStack.Children.Add(new TextBlock { Text = "全局总览 · 基于正式归档的只读统计", FontSize = 12, Foreground = MutedBrush, Margin = new Thickness(0, 5, 0, 0) });
             headerGrid.Children.Add(titleStack);
             var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            actions.Children.Add(ActionButton("打开归档库", false, delegate { OpenArchiveLibrary(null); }));
             actions.Children.Add(ActionButton("刷新数据", true, delegate { RefreshData(); }));
             Grid.SetColumn(actions, 1);
             headerGrid.Children.Add(actions);
@@ -81,6 +80,18 @@ namespace FieldCommissioningLog.Views
             scroll.Content = _content;
             root.Children.Add(scroll);
             Content = root;
+        }
+
+        public UIElement DetachContent()
+        {
+            UIElement view = Content as UIElement;
+            Content = null;
+            return view;
+        }
+
+        public void RefreshEmbedded()
+        {
+            RefreshData();
         }
 
         private void RefreshData()
@@ -232,10 +243,10 @@ namespace FieldCommissioningLog.Views
                 var excluded = Panel("未计入正常统计的归档", Text("以下归档仍保留原文件，可在归档库中查看具体原因。", MutedBrush, 12));
                 if (_aggregate.Failed.Count > 0)
                     AddPanelChild(excluded, CompactRow("校验或载荷失败", _aggregate.Failed.Count + " 份归档已排除", DangerBrush,
-                        delegate { OpenArchiveLibrary(_aggregate.Failed.Select(x => x.FilePath).ToArray()); }));
+                        delegate { ShowArchiveList("校验或载荷失败的归档", "这些归档未计入正常统计，保留原文件供进一步检查。", _aggregate.Failed); }));
                 if (_aggregate.SignatureRisk.Count > 0)
                     AddPanelChild(excluded, CompactRow("签名风险", _aggregate.SignatureRisk.Count + " 份归档已隔离", WarningBrush,
-                        delegate { OpenArchiveLibrary(_aggregate.SignatureRisk.Select(x => x.FilePath).ToArray()); }));
+                        delegate { ShowArchiveList("签名风险归档", "这些归档因签名风险未计入正常统计。", _aggregate.SignatureRisk); }));
                 _content.Children.Add(excluded);
             }
 
