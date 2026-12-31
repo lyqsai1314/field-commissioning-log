@@ -70,6 +70,7 @@ namespace FieldCommissioningLog.Views
             titleStack.Children.Add(new TextBlock { Text = "全局总览 · 基于正式归档的只读统计", FontSize = 12, Foreground = MutedBrush, Margin = new Thickness(0, 5, 0, 0) });
             headerGrid.Children.Add(titleStack);
             var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            actions.Children.Add(ActionButton("项目与人员分析", false, delegate { RenderProjectPeople(); }));
             actions.Children.Add(ActionButton("刷新数据", true, delegate { RefreshData(); }));
             Grid.SetColumn(actions, 1);
             headerGrid.Children.Add(actions);
@@ -275,6 +276,157 @@ namespace FieldCommissioningLog.Views
                 _content.Children.Add(Panel("暂无归档数据", Empty("本机归档目录中尚未找到 .fclogx 文件。完成现场任务并导出正式归档后，这里会自动显示统计结果。")));
             else if (counted.Count == 0)
                 _content.Children.Add(Panel("暂无可计入的有效归档", Empty("当前归档均因完整性、必需载荷或签名风险被排除。请在下方查看原因，并通过归档库打开原始归档。")));
+        }
+
+        private void RenderProjectPeople()
+        {
+            var analysis = new ArchiveProjectPersonAnalysisService();
+            var projects = analysis.BuildProjects(_aggregate);
+            var people = analysis.BuildPeople(_aggregate);
+            _content.Children.Clear();
+
+            var heading = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
+            heading.Children.Add(ActionButton("← 返回统计总览", false, delegate { RenderOverview(); }));
+            heading.Children.Add(Text("项目与人员分析", TextBrush, 20, FontWeights.SemiBold));
+            heading.Children.Add(Text("项目状态按有效归档视图汇总；人员工作量只统计归档中明确记录的实际执行/复核事件。导出人不作为执行人。", MutedBrush, 12));
+            _content.Children.Add(heading);
+
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var projectPanel = Panel("项目分析", Text("项目内归档、机台和状态分布。点击项目查看项目详情。", MutedBrush, 11));
+            if (projects.Count == 0) AddPanelChild(projectPanel, Empty("暂无可统计的项目归档"));
+            foreach (var project in projects)
+            {
+                string name = project.ProjectName;
+                AddPanelChild(projectPanel, ProjectRow(name, project.ArchiveCount, project.Completed,
+                    project.ActiveItems, project.CompletionRate, project.Abnormal, project.NotCompleted,
+                    delegate { RenderProjectDetail(name); }));
+            }
+            grid.Children.Add(projectPanel);
+
+            var peoplePanel = Panel("实际执行人员", Text("按姓名与工号识别；仅统计状态记录、手动新增和复核事件。点击人员查看个人执行与机台分布。", MutedBrush, 11));
+            if (people.Count == 0) AddPanelChild(peoplePanel, Empty("暂无可确认的实际执行人员记录"));
+            foreach (var person in people)
+            {
+                string key = person.IdentityKey;
+                string label = person.Name + (string.IsNullOrWhiteSpace(person.EmployeeNo) ? "" : "（" + person.EmployeeNo + "）");
+                AddPanelChild(peoplePanel, CompactRow(label,
+                    person.ActionCount + " 次执行/复核 · " + person.ProjectCount + " 个项目 · " + person.MachineCount + " 台机 · 最近 " + (person.LastActionText ?? "时间未记录"),
+                    AccentBrush, delegate { RenderPersonDetail(key); }));
+            }
+            Grid.SetColumn(peoplePanel, 1);
+            grid.Children.Add(peoplePanel);
+            _content.Children.Add(grid);
+        }
+
+        private void RenderProjectDetail(string projectName)
+        {
+            var analysis = new ArchiveProjectPersonAnalysisService();
+            var project = analysis.BuildProjects(_aggregate).FirstOrDefault(x =>
+                string.Equals(x.ProjectName, projectName, StringComparison.OrdinalIgnoreCase));
+            var rows = _aggregate.Counted.Where(e => string.Equals(
+                string.IsNullOrWhiteSpace(e.ProjectName) ? ArchiveStatsRules.NoProject : e.ProjectName.Trim(),
+                projectName, StringComparison.OrdinalIgnoreCase)).ToList();
+            _content.Children.Clear();
+            var heading = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
+            heading.Children.Add(ActionButton("← 返回项目与人员", false, delegate { RenderProjectPeople(); }));
+            heading.Children.Add(Text("项目 · " + projectName, TextBrush, 20, FontWeights.SemiBold));
+            if (project != null)
+                heading.Children.Add(Text(project.ArchiveCount + " 份有效归档 · " + project.MachineCount + " 台可识别机台 · " + project.ExecutorCount
+                    + " 位实际执行人员 · 完成率 " + (project.CompletionRate.HasValue ? project.CompletionRate + "%" : "—"), MutedBrush, 12));
+            _content.Children.Add(heading);
+
+            var status = Panel("项目检查状态", Text("状态来源为项目下有效归档的导出人视图，不代表单个执行人的个人完成率。", MutedBrush, 11));
+            if (project != null)
+            {
+                AddStatusBar(status, "完成", project.Completed, project.ActiveItems, SuccessBrush, delegate { ShowArchiveList("项目完成归档", "项目中包含完成项的归档。", rows.Where(x => x.Completed > 0)); });
+                AddStatusBar(status, "未完成", project.NotCompleted, project.ActiveItems, WarningBrush, delegate { ShowArchiveList("项目未完成归档", "项目中包含未完成项的归档。", rows.Where(x => x.NotCompleted > 0)); });
+                AddStatusBar(status, "异常", project.Abnormal, project.ActiveItems, DangerBrush, delegate { ShowArchiveList("项目异常归档", "项目中包含异常项的归档。", rows.Where(x => x.Abnormal > 0)); });
+                AddStatusBar(status, "不适用", project.NotApplicable, project.ActiveItems, Brush("#8C83B8"), delegate { ShowArchiveList("项目不适用归档", "不适用不计入完成率分母。", rows.Where(x => x.NotApplicable > 0)); });
+                AddStatusBar(status, "未记录", project.NotRecorded, project.ActiveItems, NeutralBrush, delegate { ShowArchiveList("项目未记录归档", "项目中包含未记录项的归档。", rows.Where(x => x.NotRecorded > 0)); });
+            }
+            _content.Children.Add(status);
+
+            var machinePanel = Panel("项目内机台", Text("按任务编号与机台文本组合识别；无法确认身份的归档不会被自动合并。", MutedBrush, 11));
+            var machines = rows.Where(IsMachineIdentified).GroupBy(x => x.MachineIdentity, StringComparer.Ordinal)
+                .Select(g => new { Entry = g.OrderByDescending(ArchiveStatsRules.VersionSortKey).First(), Archives = g.Count() })
+                .OrderBy(x => x.Entry.MachineName, StringComparer.OrdinalIgnoreCase).ToList();
+            if (machines.Count == 0) AddPanelChild(machinePanel, Empty("该项目暂无可识别机台"));
+            foreach (var machine in machines)
+            {
+                var e = machine.Entry;
+                AddPanelChild(machinePanel, CompactRow(e.MachineName,
+                    e.TaskNo + " · " + machine.Archives + " 份有效归档 · 完成 " + e.Completed + " · 未完成 " + e.NotCompleted + " · 异常 " + e.Abnormal,
+                    AccentBrush, delegate { ShowArchiveList("项目机台归档 · " + e.MachineName, "当前显示该项目中该机台的有效归档；机台整体体检在阶段五实现。", rows.Where(x => x.MachineIdentity == e.MachineIdentity)); }));
+            }
+            _content.Children.Add(machinePanel);
+
+            var archivePanel = Panel("项目归档来源", null);
+            foreach (var e in rows.OrderByDescending(ArchiveStatsRules.VersionSortKey).Take(30))
+                AddPanelChild(archivePanel, CompactRow(e.TaskNo + " · " + e.TaskName,
+                    e.MachineName + " · " + (e.ExportTimeText ?? "时间未记录") + " · " + e.FileName,
+                    AccentBrush, delegate { OpenArchiveViewer(e.FilePath); }));
+            _content.Children.Add(archivePanel);
+        }
+
+        private void RenderPersonDetail(string personKey)
+        {
+            var analysis = new ArchiveProjectPersonAnalysisService();
+            var person = analysis.BuildPeople(_aggregate).FirstOrDefault(x => x.IdentityKey == personKey);
+            if (person == null) { RenderProjectPeople(); return; }
+            var machines = analysis.BuildPersonMachines(_aggregate, personKey);
+            _content.Children.Clear();
+            var heading = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
+            heading.Children.Add(ActionButton("← 返回项目与人员", false, delegate { RenderProjectPeople(); }));
+            heading.Children.Add(Text("实际执行人员 · " + person.Name, TextBrush, 20, FontWeights.SemiBold));
+            heading.Children.Add(Text((string.IsNullOrWhiteSpace(person.EmployeeNo) ? "工号未记录" : "工号 " + person.EmployeeNo)
+                + " · " + person.ActionCount + " 次执行/复核 · " + person.ProjectCount + " 个项目 · " + person.MachineCount
+                + " 台机 · 来源归档 " + person.SourceArchiveCount, MutedBrush, 12));
+            heading.Children.Add(Text("时间范围：" + (person.FirstActionText ?? "未知") + " 至 " + (person.LastActionText ?? "未知"), MutedBrush, 11));
+            _content.Children.Add(heading);
+
+            var projectPanel = Panel("参与项目", Text("按实际执行事件所在归档归类。", MutedBrush, 11));
+            foreach (var name in person.ProjectNames)
+                AddPanelChild(projectPanel, CompactRow(name, "点击查看项目状态与机台分布", AccentBrush,
+                    delegate { RenderProjectDetail(name); }));
+            _content.Children.Add(projectPanel);
+
+            var machinePanel = Panel("个人 × 机台执行汇总", Text("以下仅表示该人员在对应机台上的执行/复核活动，不代表机台整体检查结果。", MutedBrush, 11));
+            if (machines.Count == 0) AddPanelChild(machinePanel, Empty("暂无个人机台记录"));
+            foreach (var machine in machines)
+            {
+                var captured = machine;
+                AddPanelChild(machinePanel, CompactRow(captured.MachineName ?? "机台未记录",
+                    captured.ProjectName + " · " + captured.ActionCount + " 次执行/复核 · " + captured.SourceArchiveCount
+                    + " 份来源归档 · 最近 " + (captured.LastActionText ?? "时间未记录"),
+                    AccentBrush, delegate { RenderPersonMachineDetail(personKey, captured.MachineIdentity); }));
+            }
+            _content.Children.Add(machinePanel);
+        }
+
+        private void RenderPersonMachineDetail(string personKey, string machineIdentity)
+        {
+            var service = new ArchiveProjectPersonAnalysisService();
+            var machine = service.BuildPersonMachines(_aggregate, personKey)
+                .FirstOrDefault(x => string.Equals(x.MachineIdentity, machineIdentity, StringComparison.Ordinal));
+            if (machine == null) return;
+            _content.Children.Clear();
+            var heading = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
+            heading.Children.Add(ActionButton("← 返回个人详情", false, delegate { RenderPersonDetail(personKey); }));
+            heading.Children.Add(Text("个人 × 机台 · " + machine.MachineName, TextBrush, 20, FontWeights.SemiBold));
+            heading.Children.Add(Text(machine.PersonName + " · " + machine.ProjectName + " · " + machine.ActionCount
+                + " 次执行/复核 · 来源归档 " + machine.SourceArchiveCount, MutedBrush, 12));
+            heading.Children.Add(Text("注意：这是个人在该机台上的活动汇总，不是机台整体体检报告。", WarningBrush, 11));
+            _content.Children.Add(heading);
+            var panel = Panel("个人执行来源记录", null);
+            var entries = _aggregate.LatestPerTask.Where(e => machine.ArchivePaths.Contains(e.FilePath, StringComparer.OrdinalIgnoreCase)
+                && string.Equals(e.MachineIdentity, machineIdentity, StringComparison.Ordinal)).ToList();
+            foreach (var e in entries)
+                AddPanelChild(panel, CompactRow(e.TaskNo + " · " + e.TaskName,
+                    (e.ExportTimeText ?? "时间未记录") + " · " + e.FileName,
+                    AccentBrush, delegate { OpenArchiveViewer(e.FilePath); }));
+            _content.Children.Add(panel);
         }
 
         private static bool IsMachineIdentified(ArchiveStatsEntry e)
