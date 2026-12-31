@@ -126,8 +126,19 @@ namespace FieldCommissioningLog.Services
         /// <summary>机台组合识别键：任务编号 + 机台文本。仅机台名相同而任务不同 → 不同键，不自动合并。</summary>
         public static string MachineIdentity(ArchiveStatsEntry e)
         {
-            return (e.TaskNoRecognized ? e.TaskNo : "（未识别任务）" + "|" + (e.FileName ?? string.Empty))
-                 + "|" + (e.MachineName ?? NoMachine);
+            if (e == null) return "archive|（空条目）";
+            // 缺少任务编号或机台标识时，无法证明两份归档属于同一台设备；按归档文件身份隔离。
+            if (!e.TaskNoRecognized || string.IsNullOrWhiteSpace(e.MachineName)
+                || string.Equals(e.MachineName, NoMachine, StringComparison.Ordinal))
+                return "archive|" + ArchiveFileIdentity(e);
+            return "machine|" + e.TaskNo + "|" + e.MachineName.Trim();
+        }
+
+        private static string ArchiveFileIdentity(ArchiveStatsEntry e)
+        {
+            string identity = !string.IsNullOrWhiteSpace(e.FilePath) ? e.FilePath
+                : (!string.IsNullOrWhiteSpace(e.ArchiveId) ? e.ArchiveId : e.FileName);
+            return (identity ?? string.Empty).Trim().ToUpperInvariant();
         }
 
         /// <summary>人员识别键：姓名 + 工号；无工号时仅按姓名（不与其他来源合并，展示时标注）。</summary>
@@ -141,12 +152,15 @@ namespace FieldCommissioningLog.Services
         /// <summary>统计版本去重键：任务编号 + 机台文本 + 导出人（与机台识别口径一致：同任务编号不同机台不合并）；任务编号未识别时按文件隔离。</summary>
         public static string DedupKey(ArchiveStatsEntry e)
         {
-            if (e == null) return Guid.NewGuid().ToString("N");
-            if (!e.TaskNoRecognized) return "unrecognized|" + (e.FilePath ?? string.Empty).ToUpperInvariant();
+            if (e == null) return "archive|（空条目）";
+            // 任务编号或机台标识缺失时不猜测版本关系，逐份归档独立计数。
+            if (!e.TaskNoRecognized || string.IsNullOrWhiteSpace(e.MachineName)
+                || string.Equals(e.MachineName, NoMachine, StringComparison.Ordinal))
+                return "archive|" + ArchiveFileIdentity(e);
             string exporter = !string.IsNullOrWhiteSpace(e.ExporterUserId)
                 ? "u:" + e.ExporterUserId
                 : "n:" + (e.ExporterName ?? string.Empty) + "|" + (e.ExporterEmployeeNo ?? string.Empty);
-            return e.TaskNo + "|" + exporter + "|" + (e.MachineName ?? NoMachine);
+            return e.TaskNo + "|" + exporter + "|" + e.MachineName.Trim();
         }
 
         /// <summary>
@@ -475,7 +489,7 @@ namespace FieldCommissioningLog.Services
             var map = new Dictionary<string, ArchiveStatsExecutor>(StringComparer.Ordinal);
             foreach (var e in entries)
             {
-                if (e == null || !e.HasMemberPayload) continue;
+                if (e == null || e.Executors == null) continue;
                 foreach (var x in e.Executors)
                 {
                     ArchiveStatsExecutor cur;
