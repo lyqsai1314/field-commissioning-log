@@ -20,6 +20,7 @@ namespace FieldCommissioningLog.Services
         public const string IntegrityPath = "integrity.json";
         public const string DbEntryPath = "database/fieldlog.db";
         public const string AttachmentsPrefix = "attachments/";
+        public const string ArchivesPrefix = "archives/";
 
         public const int MaxEntries = 50000;
         public const long MaxSingleEntryBytes = 512L * 1024 * 1024;
@@ -58,11 +59,15 @@ namespace FieldCommissioningLog.Services
         public int AnomalyCount { get; set; }
         public List<string> Anomalies { get; set; }
         public List<BackupAttachmentEntry> Attachments { get; set; }
+        public int ArchiveCount { get; set; }
+        public long ArchiveTotalBytes { get; set; }
+        public List<BackupAttachmentEntry> Archives { get; set; }
 
         public BackupManifest()
         {
             Anomalies = new List<string>();
             Attachments = new List<BackupAttachmentEntry>();
+            Archives = new List<BackupAttachmentEntry>();
         }
     }
 
@@ -202,7 +207,7 @@ namespace FieldCommissioningLog.Services
                         result.Problems.Add("备份包清单解析失败：" + ex.Message);
                         return result;
                     }
-                    if (integrity == null || manifest == null || integrity.Files == null || manifest.Attachments == null)
+                    if (integrity == null || manifest == null || integrity.Files == null || manifest.Attachments == null || manifest.Archives == null)
                     {
                         result.Problems.Add("备份包清单内容为空或不完整");
                         return result;
@@ -300,6 +305,31 @@ namespace FieldCommissioningLog.Services
                         {
                             result.Problems.Add("备份包包含未知文件：" + p);
                         }
+                    }
+
+                    var archivePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var a in manifest.Archives)
+                    {
+                        if (a == null || string.IsNullOrEmpty(a.RelativePath))
+                        {
+                            result.Problems.Add("manifest 存在空的正式归档登记项");
+                            continue;
+                        }
+                        string entryPath = BackupFormat.ArchivesPrefix + a.RelativePath;
+                        if (!archivePaths.Add(entryPath)) result.Problems.Add("manifest 存在重复正式归档登记：" + a.RelativePath);
+                        ArchiveFileEntry ae;
+                        if (!listed.TryGetValue(entryPath, out ae))
+                        {
+                            result.Problems.Add("manifest 登记的正式归档未出现在 integrity.json：" + entryPath);
+                            continue;
+                        }
+                        if (ae.Length != a.Length || !string.Equals(ae.Sha256, a.Sha256, StringComparison.OrdinalIgnoreCase))
+                            result.Problems.Add("manifest 与 integrity 对正式归档登记不一致：" + a.RelativePath);
+                    }
+                    foreach (var p in listed.Keys)
+                    {
+                        if (p.StartsWith(BackupFormat.ArchivesPrefix, StringComparison.Ordinal) && !archivePaths.Contains(p))
+                            result.Problems.Add("备份包含未在 manifest 登记的正式归档：" + p);
                     }
 
                     // 数据库快照完整性校验（解压到受控临时文件，校验后立即删除）
