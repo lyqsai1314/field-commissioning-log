@@ -113,7 +113,7 @@ namespace FieldCommissioningLog.Views
             int attentionCount = counted.Where(e => NeedsAttention(e) && IsMachineIdentified(e))
                 .Select(e => e.MachineIdentity).Distinct(StringComparer.Ordinal).Count();
 
-            _sourceText = Text("数据来源：本机正式归档目录  ·  只读读取 .fclogx，不修改原始归档", MutedBrush, 12);
+            _sourceText = Text("数据来源：本机正式归档目录  ·  只读读取 .fclogx，不修改原始归档  ·  点击数字、状态条或项目条目查看归档明细", MutedBrush, 12);
             _sourceText.Margin = new Thickness(0, 0, 0, 16);
             _content.Children.Add(_sourceText);
 
@@ -128,7 +128,7 @@ namespace FieldCommissioningLog.Views
                 delegate { ShowArchiveList("待关注归档", "存在异常、未完成或未关闭问题的有效归档。", counted.Where(NeedsAttention)); }));
             _content.Children.Add(kpis);
 
-            var statusPanel = Panel("检查项总体情况", Text("按有效归档的导出人视图汇总；不适用单独统计，不计入完成率分母。", MutedBrush, 12));
+            var statusPanel = Panel("检查项总体情况", Text("按有效归档的导出人视图汇总；不适用单独统计，不计入完成率分母。点击状态条可查看对应归档。", MutedBrush, 12));
             var statusGrid = new Grid { Margin = new Thickness(0, 14, 0, 0) };
             statusGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             statusGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) });
@@ -160,7 +160,7 @@ namespace FieldCommissioningLog.Views
             var columns = new Grid { Margin = new Thickness(0, 18, 0, 0) };
             columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.15, GridUnitType.Star) });
             columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.85, GridUnitType.Star) });
-            var projects = Panel("项目检查情况", Text("按项目汇总有效归档，最多显示前 8 个项目。", MutedBrush, 12));
+            var projects = Panel("项目检查情况", Text("按项目汇总有效归档，最多显示前 8 个项目；点击条目查看该项目归档。", MutedBrush, 12));
             var projectRows = counted.GroupBy(e => e.ProjectName ?? ArchiveStatsRules.NoProject)
                 .Select(g => new
                 {
