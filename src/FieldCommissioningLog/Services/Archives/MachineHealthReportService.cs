@@ -257,7 +257,7 @@ namespace FieldCommissioningLog.Services
             sheet.Style.Font.FontName = "Microsoft YaHei";
             sheet.Style.Font.FontSize = 10;
             sheet.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-            sheet.Rows().AdjustToContents();
+            sheet.RowsUsed().AdjustToContents();
         }
     }
 }
