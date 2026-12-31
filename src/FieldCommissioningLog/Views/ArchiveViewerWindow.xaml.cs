@@ -112,13 +112,27 @@ namespace FieldCommissioningLog.Views
         private void OpenInitialChecklistItem()
         {
             if (_checklist == null || _checklist.Items == null) return;
+            var items = _checklist.Items.Where(x => x != null).ToList();
             ReportItemRow row = null;
             if (!string.IsNullOrWhiteSpace(_initialCheckCode))
-                row = _checklist.Items.FirstOrDefault(x => x != null
-                    && string.Equals(x.CheckCode, _initialCheckCode, StringComparison.OrdinalIgnoreCase));
+            {
+                var codeMatches = items.Where(x =>
+                    string.Equals(x.CheckCode, _initialCheckCode, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (!string.IsNullOrWhiteSpace(_initialItemName))
+                {
+                    var exactMatches = codeMatches.Where(x =>
+                        string.Equals(x.Name, _initialItemName, StringComparison.Ordinal)).ToList();
+                    if (exactMatches.Count == 1) row = exactMatches[0];
+                }
+                if (row == null && codeMatches.Count == 1) row = codeMatches[0];
+            }
             if (row == null && !string.IsNullOrWhiteSpace(_initialItemName))
-                row = _checklist.Items.FirstOrDefault(x => x != null
-                    && string.Equals(x.Name, _initialItemName, StringComparison.Ordinal));
+            {
+                var nameMatches = items.Where(x =>
+                    string.Equals(x.Name, _initialItemName, StringComparison.Ordinal)).ToList();
+                if (nameMatches.Count == 1) row = nameMatches[0];
+            }
+            // 编号/名称均无法唯一定位时不猜测，避免打开同名或同编号的错误条目。
             if (row == null) return;
 
             var option = ChecklistCategoryFilter.ItemsSource as IEnumerable<FilterOption>;
