@@ -133,7 +133,7 @@ namespace FieldCommissioningLog.Tests
                 entry.OpenIssueCount = 99;
                 entry.Updates.Add(new ReportUpdateRow { TimeText = "2026-12-31 08:30:00", SoftwareName = "PLC程序", VersionText = "V2.3", OperatorText = "张工", ResultText = "更新成功", PathsText = @"D:\Update\plc.zip" });
                 entry.Updates.Add(new ReportUpdateRow { TimeText = "2026-12-30T08:30:00Z", SoftwareName = "旧版程序", VersionText = "V2.2" });
-                entry.UpdateCount = 2;
+                entry.UpdateCount = 99;
                 var aggregate = new ArchiveStatsAggregate
                 {
                     LatestPerTask = new List<ArchiveStatsEntry> { entry },
