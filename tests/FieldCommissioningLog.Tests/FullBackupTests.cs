@@ -78,6 +78,10 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.Equal(2, fbc.AttachmentCount, "应包含 2 个附件");
                 AssertEx.Equal(1, fbc.ArchiveCount, "创建结果应报告正式归档数量");
                 AssertEx.Equal(1, env.S.Backup.ReadFullBackupManifest(fbc.FilePath).ArchiveCount, "完整备份应包含正式归档文件");
+                var archiveManifest = env.S.Backup.ReadFullBackupManifest(fbc.FilePath);
+                AssertEx.Equal(1, archiveManifest.Archives.Count, "manifest 必须逐项登记正式归档");
+                AssertEx.Equal(archiveRel, archiveManifest.Archives[0].RelativePath, "manifest 归档相对路径应与实际文件一致");
+                AssertEx.Equal(Sha256Helper.ComputeBytes(archiveBytes), archiveManifest.Archives[0].Sha256, "manifest 应登记正式归档 SHA-256");
 
                 var verify = FullBackupVerifier.Verify(fbc.FilePath);
                 AssertEx.True(verify.Ok, "完整备份包自校验应通过：" + string.Join("；", verify.Problems));
