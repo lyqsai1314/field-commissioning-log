@@ -207,7 +207,7 @@ namespace FieldCommissioningLog.Services
                         result.Problems.Add("备份包清单解析失败：" + ex.Message);
                         return result;
                     }
-                    if (integrity == null || manifest == null || integrity.Files == null || manifest.Attachments == null || manifest.Archives == null)
+                    if (integrity == null || manifest == null || integrity.Files == null || manifest.Attachments == null)
                     {
                         result.Problems.Add("备份包清单内容为空或不完整");
                         return result;
@@ -308,7 +308,7 @@ namespace FieldCommissioningLog.Services
                     }
 
                     var archivePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    foreach (var a in manifest.Archives)
+                    foreach (var a in (manifest.Archives ?? new List<BackupAttachmentEntry>()))
                     {
                         if (a == null || string.IsNullOrEmpty(a.RelativePath))
                         {
