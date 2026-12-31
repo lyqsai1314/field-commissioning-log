@@ -320,6 +320,11 @@ namespace FieldCommissioningLog.Services
                             result.Problems.Add("manifest 存在空的正式归档登记项");
                             continue;
                         }
+                        if (!string.Equals(Path.GetExtension(a.RelativePath), ".fclogx", StringComparison.OrdinalIgnoreCase))
+                        {
+                            result.Problems.Add("正式归档文件扩展名无效：" + a.RelativePath);
+                            continue;
+                        }
                         string entryPath = BackupFormat.ArchivesPrefix + a.RelativePath;
                         if (!archivePaths.Add(entryPath)) result.Problems.Add("manifest 存在重复正式归档登记：" + a.RelativePath);
                         ArchiveFileEntry ae;
