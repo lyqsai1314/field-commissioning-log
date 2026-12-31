@@ -399,13 +399,25 @@ namespace FieldCommissioningLog.Views
         private void OpenArchive_Click(object sender, RoutedEventArgs e)
         {
             if (_svc == null) return;
-            var w = new ArchiveLibraryWindow(_svc) { Owner = Owner };
-            w.ShowDialog();
-            if (w.ImportedResult != null)
+            NavTasksBtn.IsChecked = false;
+            NavArchiveBtn.IsChecked = true;
+            try
             {
-                var imp = w.ImportedResult;
-                RefreshTasks(imp.TaskId);
-                Toast("已从归档导入新任务副本：" + imp.TaskNo + "（" + imp.ItemCount + " 条检查项）");
+                // 归档与统计作为任务侧同级入口；归档工作区内部只保留一个详情层，
+                // 双击归档行不会再叠加打开第二个只读查看窗口。
+                var w = new ArchiveLibraryWindow(_svc) { Owner = Owner };
+                w.ShowDialog();
+                if (w.ImportedResult != null)
+                {
+                    var imp = w.ImportedResult;
+                    RefreshTasks(imp.TaskId);
+                    Toast("已从归档导入新任务副本：" + imp.TaskNo + "（" + imp.ItemCount + " 条检查项）");
+                }
+            }
+            finally
+            {
+                NavArchiveBtn.IsChecked = false;
+                NavTasksBtn.IsChecked = true;
             }
         }
 
