@@ -229,6 +229,15 @@ namespace FieldCommissioningLog.Services
             return (e.ExportTimeUtc ?? string.Empty) + "|" + e.FileTicks.ToString(CultureInfo.InvariantCulture);
         }
 
+        private static string NormalizeFieldKey(string value)
+        {
+            return (value ?? string.Empty).Trim()
+                .Replace(" ", string.Empty)
+                .Replace("\t", string.Empty)
+                .Replace("　", string.Empty)
+                .Replace("／", "/");
+        }
+
         private static string FirstField(List<KeyValuePair<string, string>> fields, params string[] keys)
         {
             if (fields == null) return null;
@@ -236,7 +245,7 @@ namespace FieldCommissioningLog.Services
             {
                 foreach (var kv in fields)
                 {
-                    if (string.Equals(kv.Key, k, StringComparison.Ordinal))
+                    if (string.Equals(NormalizeFieldKey(kv.Key), NormalizeFieldKey(k), StringComparison.OrdinalIgnoreCase))
                     {
                         string v = (kv.Value ?? string.Empty).Trim();
                         if (v.Length > 0) return v;
