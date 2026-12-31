@@ -52,6 +52,7 @@ namespace FieldCommissioningLog.Services
         public bool IsFullBackup { get; set; }
         public int RestoredAttachmentCount { get; set; }
         public int RestoredArchiveCount { get; set; }
+        public string ArchiveCheckText { get; set; }
         /// <summary>完整备份恢复后的附件核对结果（数据库记录数、文件数、缺失/多余/哈希不符）。</summary>
         public string AttachmentCheckText { get; set; }
         /// <summary>恢复前对当前数据生成的保护性备份路径（校验备份失败、尚未开始时为空）。</summary>
@@ -707,6 +708,7 @@ namespace FieldCommissioningLog.Services
                 result.AttachmentCheckText = check.Summary;
                 result.RestoredAttachmentCount = verify.AttachmentCount;
                 result.RestoredArchiveCount = verify.Manifest != null ? verify.Manifest.ArchiveCount : 0;
+                result.ArchiveCheckText = CheckRestoredArchives(verify.Manifest);
 
                 _db.Write((conn, tx) =>
                 {
@@ -720,7 +722,7 @@ namespace FieldCommissioningLog.Services
                 result.Success = true;
                 result.CurrentStateText = "已从完整备份恢复到备份时点（数据库、附件库与正式归档库），完整性校验通过。" + (check.Summary.Length > 0 ? " " + check.Summary : string.Empty);
                 result.UserMessage = "恢复成功：已从完整备份 " + backupName + " 恢复数据库、附件库（" + verify.AttachmentCount + " 个附件）与正式归档库（" + (verify.Manifest != null ? verify.Manifest.ArchiveCount : 0) + " 个文件），并通过完整性校验。\n" +
-                                     "恢复前数据已保护性完整备份为：" + Path.GetFileName(protective) + "\n" + result.AttachmentCheckText;
+                                     "恢复前数据已保护性完整备份为：" + Path.GetFileName(protective) + "\n" + result.AttachmentCheckText + "\n" + result.ArchiveCheckText;
 
                 // 成功后清理旧附件与暂存目录
                 TryDeleteDirectory(oldAtt);
@@ -831,6 +833,57 @@ namespace FieldCommissioningLog.Services
             lines.Add("7. 若保护性备份包不可用，可尝试目标完整备份包：" + backupPath + "（注意其为更早时点的数据）；");
             lines.Add("8. 仍无法恢复时，请保留 FieldLog_Data 目录、上述备份包与程序 Logs 目录一并交给管理员排查。");
             return string.Join("\n", lines);
+        }
+
+        /// <summary>核对恢复后的正式归档文件与备份清单及数据库导出记录。</summary>
+        private string CheckRestoredArchives(BackupManifest manifest)
+        {
+            if (manifest == null || manifest.Archives == null)
+                return "正式归档核对：旧版完整备份未提供归档清单，已按兼容策略保留当前归档目录。";
+
+            var problems = new List<string>();
+            foreach (var item in manifest.Archives)
+            {
+                if (item == null || string.IsNullOrWhiteSpace(item.RelativePath))
+                {
+                    problems.Add("备份清单存在空归档路径");
+                    continue;
+                }
+                string full = Path.Combine(_paths.ArchivesDir, item.RelativePath.Replace('/', Path.DirectorySeparatorChar));
+                if (!File.Exists(full))
+                {
+                    problems.Add("恢复后正式归档缺失：" + item.RelativePath);
+                    continue;
+                }
+                var fi = new FileInfo(full);
+                if (fi.Length != item.Length || !string.Equals(Sha256Helper.ComputeFile(full), item.Sha256, StringComparison.OrdinalIgnoreCase))
+                    problems.Add("恢复后正式归档大小或 SHA-256 不符：" + item.RelativePath);
+            }
+
+            var records = _db.Read(conn => ArchiveExportRepository.ListAll(conn, null));
+            foreach (var record in records)
+            {
+                string rel = NormalizeAttachmentRel(record.RelativePath);
+                if (rel.StartsWith("Archives/", StringComparison.OrdinalIgnoreCase))
+                    rel = rel.Substring("Archives/".Length);
+                if (rel.Length == 0) continue;
+                string full = Path.Combine(_paths.ArchivesDir, rel.Replace('/', Path.DirectorySeparatorChar));
+                if (!File.Exists(full))
+                {
+                    problems.Add("数据库登记的正式归档文件缺失：" + record.FileName);
+                    continue;
+                }
+                var fi = new FileInfo(full);
+                if (record.FileSize != fi.Length ||
+                    (!string.IsNullOrEmpty(record.ArchiveSha256) && !string.Equals(Sha256Helper.ComputeFile(full), record.ArchiveSha256, StringComparison.OrdinalIgnoreCase)))
+                    problems.Add("正式归档与数据库登记不一致：" + record.FileName);
+            }
+
+            if (problems.Count == 0)
+                return "正式归档核对： " + manifest.ArchiveCount + " 份归档，文件存在且长度/SHA-256 与备份清单及数据库登记一致。";
+            if (manifest.Complete)
+                throw new InvalidOperationException("恢复后正式归档核对失败：" + string.Join("；", problems));
+            return "正式归档核对发现 " + problems.Count + " 项原有数据异常（保护性备份）： " + string.Join("；", problems.Take(8));
         }
 
         /// <summary>核对数据库附件记录与附件库文件实体：缺失 / 多余 / 哈希不符。</summary>
