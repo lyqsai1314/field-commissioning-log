@@ -172,5 +172,19 @@ namespace FieldCommissioningLog.Views
                 Toast("无法打开目录：" + ex.Message, true);
             }
         }
+
+        private void CopyPath_Click(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrEmpty(_lastPath)) return;
+            try
+            {
+                Clipboard.SetText(_lastPath);
+                Toast("已复制文件路径");
+            }
+            catch (Exception ex)
+            {
+                Toast("复制失败：" + ex.Message, true);
+            }
+        }
     }
 }

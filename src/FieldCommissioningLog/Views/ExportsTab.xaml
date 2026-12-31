@@ -53,6 +53,7 @@
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Content="打开文件" Style="{StaticResource BtnBase}" Click="OpenFile_Click" />
                         <Button Content="打开目录" Style="{StaticResource BtnBase}" Margin="0" Click="OpenDir_Click" />
+                        <Button Content="复制路径" Style="{StaticResource BtnBase}" Margin="0" Click="CopyPath_Click" />
                     </StackPanel>
                 </Grid>
             </Border>

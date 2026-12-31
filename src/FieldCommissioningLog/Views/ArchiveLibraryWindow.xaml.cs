@@ -393,6 +393,7 @@ namespace FieldCommissioningLog.Views
         private void ApplyFilter()
         {
             if (!_ready) return;
+            CloseArchiveDetail();
             string kw = (SearchBox.Text ?? string.Empty).Trim();
             string project = SelectedTag(ProjectFilterCombo);
             string outcome = SelectedTag(OutcomeFilterCombo);
@@ -492,6 +493,98 @@ namespace FieldCommissioningLog.Views
         {
             if (_suppress) return;
             OpenSelectedBtn.IsEnabled = ArchiveGrid.SelectedItem is ArchiveSummaryRow;
+            ShowArchiveDetail(ArchiveGrid.SelectedItem as ArchiveSummaryRow);
+        }
+
+        private ArchiveSummaryRow _detailRow;
+
+        /// <summary>单击归档行时在弹层中显示详情（与正式归档列表详情弹层同一套视觉与交互）。</summary>
+        private void ShowArchiveDetail(ArchiveSummaryRow row)
+        {
+            if (row == null)
+            {
+                ArchiveOverlay.Visibility = Visibility.Collapsed;
+                _detailRow = null;
+                return;
+            }
+            _detailRow = row;
+            ArchDetailTitle.Text = row.TaskNo + "　" + row.TaskName;
+            ArchDetailBadge.Background = row.IntegrityOk ? UiBrushes.SuccessBg : UiBrushes.DangerBg;
+            ArchDetailBadgeText.Foreground = row.IntegrityOk ? UiBrushes.SuccessFg : UiBrushes.DangerFg;
+            ArchDetailBadgeText.Text = row.IntegrityOk ? "完整性正常" : "完整性异常";
+            ArchDetailSub.Text = row.FileName;
+            ArchDetailProject.Text = row.ProjectName;
+            ArchDetailExporter.Text = row.Exporter + "　" + row.ExportTime;
+            ArchDetailProgress.Text = row.ProgressText;
+            ArchDetailProgress.Foreground = row.ProgressFg;
+            ArchDetailStatus.Text = "未完成 " + row.NotCompleted + " · 异常 " + row.Abnormal
+                + " · 不适用 " + row.NotApplicable + " · 未记录 " + row.NotRecorded;
+            ArchDetailIssues.Text = row.IssueCount > 0
+                ? "共 " + row.IssueCount + " 条（未关闭 " + Math.Max(0, row.IssueOpen) + " 条）"
+                : "无问题记录";
+            if (row.IssueOpen > 0) ArchDetailIssues.Foreground = UiBrushes.WarningFg;
+            else ArchDetailIssues.Foreground = UiBrushes.Muted;
+            ArchDetailIntegrity.Text = row.Tip;
+            ArchDetailHint.Text = string.Empty;
+            ArchiveOverlay.Visibility = Visibility.Visible;
+        }
+
+        private void CloseArchiveDetail()
+        {
+            ArchiveOverlay.Visibility = Visibility.Collapsed;
+            _detailRow = null;
+            // 清除选中：保证再次单击同一行能重新打开详情
+            if (!ReferenceEquals(ArchiveGrid.SelectedItem, null))
+            {
+                _suppress = true;
+                try { ArchiveGrid.SelectedItem = null; }
+                finally { _suppress = false; }
+            }
+            OpenSelectedBtn.IsEnabled = false;
+        }
+
+        private void CloseArchiveDetail_Click(object sender, RoutedEventArgs e)
+        {
+            CloseArchiveDetail();
+        }
+
+        private void ArchiveOverlay_Click(object sender, MouseButtonEventArgs e)
+        {
+            if (ReferenceEquals(e.OriginalSource, ArchiveOverlay)) CloseArchiveDetail();
+            e.Handled = true;
+        }
+
+        private void ArchiveCard_Click(object sender, MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+        }
+
+        private void ArchOpenDir_Click(object sender, RoutedEventArgs e)
+        {
+            if (_detailRow == null) return;
+            try
+            {
+                if (File.Exists(_detailRow.FilePath)) ShellHelper.RevealFile(_detailRow.FilePath);
+                else ShellHelper.OpenFolder(Path.GetDirectoryName(_detailRow.FilePath));
+            }
+            catch (Exception ex)
+            {
+                DialogService.Error(this, "打开所在文件夹", "无法打开文件夹：" + ex.Message);
+            }
+        }
+
+        private void ArchCopyPath_Click(object sender, RoutedEventArgs e)
+        {
+            if (_detailRow == null) return;
+            try
+            {
+                Clipboard.SetText(_detailRow.FilePath ?? string.Empty);
+                ArchDetailHint.Text = "已复制完整路径。";
+            }
+            catch (Exception ex)
+            {
+                ArchDetailHint.Text = "复制失败：" + ex.Message;
+            }
         }
 
         private void ArchiveGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -553,7 +646,8 @@ namespace FieldCommissioningLog.Views
         {
             if (e.Key == Key.Escape)
             {
-                Close();
+                if (ArchiveOverlay.Visibility == Visibility.Visible) CloseArchiveDetail();
+                else Close();
                 e.Handled = true;
             }
             else if (e.Key == Key.Enter && ArchiveGrid.IsKeyboardFocusWithin)
