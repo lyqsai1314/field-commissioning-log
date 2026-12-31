@@ -71,7 +71,7 @@ namespace FieldCommissioningLog.Services
         }
     }
 
-    /// <summary>integrity.json：覆盖 manifest.json、数据库快照与全部附件文件（按路径确定性排序）。</summary>
+    /// <summary>integrity.json：覆盖 manifest.json、数据库快照、全部附件与正式归档文件（按路径确定性排序）。</summary>
     public sealed class BackupIntegrity
     {
         public string FormatVersion { get; set; }
