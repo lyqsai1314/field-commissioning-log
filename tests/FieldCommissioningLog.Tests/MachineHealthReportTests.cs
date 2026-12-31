@@ -71,13 +71,11 @@ namespace FieldCommissioningLog.Tests
         {
             var older = Entry("Machine-A", "TASK-CASE", "项目", 3, 5, time: "2026-12-30 10:00");
             older.ExporterUserId = "user-1";
-            older.TaskNoRecognized = true;
             older.MachineIdentity = ArchiveStatsRules.MachineIdentity(older);
             older.ExportTimeUtc = "2026-12-30T02:00:00Z";
             older.Parsed = true;
             var latest = Entry(" machine-a ", "TASK-CASE", "项目", 5, 5, time: "2026-12-31 10:00");
             latest.ExporterUserId = "user-1";
-            latest.TaskNoRecognized = true;
             latest.MachineIdentity = ArchiveStatsRules.MachineIdentity(latest);
             latest.ExportTimeUtc = "2026-12-31T02:00:00Z";
             latest.Parsed = true;
@@ -129,6 +127,16 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.Equal(1, rows[0].Updates.Count, "机台汇总应保留真实软件更新明细");
                 AssertEx.Equal("PLC程序", rows[0].Updates[0].SoftwareName, "更新软件名称应来自归档载荷");
                 AssertEx.Equal(entry.FilePath, rows[0].Updates[0].FilePath, "软件更新应保留来源归档路径");
+
+                var orderedUpdates = MachineHealthReportService.OrderUpdatesNewestFirst(new[]
+                {
+                    new MachineHealthUpdateRow { TimeText = "2026-12-30T08:00:00Z", SoftwareName = "较早" },
+                    new MachineHealthUpdateRow { TimeText = "2026/12/31 08:30:00", SoftwareName = "较新" },
+                    new MachineHealthUpdateRow { TimeText = "时间格式异常", ArchiveTime = "2026-12-29 12:00:00", SoftwareName = "回退归档时间" }
+                });
+                AssertEx.Equal("较新", orderedUpdates[0].SoftwareName, "不同时间格式应按实际日期排序，而不是按文本排序");
+                AssertEx.Equal("较早", orderedUpdates[1].SoftwareName, "较早更新应排在较新更新之后");
+                AssertEx.Equal("回退归档时间", orderedUpdates[2].SoftwareName, "无法解析更新时应回退到来源归档时间");
                 new MachineHealthReportService().ExportXlsx(aggregate, rows, path, "2027-01-01 09:00");
 
                 AssertEx.True(File.Exists(path), "应生成机台体检 XLSX");
