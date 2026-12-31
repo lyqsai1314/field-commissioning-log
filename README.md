@@ -36,7 +36,7 @@ V1.0 已实现并可运行，仓库内包含：
 
 已验证（开发机，命令行构建）：
 
-- Debug / Release x64 构建通过，0 警告 0 错误；
+- 阶段 2 `main` 基线 Release x64 构建通过，0 警告 0 错误；当前阶段 3 分支尚未重新构建；
 - 阶段 2 `main` 基线自动化测试 Release x64：**75 / 75 通过**（`TOTAL: PASS=75 FAIL=0`）；该结果不代表阶段 3 分支已通过测试；
 - `publish/现场调试台账.exe` 单独放入空目录：`--self-test` 自检 PASS（SQLite 外键/WAL/事务/备份、ClosedXML 中文 XLSX、PDFsharp 中文/水印/页码/SHA-256）；首次启动自动创建 `FieldLog_Data/`（`fieldlog.db`、`Attachments/`、`Reports/`、`Backups/`、`Logs/`）；
 - 界面冒烟（开发机自动化操作 + 截图核对，100% 缩放）：登录页、任务工作台、3 个主入口页签（现场记录 / 查看结果 / 归档与导出，含子页）与详情弹框、设置页、主要弹窗在 1440×900 下无裁切、无重叠；真实走通「生成新归档 → 无签名导出 → 成功固定结果区 → 单击归档行查看详情 → 只读归档查看器」。
@@ -135,7 +135,7 @@ dotnet build FieldCommissioningLog.sln -c Release -p:Platform=x64
 
 # 运行自动化测试（每个用例独立子进程隔离）
 tests\FieldCommissioningLog.Tests\bin\x64\Release\net48\FieldCommissioningLog.Tests.exe
-# 期望输出：TOTAL: PASS=65 FAIL=0
+# 阶段 2 main 基线期望输出：TOTAL: PASS=75 FAIL=0
 
 # 发布：把 Release 输出中的单个 EXE 复制到 publish/
 copy src\FieldCommissioningLog\bin\x64\Release\net48\现场调试台账.exe publish\现场调试台账.exe
@@ -151,8 +151,8 @@ publish\现场调试台账.exe --self-test %TEMP%\stage0.txt
 
 | 项 | 结果 |
 |---|---|
-| Release x64 构建 + 测试 | 0 警告 0 错误；`TOTAL: PASS=65 FAIL=0`（含完整备份/恢复/回滚、软件更新操作类型、账号隔离、导入内容两层保护、修订 JSON 损坏退回来源并留痕、节流时间回拨防护、执行汇总等） |
-| 发布包单 EXE（publish/现场调试台账.exe，6,593,024 字节，SHA-256 `34cecf415576440d9061468c41ad2f759ae0fac0464a67ffa840b5f11e6d75a3`） | 空目录 `--self-test` PASS；首次启动自动创建 `FieldLog_Data/` 五项内容 |
+| 阶段 2 main 基线 Release x64 构建 + 测试 | 0 警告 0 错误；`TOTAL: PASS=75 FAIL=0`（含阶段 2 归档统计口径 10 项测试）。当前阶段 3 分支源码登记 77 项，尚未在 Windows 开发机重新构建/运行。 |
+| 阶段 2 main 基线发布包单 EXE（publish/现场调试台账.exe，6,593,024 字节，SHA-256 `34cecf415576440d9061468c41ad2f759ae0fac0464a67ffa840b5f11e6d75a3`） | 空目录 `--self-test` PASS；首次启动自动创建 `FieldLog_Data/` 五项内容。该文件尚未包含阶段 3 统计中心变更。 |
 | 界面冒烟（开发机，100% 缩放） | 1440×900：登录、任务工作台、合并后的「汇总与导出」三个子页、正式归档列表/详情、只读归档查看器总览、附件页集中库状态与备份覆盖、生成新归档（未签名导出）成功固定结果区；无裁切/重叠 |
 | **待目标 Win10 离线机人工验证** | 见 `docs/验收清单.md`：重点为缺 .NET 4.8 提示、125%/150% DPI、目标机字体与 PDF 输出、断网启动、长时间运行与异常断电恢复、U 盘拷出 PDF 等 |
 
