@@ -295,8 +295,10 @@ namespace FieldCommissioningLog.Views
             heading.Children.Add(Text("机台整体体检报告", TextBrush, 20, FontWeights.SemiBold));
             heading.Children.Add(Text("按设备 / 机台名称跨任务编号、跨项目汇总历史归档。每个任务/机台组合只取最新可信归档视图；同一物理机台的不同任务记录会合并展示。该报告反映已归档记录，不代表实时设备传感器状态。", MutedBrush, 12));
             int sourceArchiveCount = _machineHealthRows.Sum(x => x.Sources != null ? x.Sources.Count : 0);
-            int excludedArchiveCount = (_aggregate.Failed != null ? _aggregate.Failed.Count : 0)
-                + (_aggregate.SignatureRisk != null ? _aggregate.SignatureRisk.Count : 0);
+            int excludedArchiveCount = (_aggregate.Failed ?? new List<ArchiveStatsEntry>())
+                .Concat(_aggregate.SignatureRisk ?? new List<ArchiveStatsEntry>())
+                .Where(x => x != null && !string.IsNullOrWhiteSpace(x.FilePath))
+                .Select(x => x.FilePath).Distinct(StringComparer.OrdinalIgnoreCase).Count();
             int updateRecordCount = _machineHealthRows.Sum(x => x.UpdateCount);
             heading.Children.Add(Text("生成时间 " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
                 + "　·　参与体检归档 " + sourceArchiveCount + " 份　·　软件更新 " + updateRecordCount + " 条　·　校验/签名异常归档 " + excludedArchiveCount + " 份", MutedBrush, 10));
@@ -514,7 +516,7 @@ namespace FieldCommissioningLog.Views
                 new MachineHealthReportService().ExportXlsx(_aggregate, _machineHealthRows, dialog.FileName,
                     DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
                 DialogService.Success(Window.GetWindow(this), "导出完成",
-                    "机台体检汇总已导出：\n" + dialog.FileName + "\n\n文件包含机台汇总、来源归档明细、机台问题追踪、未纳入体检的归档和统计口径。");
+                    "机台体检汇总已导出：\n" + dialog.FileName + "\n\n文件包含机台汇总、来源归档明细、机台问题追踪、软件更新追踪、未纳入体检的归档和统计口径（共六个工作表）。");
             }
             catch (Exception ex)
             {
