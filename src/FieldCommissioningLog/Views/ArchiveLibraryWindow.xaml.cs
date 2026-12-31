@@ -311,8 +311,10 @@ namespace FieldCommissioningLog.Views
             string exporterKey = rv.Manifest != null && rv.Manifest.ExportedBy != null
                 ? (!string.IsNullOrWhiteSpace(rv.Manifest.ExportedBy.UserId)
                     ? "u:" + rv.Manifest.ExportedBy.UserId
-                    : "n:" + (rv.Manifest.ExportedBy.Name ?? string.Empty) + "|" + (rv.Manifest.ExportedBy.EmployeeNo ?? string.Empty))
-                : "n:" + exporter;
+                    : (!string.IsNullOrWhiteSpace(rv.Manifest.ExportedBy.Name) || !string.IsNullOrWhiteSpace(rv.Manifest.ExportedBy.EmployeeNo)
+                        ? "n:" + (rv.Manifest.ExportedBy.Name ?? string.Empty) + "|" + (rv.Manifest.ExportedBy.EmployeeNo ?? string.Empty)
+                        : "archive|" + filePath.ToUpperInvariant()))
+                : "archive|" + filePath.ToUpperInvariant();
             string exportTime = !string.IsNullOrEmpty(rv.ExportTimeText) ? rv.ExportTimeText : "—";
             int? completionRate = ArchiveStatsRules.CompletionRate(active, completed, notApplicable);
             string pct = completionRate.HasValue ? completionRate.Value + "%" : "—";
