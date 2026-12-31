@@ -999,6 +999,16 @@ namespace FieldCommissioningLog.Views
 
         private void OpenArchiveViewer(string path, string checkCode, string itemName)
         {
+            var archiveHost = Window.GetWindow(this) as ArchiveLibraryWindow;
+            if (archiveHost != null)
+            {
+                // 统计总览嵌在归档工作区时，交由宿主先关闭当前子页，再由工作台打开查看器。
+                archiveHost.RequestedViewerPath = path;
+                archiveHost.RequestedCheckCode = checkCode;
+                archiveHost.RequestedItemName = itemName;
+                archiveHost.Close();
+                return;
+            }
             var window = new ArchiveViewerWindow(_svc, path, checkCode, itemName);
             ShowOwnedDialog(window);
             if (window.ImportedResult != null && ArchiveImported != null)

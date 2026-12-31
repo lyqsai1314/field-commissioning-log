@@ -82,6 +82,11 @@ namespace FieldCommissioningLog.Views
         /// <summary>在归档查看器中“导入为新任务/新副本”后的结果（由调用方刷新任务列表）。</summary>
         public ArchiveImportResult ImportedResult { get; private set; }
 
+        /// <summary>由当前归档工作区请求打开只读查看器；宿主先关闭当前子页，再由工作台打开查看器，避免窗口层层叠加。</summary>
+        public string RequestedViewerPath { get; set; }
+        public string RequestedCheckCode { get; set; }
+        public string RequestedItemName { get; set; }
+
         public ArchiveLibraryWindow(AppServices svc, IEnumerable<string> initialPaths = null)
         {
             _svc = svc;
@@ -675,16 +680,11 @@ namespace FieldCommissioningLog.Views
         {
             var row = ArchiveGrid.SelectedItem as ArchiveSummaryRow;
             if (row == null) return;
-            try
-            {
-                var w = new ArchiveViewerWindow(_svc, row.FilePath) { Owner = this };
-                w.ShowDialog();
-                if (w.ImportedResult != null) ImportedResult = w.ImportedResult;
-            }
-            catch (Exception ex)
-            {
-                DialogService.Error(this, "打开归档", "无法打开归档：" + ex.Message);
-            }
+            // 先关闭归档工作区，再由工作台打开只读查看器；任意时刻最多保留一个子窗口。
+            RequestedViewerPath = row.FilePath;
+            RequestedCheckCode = null;
+            RequestedItemName = null;
+            Close();
         }
 
         private void ProjectStatsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
