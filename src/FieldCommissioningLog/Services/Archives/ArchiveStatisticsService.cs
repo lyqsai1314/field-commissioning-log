@@ -110,6 +110,8 @@ namespace FieldCommissioningLog.Services
         /// <summary>实际执行人（ActionCount&gt;0）；为空表示该归档没有可确认的执行事件。</summary>
         public List<ArchiveStatsExecutor> Executors { get; set; }
         public List<ArchiveStatsExecutionRecord> ExecutionRecords { get; set; }
+        /// <summary>归档中保留的问题记录详情（含处理过程与复测/关闭信息），用于机台体检追溯。</summary>
+        public List<ReportIssueRow> Issues { get; set; }
         /// <summary>members.json 是否存在且解析成功（false 时人员统计标注“人员信息不完整”）。</summary>
         public bool HasMemberPayload { get; set; }
 
@@ -118,6 +120,7 @@ namespace FieldCommissioningLog.Services
             Problems = new List<string>();
             Executors = new List<ArchiveStatsExecutor>();
             ExecutionRecords = new List<ArchiveStatsExecutionRecord>();
+            Issues = new List<ReportIssueRow>();
         }
 
         /// <summary>统计版本去重键（同一机台任务 + 同一导出人只计最新一份；任务编号或机台标识缺失时按文件隔离）。</summary>
@@ -423,6 +426,7 @@ namespace FieldCommissioningLog.Services
                 entry.UpdateCount = updates != null && updates.Updates != null ? updates.Updates.Count : 0;
                 if (issues != null && issues.Issues != null)
                 {
+                    entry.Issues = issues.Issues.Where(i => i != null).ToList();
                     entry.IssueCount = issues.Issues.Count;
                     entry.OpenIssueCount = issues.Issues.Count(i => i != null && !i.IsClosed);
                 }
