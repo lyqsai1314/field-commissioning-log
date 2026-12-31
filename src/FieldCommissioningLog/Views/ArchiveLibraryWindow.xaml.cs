@@ -77,6 +77,7 @@ namespace FieldCommissioningLog.Views
         private readonly List<ArchiveSummaryRow> _allRows = new List<ArchiveSummaryRow>();
         private bool _ready;
         private bool _suppress;
+        private StatsCenterWindow _overviewWindow;
 
         /// <summary>在归档查看器中“导入为新任务/新副本”后的结果（由调用方刷新任务列表）。</summary>
         public ArchiveImportResult ImportedResult { get; private set; }
@@ -103,7 +104,7 @@ namespace FieldCommissioningLog.Views
             if (overviewContent != null)
             {
                 ViewTabs.Items.Insert(0, new TabItem { Header = "统计总览", Content = overviewContent });
-                overviewWindow.RefreshEmbedded();
+                _overviewWindow = overviewWindow;
                 ViewTabs.SelectedIndex = 0;
             }
 
@@ -111,7 +112,7 @@ namespace FieldCommissioningLog.Views
             {
                 _ready = true;
                 if (_initialPaths.Count > 0) AddPaths(_initialPaths);
-                else { RebuildProjectFilter(); ApplyFilter(); }
+                else { RebuildProjectFilter(); ApplyFilter(); RefreshOverviewStats(); }
             };
         }
 
@@ -156,6 +157,7 @@ namespace FieldCommissioningLog.Views
             _allRows.Clear();
             RebuildProjectFilter();
             ApplyFilter();
+            RefreshOverviewStats();
             SetFooter("已清空列表（不会删除磁盘上的归档文件）。");
         }
 
@@ -189,6 +191,7 @@ namespace FieldCommissioningLog.Views
                 SetFooter(files.Count == 0 ? "未找到 .fclogx 归档文件（仅读取所选文件夹顶层，不含子文件夹）。" : "所选归档已全部在列表中，无需重复添加。");
                 RebuildProjectFilter();
                 ApplyFilter();
+                RefreshOverviewStats();
                 return;
             }
 
@@ -216,6 +219,13 @@ namespace FieldCommissioningLog.Views
             }
             RebuildProjectFilter();
             ApplyFilter();
+            RefreshOverviewStats();
+        }
+
+        private void RefreshOverviewStats()
+        {
+            if (_overviewWindow == null) return;
+            _overviewWindow.RefreshEmbedded(_allRows.Select(r => r.FilePath));
         }
 
         private static string TaskField(ArchiveTaskPayload task, params string[] keys)
