@@ -302,6 +302,7 @@ namespace FieldCommissioningLog.Views
                     string okText = row.IsFullBackup
                         ? "恢复成功：已从完整备份恢复数据库、附件库（" + res.RestoredAttachmentCount + " 个附件）与正式归档库（" + res.RestoredArchiveCount + " 份归档）并通过完整性校验。\n\n" +
                           (string.IsNullOrEmpty(res.AttachmentCheckText) ? "" : res.AttachmentCheckText + "\n\n") +
+                          (string.IsNullOrEmpty(res.ArchiveCheckText) ? "" : res.ArchiveCheckText + "\n\n") +
                           "恢复前保护性完整备份：" + Path.GetFileName(res.ProtectiveBackupPath)
                         : "恢复成功并通过完整性校验（仅数据库）。\n\n注意：该备份不包含附件，附件库未回滚。\n恢复前保护性备份：" + Path.GetFileName(res.ProtectiveBackupPath);
                     DialogService.Success(owner, "恢复备份", okText + "\n\n点击「确定」后将返回登录界面，请重新登录。");
