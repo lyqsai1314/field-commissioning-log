@@ -694,7 +694,16 @@ namespace FieldCommissioningLog.Tests
                 {
                     TaskNo = "T-102", TaskName = "软件升级", ProjectName = "项目乙", MachineName = " 机台 a ",
                     ActiveItems = 4, Completed = 4, IssueCount = 2, OpenIssueCount = 1,
-                    UpdateCount = 1, ExportTimeText = "2026-12-31 09:00"
+                    UpdateCount = 1, ExportTimeText = "2026-12-31 09:00",
+                    Issues = new List<ReportIssueRow>
+                    {
+                        new ReportIssueRow { Title = "通讯中断", IsClosed = false },
+                        new ReportIssueRow { Title = "参数丢失", IsClosed = true }
+                    },
+                    Updates = new List<ReportUpdateRow>
+                    {
+                        new ReportUpdateRow { TimeText = "2026-12-31 08:30:00", SoftwareName = "PLC程序", VersionText = "V2.3" }
+                    }
                 },
                 new ArchiveStatsEntry
                 {
@@ -717,10 +726,10 @@ namespace FieldCommissioningLog.Tests
             AssertEx.Equal(2, rows.Count, "同一机台跨任务/项目合并；缺少机台名称的归档不猜测归属");
             var machineA = rows.First(x => string.Equals(x.MachineName, "机台 A", StringComparison.OrdinalIgnoreCase));
             AssertEx.Equal(2, machineA.TaskCount, "同一物理机台的两个任务都应纳入");
-            AssertEx.Equal(6, machineA.ActiveItems, "只累计最新任务归档视图，不使用 Counted 历史集合");
+            AssertEx.Equal(7, machineA.ActiveItems, "只累计最新任务归档视图（3 + 4），不使用 Counted 历史集合");
             AssertEx.Equal(6, machineA.Completed);
             AssertEx.Equal(1, machineA.NotCompleted);
-            AssertEx.Equal(1, machineA.OpenIssueCount);
+            AssertEx.Equal(1, machineA.OpenIssueCount, "问题数按实际追踪明细计算，不直接沿用归档计数字段");
             AssertEx.Equal(1, machineA.UpdateCount);
             AssertEx.Equal("需处理", machineA.HealthStatus, "未关闭问题应将机台提升为需处理");
             AssertEx.True(machineA.ProjectsText.Contains("项目甲") && machineA.ProjectsText.Contains("项目乙"),

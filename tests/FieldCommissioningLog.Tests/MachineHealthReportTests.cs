@@ -23,7 +23,7 @@ namespace FieldCommissioningLog.Tests
         private static ArchiveStatsEntry Entry(string machine, string task, string project, int completed,
             int active, int abnormal = 0, int openIssues = 0, string time = "2026-12-31 10:00")
         {
-            return new ArchiveStatsEntry
+            var entry = new ArchiveStatsEntry
             {
                 MachineName = machine,
                 TaskNo = task,
@@ -43,6 +43,10 @@ namespace FieldCommissioningLog.Tests
                 FileName = task + ".fclogx",
                 FilePath = Path.Combine(Path.GetTempPath(), task + ".fclogx")
             };
+            // 机台体检按实际追踪明细统计问题数，测试夹具必须同时提供明细。
+            for (int i = 0; i < openIssues; i++)
+                entry.Issues.Add(new ReportIssueRow { Title = "未关闭问题 " + (i + 1), IsClosed = false });
+            return entry;
         }
 
         private static void CrossTaskMachineMerge()

@@ -205,7 +205,9 @@ namespace FieldCommissioningLog.Services
             string full = Path.GetFullPath(outputPath);
             string dir = Path.GetDirectoryName(full);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            string temp = full + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            // ClosedXML 只接受 .xlsx/.xlsm 等扩展名，临时文件必须保留 .xlsx 后缀才能原子落盘。
+            string temp = Path.Combine(string.IsNullOrEmpty(dir) ? "." : dir,
+                Path.GetFileNameWithoutExtension(full) + ".tmp_" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".xlsx");
 
             try
             {
