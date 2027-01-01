@@ -22,6 +22,7 @@ namespace FieldCommissioningLog.Tests
             list.Add(new KeyValuePair<string, Action>("完整备份：创建 .fclbackup（数据库+附件+正式归档）→ 校验通过 → 删除/新增后完整恢复 → 文件核对与审计", FullBackup_CreateAndRestore));
             list.Add(new KeyValuePair<string, Action>("完整备份：篡改/移除附件与正式归档、替换数据库、注入文件/路径穿越均被检测并拒绝恢复", FullBackup_TamperDetection));
             list.Add(new KeyValuePair<string, Action>("完整备份：新版备份归档清单为空时恢复应清空旧归档目录", FullBackup_EmptyArchiveList_ReplacesDirectory));
+            list.Add(new KeyValuePair<string, Action>("完整备份：恢复后附件核对异常必须失败并回滚到恢复前状态", FullBackup_RestoredAttachmentMismatch_RollsBack));
             list.Add(new KeyValuePair<string, Action>("完整备份：恢复中途失败（附件/归档已切换 / 数据库已写入）自动回滚数据库、附件与正式归档", FullBackup_RestoreFailure_RollsBackBoth));
             list.Add(new KeyValuePair<string, Action>("完整备份：保护性备份失败中止恢复；附件缺失时创建明确失败不生成“完整备份成功”", FullBackup_AnomaliesAndProtectiveFailure));
             list.Add(new KeyValuePair<string, Action>("旧格式 .db 恢复明确提示不含附件且不回滚附件库", LegacyDbRestore_DoesNotTouchAttachments));
@@ -199,6 +200,31 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.False(File.Exists(stale), "新版备份明确记录空归档清单时，应恢复为空归档目录，不能残留备份时点之后的文件");
                 AssertEx.Equal(0, restored.RestoredArchiveCount);
                 AssertEx.Contains("0 份归档", restored.ArchiveCheckText);
+            }
+        }
+
+        private static void FullBackup_RestoredAttachmentMismatch_RollsBack()
+        {
+            using (var env = new TestEnv())
+            {
+                var s = SetupWithAttachments(env);
+                var backup = env.S.Backup.CreateFullBackup("attachment-check-rollback", s.u, s.sid);
+                AssertEx.True(backup.Complete, "测试前应创建完整备份");
+
+                // 在恢复完成数据库写入后、附件一致性核对前模拟落盘文件被破坏。
+                env.S.Backup.FaultAfterRestore = p =>
+                {
+                    File.WriteAllText(env.S.Attachments.GetFullPath(s.atts[0]), "corrupted-after-extraction");
+                };
+                var restored = env.S.Backup.RestoreFullBackupEx(backup.FilePath, s.u, s.sid);
+                env.S.Backup.FaultAfterRestore = null;
+
+                AssertEx.False(restored.Success, "完整备份恢复后的附件哈希不一致不得报告成功");
+                AssertEx.True(restored.RollbackAttempted && restored.RollbackSucceeded,
+                    "附件核对失败后应自动回滚：" + restored.UserMessage);
+                AssertEx.True(env.S.Backup.CheckAttachmentConsistency().Clean,
+                    "回滚后附件记录与文件实体应恢复一致");
+                AssertEx.Contains("附件核对失败", restored.ErrorMessage);
             }
         }
 
