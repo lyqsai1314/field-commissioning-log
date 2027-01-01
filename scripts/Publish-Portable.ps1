@@ -11,6 +11,7 @@ $builtExe = $null
 $publishDir = Join-Path $repoRoot "publish"
 $publishExe = Join-Path $publishDir "现场调试台账.exe"
 $tempExe = Join-Path $publishDir ("现场调试台账.exe." + [Guid]::NewGuid().ToString("N") + ".tmp")
+$backupExe = Join-Path $publishDir ("现场调试台账.exe." + [Guid]::NewGuid().ToString("N") + ".bak")
 
 if (-not (Test-Path -LiteralPath $project -PathType Leaf)) {
     throw "找不到主项目文件：$project"
@@ -53,16 +54,44 @@ try {
         throw "暂存文件 SHA-256 与构建产物不一致，取消替换。"
     }
 
-    if (Test-Path -LiteralPath $publishExe -PathType Leaf) {
-        [System.IO.File]::Replace($tempExe, $publishExe, $null)
+    $hadPreviousRelease = Test-Path -LiteralPath $publishExe -PathType Leaf
+    if ($hadPreviousRelease) {
+        # 保留旧版到最终文件复核通过，避免替换后的落盘异常造成发布目录无可用 EXE。
+        [System.IO.File]::Replace($tempExe, $publishExe, $backupExe)
     }
     else {
         [System.IO.File]::Move($tempExe, $publishExe)
     }
+
+    $finalInfo = Get-Item -LiteralPath $publishExe
+    $finalHash = (Get-FileHash -LiteralPath $publishExe -Algorithm SHA256).Hash
+    if ($finalInfo.Length -ne $builtInfo.Length -or $finalHash -ne $sourceHash) {
+        if ($hadPreviousRelease -and (Test-Path -LiteralPath $backupExe -PathType Leaf)) {
+            [System.IO.File]::Replace($backupExe, $publishExe, $null)
+        }
+        else {
+            Remove-Item -LiteralPath $publishExe -Force -ErrorAction SilentlyContinue
+        }
+        throw "最终发布文件复核失败，已恢复原发布文件（若此前不存在旧版，则已移除不合格文件）。"
+    }
+
+    if (Test-Path -LiteralPath $backupExe -PathType Leaf) {
+        Remove-Item -LiteralPath $backupExe -Force
+    }
+}
+catch {
+    # 若替换操作本身异常且旧版已移动为备份，也恢复旧版。
+    if ((Test-Path -LiteralPath $backupExe -PathType Leaf) -and -not (Test-Path -LiteralPath $publishExe -PathType Leaf)) {
+        [System.IO.File]::Move($backupExe, $publishExe)
+    }
+    throw
 }
 finally {
     if (Test-Path -LiteralPath $tempExe) {
         Remove-Item -LiteralPath $tempExe -Force -ErrorAction SilentlyContinue
+    }
+    if (Test-Path -LiteralPath $backupExe -PathType Leaf) {
+        Remove-Item -LiteralPath $backupExe -Force -ErrorAction SilentlyContinue
     }
 }
 
