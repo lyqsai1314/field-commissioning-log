@@ -476,6 +476,7 @@ namespace FieldCommissioningLog.Tests
                 string recoveredReceipt = File.ReadAllText(recoveredSidecar);
                 AssertEx.Contains(sha, recoveredReceipt, "恢复后的校验文件应记录正确 PDF 摘要");
                 AssertEx.Contains(nameA, recoveredReceipt, "恢复后的校验文件应记录正确文件名");
+                AssertEx.Equal(sha + "  " + nameA + "\r\n", recoveredReceipt, "恢复回执必须与正常导出格式一致并以 CRLF 结束");
                 AssertEx.False(File.Exists(Path.Combine(dir, nameB)), "校验不一致的文件应移出正式目录");
                 string quarantine = Path.Combine(dir, "_quarantine");
                 AssertEx.True(Directory.Exists(quarantine) && Directory.GetFiles(quarantine).Length >= 2, "隔离目录应含不一致文件与孤儿 PDF");
