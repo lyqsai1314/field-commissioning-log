@@ -377,6 +377,10 @@ namespace FieldCommissioningLog.Services
                                 if (!string.Equals(sha, rec.Sha256, StringComparison.OrdinalIgnoreCase) || fi.Length != rec.FileSize)
                                     anomalies.Add("附件内容与数据库记录不一致（哈希/大小不符）：" + rel);
                             }
+                            else
+                            {
+                                anomalies.Add("附件库存在未登记文件（数据库无对应记录）：" + rel);
+                            }
                         }
                     }
                     foreach (var kv in dbByRel)
