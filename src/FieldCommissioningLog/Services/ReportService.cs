@@ -384,9 +384,15 @@ namespace FieldCommissioningLog.Services
                     }
                     if (sha != null && string.Equals(sha, e.PdfSha256, StringComparison.OrdinalIgnoreCase) && size == e.FileSize)
                     {
+                        // 进程可能在 PDF 移动后、sidecar 写入前中断；恢复完成前补齐/修复校验回执。
+                        // 先写回执再将 pending 标记 done，避免正式列表出现缺少 .sha256 的报告。
+                        string sidecar = full + ".sha256";
+                        string receipt = e.PdfSha256 + "  " + e.FileName + "\\r\\n";
+                        if (!File.Exists(sidecar) || !string.Equals(File.ReadAllText(sidecar), receipt, StringComparison.Ordinal))
+                            File.WriteAllText(sidecar, receipt, new UTF8Encoding(false));
                         _db.Write((c, t) => ReportExportRepository.SetStatus(c, t, e.ExportId, ReportExportRepository.StatusDone, string.Empty));
                         result.Finalized++;
-                        result.Messages.Add("已确认完整并补记完成：" + e.FileName);
+                        result.Messages.Add("已确认完整并补齐校验回执、补记完成：" + e.FileName);
                         continue;
                     }
                     try
