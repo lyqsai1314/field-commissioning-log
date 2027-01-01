@@ -646,7 +646,7 @@ namespace FieldCommissioningLog.Views
                 int? machineRate = ArchiveStatsRules.CompletionRate(machine.Active, machine.Completed, machine.NotApplicable);
                 AddPanelChild(machinePanel, ProjectRow(e.MachineName, machine.Archives, machine.Completed,
                     machine.Active, machineRate, machine.Abnormal, machine.NotCompleted,
-                    delegate { ShowArchiveList("项目机台归档 · " + e.MachineName, "按该机台的有效归档视图汇总；机台整体体检报告在阶段五实现。", rows.Where(x => x.MachineIdentity == e.MachineIdentity), delegate { RenderProjectDetail(projectName); }); }));
+                    delegate { ShowArchiveList("项目机台归档 · " + e.MachineName, "按该机台的有效归档视图汇总；机台整体体检详情可从统计总览顶部入口查看。", rows.Where(x => x.MachineIdentity == e.MachineIdentity), delegate { RenderProjectDetail(projectName); }); }));
             }
             _content.Children.Add(machinePanel);
 
