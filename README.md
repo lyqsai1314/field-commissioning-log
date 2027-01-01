@@ -139,10 +139,10 @@ dotnet build FieldCommissioningLog.sln -c Release -p:Platform=x64
 
 # 运行自动化测试（每个用例独立子进程隔离）
 tests\FieldCommissioningLog.Tests\bin\x64\Release\net48\FieldCommissioningLog.Tests.exe
-# 阶段 2 main 基线期望输出：TOTAL: PASS=75 FAIL=0
+# 当前阶段 5/6 源码登记 89 项；其中新增用例尚未执行，不代表通过。
 
-# 发布：把 Release 输出中的单个 EXE 复制到 publish/
-copy src\FieldCommissioningLog\bin\x64\Release\net48\现场调试台账.exe publish\现场调试台账.exe
+# 安全构建并更新便携 EXE（先暂存并核对大小/SHA-256，再替换旧文件）
+.\scripts\Publish-Portable.ps1 -Configuration Release
 
 # 单 EXE 自检（任意空目录）
 publish\现场调试台账.exe --self-test %TEMP%\stage0.txt
@@ -151,14 +151,17 @@ publish\现场调试台账.exe --self-test %TEMP%\stage0.txt
 
 环境要求、构建细节、静默参数与清理说明见 **`docs/构建与发布说明.md`**。
 
-## 验证记录（本轮）
+## 当前开发与验证状态（2027-01-01）
 
-| 项 | 结果 |
+| 阶段 | 当前状态 |
 |---|---|
-| 阶段 2 main 基线 Release x64 构建 + 测试 | 0 警告 0 错误；`TOTAL: PASS=75 FAIL=0`（含阶段 2 归档统计口径 10 项测试）。当前阶段 3 分支源码登记 77 项，尚未在 Windows 开发机重新构建/运行。 |
-| 阶段 2 main 基线发布包单 EXE（publish/现场调试台账.exe，6,593,024 字节，SHA-256 `34cecf415576440d9061468c41ad2f759ae0fac0464a67ffa840b5f11e6d75a3`） | 空目录 `--self-test` PASS；首次启动自动创建 `FieldLog_Data/` 五项内容。该文件尚未包含阶段 3 统计中心变更。 |
-| 界面冒烟（开发机，100% 缩放） | 1440×900：登录、任务工作台、合并后的「汇总与导出」三个子页、正式归档列表/详情、只读归档查看器总览、附件页集中库状态与备份覆盖、生成新归档（未签名导出）成功固定结果区；无裁切/重叠 |
-| **待目标 Win10 离线机人工验证** | 见 `docs/验收清单.md`：重点为缺 .NET 4.8 提示、125%/150% DPI、目标机字体与 PDF 输出、断网启动、长时间运行与异常断电恢复、U 盘拷出 PDF 等 |
+| 阶段四：项目与人员分析 | 代码已完成；用户已在 Windows 实机确认窗口生命周期修复通过。 |
+| 阶段五：机台整体体检报告 | 代码开发完成，含来源归档追溯与六工作表 XLSX；自动化用例已登记，按用户要求暂缓执行，Windows Release x64 构建与真实归档抽样未执行。 |
+| 阶段六：便携发布与数据安全收口 | 已实现数据目录升级保护、配置原子保存与读取失败保护、数据库/附件/正式归档完整备份恢复、清单哈希校验和失败回滚、便携发布脚本。自动化用例已登记，尚未执行。 |
+| 当前源码用例数 | 89 项已登记；**未执行，不得表述为 89/89 通过**。 |
+| 当前发布 EXE | `publish/现场调试台账.exe` 尚未由当前阶段源码重新构建，不能作为本轮最终发布包。 |
+
+阶段六尚待：Windows Release x64 构建、按需执行自动化回归、运行便携发布脚本、核对最终 EXE 大小与 SHA-256、空目录离线启动自检，以及目标 Windows 10 x64 / DPI / 时间回拨 / 异常关闭等现场验收。用户当前要求暂缓测试与 Windows 验证，因此这些项目均保持“待执行/待现场验证”，不宣称通过。
 
 ## 文档
 
