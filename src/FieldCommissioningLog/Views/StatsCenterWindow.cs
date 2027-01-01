@@ -19,6 +19,7 @@ namespace FieldCommissioningLog.Views
     {
         private readonly AppServices _svc;
         private StackPanel _content;
+        private UIElement _mountedRoot;
         private TextBlock _sourceText;
         private List<ArchiveStatsEntry> _entries = new List<ArchiveStatsEntry>();
         private ArchiveStatsAggregate _aggregate = new ArchiveStatsAggregate();
@@ -56,6 +57,7 @@ namespace FieldCommissioningLog.Views
         private void BuildLayout()
         {
             var root = new DockPanel { LastChildFill = true, Background = PageBrush };
+            _mountedRoot = root;
             var header = new Border
             {
                 Background = Brushes.White,
@@ -526,11 +528,12 @@ namespace FieldCommissioningLog.Views
         {
             if (_machineHealthRows == null || _machineHealthRows.Count == 0)
             {
-                DialogService.Warn(Window.GetWindow(this), "导出机台体检汇总", "当前没有可导出的机台体检数据。");
+                DialogService.Warn(ResolveHostWindow(), "导出机台体检汇总", "当前没有可导出的机台体检数据。");
                 return;
             }
             string reportDir = _svc != null && _svc.Paths != null ? _svc.Paths.ReportsDir : string.Empty;
             try { if (!string.IsNullOrWhiteSpace(reportDir)) Directory.CreateDirectory(reportDir); } catch { }
+            var owner = ResolveHostWindow();
             var dialog = new SaveFileDialog
             {
                 Title = "导出机台整体体检汇总",
@@ -541,17 +544,19 @@ namespace FieldCommissioningLog.Views
                 DefaultExt = ".xlsx",
                 OverwritePrompt = true
             };
-            if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+            bool? accepted = owner != null ? dialog.ShowDialog(owner) : dialog.ShowDialog();
+            if (accepted != true) return;
             try
             {
                 new MachineHealthReportService().ExportXlsx(_aggregate, _machineHealthRows, dialog.FileName,
                     DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
-                DialogService.Success(Window.GetWindow(this), "导出完成",
+                DialogService.Success(ResolveHostWindow(),
+                    "导出完成",
                     "机台体检汇总已导出：\n" + dialog.FileName + "\n\n文件包含机台汇总、来源归档明细、机台问题追踪、软件更新追踪、未纳入体检的归档和统计口径（共六个工作表）。");
             }
             catch (Exception ex)
             {
-                DialogService.Error(Window.GetWindow(this), "导出机台体检汇总", "导出失败：" + ex.Message);
+                DialogService.Error(ResolveHostWindow(), "导出机台体检汇总", "导出失败：" + ex.Message);
             }
         }
 
@@ -1141,7 +1146,7 @@ namespace FieldCommissioningLog.Views
 
         private void OpenArchiveViewer(string path, string checkCode, string itemName)
         {
-            var archiveHost = Window.GetWindow(this) as ArchiveLibraryWindow;
+            var archiveHost = ResolveHostWindow() as ArchiveLibraryWindow;
             if (archiveHost != null)
             {
                 // 统计页嵌入归档工作区时，优先切回归档明细并显示统一详情层，不再叠加子窗口。
@@ -1167,8 +1172,8 @@ namespace FieldCommissioningLog.Views
         private void ShowOwnedDialog(Window dialog)
         {
             if (dialog == null) return;
-            var host = Window.GetWindow(this);
-            if (host != null && host.IsVisible && !ReferenceEquals(host, dialog))
+            var host = ResolveHostWindow();
+            if (host != null && !ReferenceEquals(host, dialog))
             {
                 dialog.Owner = host;
                 dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -1187,6 +1192,21 @@ namespace FieldCommissioningLog.Views
                 }
             }
             dialog.ShowDialog();
+        }
+
+        /// <summary>
+        /// 解析当前实际承载本控件的可见宿主窗口。
+        /// 本窗口嵌入归档工作区时其 Content 根节点被移入 ArchiveLibraryWindow，而 StatsCenterWindow 自身从未显示；
+        /// 对 Window 实例调用 Window.GetWindow(this) 会返回这个不可见窗口自身，不能作为 SaveFileDialog 或对话框宿主。
+        /// 因此优先从已挂载的可视根节点向上查找窗口，找不到再回退到当前活动窗口。
+        /// </summary>
+        private Window ResolveHostWindow()
+        {
+            Window host = null;
+            try { if (_mountedRoot != null) host = Window.GetWindow(_mountedRoot); } catch { }
+            if (host != null && host.IsVisible) return host;
+            try { host = DialogService.ResolveOwner(null); } catch { }
+            return host != null && host.IsVisible ? host : null;
         }
 
         private static SolidColorBrush Brush(string color)
