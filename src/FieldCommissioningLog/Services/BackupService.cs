@@ -710,6 +710,10 @@ namespace FieldCommissioningLog.Services
 
                 // ⑥ 恢复后核对数据库附件记录与文件实体
                 var check = CheckAttachmentConsistency();
+                // 完整备份声明附件集合完整时，恢复后的实体核对也必须通过；否则不能报成功，交由统一回滚流程恢复现场。
+                // 对恢复前已有异常的保护性备份（Complete=false）保留兼容行为，并在结果中展示核对异常。
+                if (verify.Manifest != null && verify.Manifest.Complete && !check.Clean)
+                    throw new InvalidOperationException("恢复后附件核对失败：" + check.Summary);
                 result.AttachmentCheckText = check.Summary;
                 result.RestoredAttachmentCount = verify.AttachmentCount;
                 result.RestoredArchiveCount = verify.Manifest != null ? verify.Manifest.ArchiveCount : 0;
