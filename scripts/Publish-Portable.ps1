@@ -76,22 +76,29 @@ try {
     }
 
     if (Test-Path -LiteralPath $backupExe -PathType Leaf) {
-        Remove-Item -LiteralPath $backupExe -Force
+        Remove-Item -LiteralPath $backupExe -Force -ErrorAction SilentlyContinue
     }
 }
 catch {
-    # 若替换操作本身异常且旧版已移动为备份，也恢复旧版。
-    if ((Test-Path -LiteralPath $backupExe -PathType Leaf) -and -not (Test-Path -LiteralPath $publishExe -PathType Leaf)) {
-        [System.IO.File]::Move($backupExe, $publishExe)
+    # 若替换后任一步骤失败，优先恢复旧版；回滚本身失败时保留 .bak 供人工恢复。
+    if (Test-Path -LiteralPath $backupExe -PathType Leaf) {
+        try {
+            if (Test-Path -LiteralPath $publishExe -PathType Leaf) {
+                [System.IO.File]::Replace($backupExe, $publishExe, $null)
+            }
+            else {
+                [System.IO.File]::Move($backupExe, $publishExe)
+            }
+        }
+        catch {
+            Write-Warning "自动回滚失败，旧版发布文件仍保留在：$backupExe。请勿删除该文件。错误：$($_.Exception.Message)"
+        }
     }
     throw
 }
 finally {
     if (Test-Path -LiteralPath $tempExe) {
         Remove-Item -LiteralPath $tempExe -Force -ErrorAction SilentlyContinue
-    }
-    if (Test-Path -LiteralPath $backupExe -PathType Leaf) {
-        Remove-Item -LiteralPath $backupExe -Force -ErrorAction SilentlyContinue
     }
 }
 
