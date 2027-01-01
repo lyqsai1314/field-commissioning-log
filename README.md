@@ -29,7 +29,7 @@ V1.0 已实现并可运行，仓库内包含：
 | 内容 | 位置 |
 |---|---|
 | WPF 主程序（C# / .NET Framework 4.8 / x64） | `src/FieldCommissioningLog/` |
-| 自动化测试（当前源码登记 89 项，控制台程序） | `tests/FieldCommissioningLog.Tests/` |
+| 自动化测试（当前源码登记 90 项，控制台程序） | `tests/FieldCommissioningLog.Tests/` |
 | 单 EXE 便携版（x64） | `publish/现场调试台账.exe` |
 | 依赖清单与许可证 | `docs/依赖清单与许可证.md` |
 | 构建、测试与发布说明 | `docs/构建与发布说明.md` |
@@ -139,7 +139,7 @@ dotnet build FieldCommissioningLog.sln -c Release -p:Platform=x64
 
 # 运行自动化测试（每个用例独立子进程隔离）
 tests\FieldCommissioningLog.Tests\bin\x64\Release\net48\FieldCommissioningLog.Tests.exe
-# 当前阶段 5/6 源码登记 89 项；其中新增用例尚未执行，不代表通过。
+# 当前阶段 5/6/7 源码登记 90 项；其中新增用例尚未执行，不代表通过。
 
 # 安全构建并更新便携 EXE（先暂存并核对大小/SHA-256，再替换旧文件）
 .\scripts\Publish-Portable.ps1 -Configuration Release
@@ -158,7 +158,7 @@ publish\现场调试台账.exe --self-test %TEMP%\stage0.txt
 | 阶段四：项目与人员分析 | 代码已完成；用户已在 Windows 实机确认窗口生命周期修复通过。 |
 | 阶段五：机台整体体检报告 | 代码开发完成，含来源归档追溯与六工作表 XLSX；自动化用例已登记，按用户要求暂缓执行，Windows Release x64 构建与真实归档抽样未执行。 |
 | 阶段六：便携发布与数据安全收口 | 已实现数据目录升级保护、配置原子保存与读取失败保护、数据库/附件/正式归档完整备份恢复、清单哈希校验和失败回滚、便携发布脚本。自动化用例已登记，尚未执行。 |
-| 当前源码用例数 | 89 项已登记；**未执行，不得表述为 89/89 通过**。 |
+| 当前源码用例数 | 90 项已登记；**未执行，不得表述为 89/89 通过**。 |
 | 当前发布 EXE | `publish/现场调试台账.exe` 尚未由当前阶段源码重新构建，不能作为本轮最终发布包。 |
 
 阶段六尚待：Windows Release x64 构建、按需执行自动化回归、运行便携发布脚本、核对最终 EXE 大小与 SHA-256、空目录离线启动自检，以及目标 Windows 10 x64 / DPI / 时间回拨 / 异常关闭等现场验收。用户当前要求暂缓测试与 Windows 验证，因此这些项目均保持“待执行/待现场验证”，不宣称通过。
