@@ -471,6 +471,11 @@ namespace FieldCommissioningLog.Tests
                 AssertEx.Equal(1, rec.OrphansQuarantined, "E 应隔离");
                 AssertEx.Equal(0, Directory.GetFiles(dir, "*.tmp").Length, "残留临时文件应清理");
                 AssertEx.True(File.Exists(Path.Combine(dir, nameA)), "校验一致的正式文件应保留");
+                string recoveredSidecar = Path.Combine(dir, nameA + ".sha256");
+                AssertEx.True(File.Exists(recoveredSidecar), "进程中断恢复时应补齐 PDF SHA-256 校验文件");
+                string recoveredReceipt = File.ReadAllText(recoveredSidecar);
+                AssertEx.Contains(sha, recoveredReceipt, "恢复后的校验文件应记录正确 PDF 摘要");
+                AssertEx.Contains(nameA, recoveredReceipt, "恢复后的校验文件应记录正确文件名");
                 AssertEx.False(File.Exists(Path.Combine(dir, nameB)), "校验不一致的文件应移出正式目录");
                 string quarantine = Path.Combine(dir, "_quarantine");
                 AssertEx.True(Directory.Exists(quarantine) && Directory.GetFiles(quarantine).Length >= 2, "隔离目录应含不一致文件与孤儿 PDF");
