@@ -433,6 +433,16 @@ namespace FieldCommissioningLog.Tests
                 File.WriteAllBytes(attFull, original);
                 AssertEx.True(env.S.Backup.CheckAttachmentConsistency().Clean);
 
+                // 附件库中存在数据库未登记的文件：严格完整备份也必须拒绝，避免生成恢复后无法通过附件核对的 Complete 包。
+                string orphan = Path.Combine(env.S.Paths.AttachmentsDir, "orphan-unregistered.bin");
+                File.WriteAllBytes(orphan, new byte[] { 9, 8, 7 });
+                int beforeOrphan = env.S.Backup.ListBackups().Count;
+                var ex3 = AssertEx.Throws<InvalidOperationException>(() => env.S.Backup.CreateFullBackup("manual", s.u, s.sid));
+                AssertEx.Contains("未登记文件", ex3.Message);
+                AssertEx.Equal(beforeOrphan, env.S.Backup.ListBackups().Count, "未登记附件不得生成完整备份包");
+                File.Delete(orphan);
+                AssertEx.True(env.S.Backup.CheckAttachmentConsistency().Clean, "移除未登记文件后附件库应恢复一致");
+
                 // 保护性备份阶段失败（磁盘满/异常）→ 中止恢复，当前数据与附件不变，无残留保护性包
                 TestData.CreateTask(env, s.u, s.sid, "FB-301", "保护性失败前新增", "V1", TestData.RowSpec("FB-31", "检查项", "", "是"));
                 int backupsBefore = env.S.Backup.ListBackups().Count;
