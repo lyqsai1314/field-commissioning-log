@@ -94,6 +94,12 @@ namespace FieldCommissioningLog.Tests
                     AssertEx.Throws<InvalidOperationException>(() => SettingsService.Load(config),
                         "已有配置文件无法读取时不能静默使用默认数据目录");
                 }
+
+                // File.Exists 对目录路径返回 false；配置路径异常时不能把它当成“配置不存在”。
+                string directoryConfig = System.IO.Path.Combine(root, "settings-as-directory.ini");
+                System.IO.Directory.CreateDirectory(directoryConfig);
+                AssertEx.Throws<InvalidOperationException>(() => SettingsService.Load(directoryConfig),
+                    "配置路径被同名目录占用时必须明确失败，不能回退默认数据目录");
             }
             finally
             {
