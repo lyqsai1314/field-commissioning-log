@@ -52,7 +52,32 @@ namespace FieldCommissioningLog.Services
         public static AppSettings Load(string configPath)
         {
             var s = new AppSettings();
-            if (!File.Exists(configPath)) return s;
+            // File.Exists 在权限不足等 I/O 错误时也可能返回 false；不能据此把“无法访问配置”误判成“首次运行”。
+            // GetAttributes 能区分真正不存在与读取失败，并额外拒绝同名目录。
+            try
+            {
+                FileAttributes attributes;
+                try
+                {
+                    attributes = File.GetAttributes(configPath);
+                }
+                catch (FileNotFoundException)
+                {
+                    return s;
+                }
+                catch (DirectoryNotFoundException)
+                {
+                    return s;
+                }
+                if ((attributes & FileAttributes.Directory) != 0)
+                    throw new InvalidOperationException("读取用户配置失败，配置路径实际是一个目录。配置文件：" + configPath);
+            }
+            catch (InvalidOperationException) { throw; }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException("检查用户配置失败，程序已停止启动以避免误用默认空白数据目录。配置文件：" + configPath, ex);
+            }
+
             try
             {
                 foreach (var line in File.ReadAllLines(configPath, Encoding.UTF8))
