@@ -26,7 +26,8 @@ namespace FieldCommissioningLog.Views
         private List<MachineHealthSummaryRow> _machineHealthRows = new List<MachineHealthSummaryRow>();
         private List<string> _embeddedPaths;
 
-        public event Action<ArchiveImportResult> ArchiveImported;
+        /// <summary>统计页请求只读打开某份归档（路径、检查编号、条目名称）；由承载的归档工作区在右侧内嵌打开。</summary>
+        public event Action<string, string, string> ArchiveOpenRequested;
 
         private static readonly Brush PageBrush = Brush("#F4F6F9");
         private static readonly Brush BorderBrushSoft = Brush("#E5E9F0");
@@ -1146,57 +1147,18 @@ namespace FieldCommissioningLog.Views
 
         private void OpenArchiveViewer(string path, string checkCode, string itemName)
         {
-            var archiveHost = ResolveHostWindow() as ArchiveLibraryWindow;
-            if (archiveHost != null)
+            if (string.IsNullOrWhiteSpace(path)) return;
+            if (ArchiveOpenRequested != null)
             {
-                // 统计页嵌入归档工作区时，优先切回归档明细并显示统一详情层，不再叠加子窗口。
-                archiveHost.FocusArchive(path);
+                ArchiveOpenRequested(path, checkCode, itemName);
                 return;
             }
-            var window = new ArchiveViewerWindow(_svc, path, checkCode, itemName);
-            ShowOwnedDialog(window);
-            if (window.ImportedResult != null && ArchiveImported != null)
-                ArchiveImported(window.ImportedResult);
-        }
-
-        private void OpenArchiveLibrary(IEnumerable<string> paths)
-        {
-            var window = new ArchiveLibraryWindow(_svc, paths);
-            ShowOwnedDialog(window);
-        }
-
-        /// <summary>
-        /// 统计页面可能被嵌入归档库窗口，StatsCenterWindow 本身并不一定显示过。
-        /// 必须以当前实际承载该控件的可见窗口作为 Owner，不能回退到 this。
-        /// </summary>
-        private void ShowOwnedDialog(Window dialog)
-        {
-            if (dialog == null) return;
-            var host = ResolveHostWindow();
-            if (host != null && !ReferenceEquals(host, dialog))
-            {
-                dialog.Owner = host;
-                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            }
-            else
-            {
-                var active = DialogService.ResolveOwner(null);
-                if (active != null && active.IsVisible && !ReferenceEquals(active, dialog))
-                {
-                    dialog.Owner = active;
-                    dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-                }
-                else
-                {
-                    dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-                }
-            }
-            dialog.ShowDialog();
+            DialogService.Warn(ResolveHostWindow(), "打开归档", "当前归档工作区不可用，无法打开归档：\n" + path);
         }
 
         /// <summary>
         /// 解析当前实际承载本控件的可见宿主窗口。
-        /// 本窗口嵌入归档工作区时其 Content 根节点被移入 ArchiveLibraryWindow，而 StatsCenterWindow 自身从未显示；
+        /// 本窗口嵌入归档工作区时其 Content 根节点被移入 ArchiveWorkspaceView 宿主，而 StatsCenterWindow 自身从未显示；
         /// 对 Window 实例调用 Window.GetWindow(this) 会返回这个不可见窗口自身，不能作为 SaveFileDialog 或对话框宿主。
         /// 因此优先从已挂载的可视根节点向上查找窗口，找不到再回退到当前活动窗口。
         /// </summary>

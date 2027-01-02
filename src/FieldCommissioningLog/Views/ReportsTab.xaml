@@ -269,7 +269,7 @@
                             </Grid>
 
                             <WrapPanel Margin="0,14,0,0">
-                                <Button x:Name="ArchOpenBtn" Content="打开归档（只读查看器）" Style="{StaticResource BtnPrimary}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="ArchOpen_Click" />
+                                <Button x:Name="ArchOpenBtn" Content="打开归档（只读查看）" Style="{StaticResource BtnPrimary}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="ArchOpen_Click" />
                                 <Button x:Name="ArchOpenDirBtn" Content="打开所在文件夹" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="ArchOpenDir_Click" />
                                 <Button x:Name="ArchCopyPathBtn" Content="复制完整路径" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="ArchCopyPath_Click" />
                                 <Button x:Name="ArchReverifyBtn" Content="重新校验" Style="{StaticResource BtnBase}" Height="32" Padding="12,0" Margin="0,0,6,6" Click="ArchReverify_Click" />

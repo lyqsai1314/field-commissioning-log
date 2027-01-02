@@ -15,13 +15,12 @@ using Microsoft.Win32;
 namespace FieldCommissioningLog.Views
 {
     /// <summary>
-    /// 统一归档入口「归档查看与统计」（只读）：
-    /// - 默认载入本机归档，可一次添加多份 .fclogx 或整个文件夹（也支持拖拽）；
-    /// - 顶部环形图汇总完成情况；明细列表只读查看，双击进入单份归档查看器；
-    /// - 按项目统计 / 按导出人统计（支持双击下钻到明细）；
-    /// - 归档持续累积：统计时默认同一机台任务 + 同一导出人只计最新一份，明细仍保留全部历史版本。
+    /// 统一归档工作区「归档与统计」（只读）：嵌入主窗口右侧工作区，与任务工作区同级切换，不再弹出独立窗口。
+    /// - 默认载入本机归档，可添加多份 .fclogx 或整个文件夹（也支持拖拽）；
+    /// - 统计总览（嵌入统计中心）/ 归档明细 / 按项目统计 / 按导出人统计；
+    /// - 单击任一归档（或统计中的归档条目）在当前右侧工作区打开只读工作台式内容（ArchiveRecordView）。
     /// </summary>
-    public partial class ArchiveLibraryWindow : Window
+    public partial class ArchiveWorkspaceView : UserControl
     {
         private sealed class ArchiveSummaryRow
         {
@@ -30,7 +29,7 @@ namespace FieldCommissioningLog.Views
             public string ProjectName { get; set; }
             public string MachineName { get; set; }
             public string ExporterKey { get; set; }
-            public string TaskNo { get; set;}
+            public string TaskNo { get; set; }
             public string TaskName { get; set; }
             public string TaskTip { get; set; }
             public string Exporter { get; set; }
@@ -72,54 +71,75 @@ namespace FieldCommissioningLog.Views
 
         private const string NoProject = "（未填写项目）";
 
-        private readonly AppServices _svc;
-        private readonly List<string> _initialPaths;
+        private AppServices _svc;
         private readonly List<ArchiveSummaryRow> _allRows = new List<ArchiveSummaryRow>();
         private bool _ready;
         private bool _suppress;
+        private bool _initialized;
         private StatsCenterWindow _overviewWindow;
 
-        /// <summary>在归档查看器中“导入为新任务/新副本”后的结果（由调用方刷新任务列表）。</summary>
-        public ArchiveImportResult ImportedResult { get; private set; }
+        /// <summary>在归档只读内容中“导入为新任务/新副本”后的结果（由工作台刷新任务列表并切回任务）。</summary>
+        public event Action<ArchiveImportResult> ArchiveImported;
 
-        /// <summary>由当前归档工作区请求打开只读查看器；宿主先关闭当前子页，再由工作台打开查看器，避免窗口层层叠加。</summary>
-        public string RequestedViewerPath { get; set; }
-        public string RequestedCheckCode { get; set; }
-        public string RequestedItemName { get; set; }
-
-        public ArchiveLibraryWindow(AppServices svc, IEnumerable<string> initialPaths = null)
+        public ArchiveWorkspaceView()
         {
+            InitializeComponent();
+        }
+
+        /// <summary>绑定当前登录会话服务；每次登录/恢复后重新载入本机归档目录并刷新统计。</summary>
+        public void Bind(AppServices svc)
+        {
+            if (svc == null) return;
             _svc = svc;
-            _initialPaths = initialPaths != null ? initialPaths.Where(p => !string.IsNullOrWhiteSpace(p)).ToList() : new List<string>();
+            RecordView.Initialize(svc);
+            if (!_initialized)
+            {
+                _initialized = true;
+                var overviewWindow = new StatsCenterWindow(svc);
+                overviewWindow.ArchiveOpenRequested += delegate(string path, string checkCode, string itemName)
+                {
+                    OpenArchive(path, checkCode, itemName);
+                };
+                var overviewContent = overviewWindow.DetachContent();
+                if (overviewContent != null)
+                {
+                    ViewTabs.Items.Insert(0, new TabItem { Header = "统计总览", Content = overviewContent });
+                    _overviewWindow = overviewWindow;
+                    ViewTabs.SelectedIndex = 0;
+                }
+            }
+            ShowLibrary();
+            LoadDefaultArchives();
+        }
+
+        /// <summary>重新从本机归档目录载入列表（清空用户手工添加的外部路径）。</summary>
+        private void LoadDefaultArchives()
+        {
+            _allRows.Clear();
+            var files = new List<string>();
             try
             {
-                string localDir = svc != null ? svc.Paths.ArchivesDir : null;
+                string localDir = _svc != null ? _svc.Paths.ArchivesDir : null;
                 if (!string.IsNullOrEmpty(localDir) && Directory.Exists(localDir))
-                    _initialPaths.AddRange(Directory.GetFiles(localDir, "*" + ArchiveFormat.Extension, SearchOption.TopDirectoryOnly));
+                    files.AddRange(Directory.GetFiles(localDir, "*" + ArchiveFormat.Extension, SearchOption.TopDirectoryOnly)
+                        .Select(Path.GetFullPath));
             }
             catch
             {
             }
-            InitializeComponent();
-
-            // 统计总览嵌入同一归档工作区，避免统计中心与归档库形成并列子窗口。
-            // 统计窗口只作为本窗口的嵌入内容使用，从未独立 Show；不能将尚未显示的本窗口设为其 Owner。
-            var overviewWindow = new StatsCenterWindow(svc);
-            overviewWindow.ArchiveImported += result => ImportedResult = result;
-            var overviewContent = overviewWindow.DetachContent();
-            if (overviewContent != null)
+            foreach (var f in files.Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                ViewTabs.Items.Insert(0, new TabItem { Header = "统计总览", Content = overviewContent });
-                _overviewWindow = overviewWindow;
-                ViewTabs.SelectedIndex = 0;
+                try { _allRows.Add(BuildRow(f)); }
+                catch (Exception ex) { LogService.Error("读取归档汇总失败: " + f, ex); }
             }
-
-            Loaded += delegate
-            {
-                _ready = true;
-                if (_initialPaths.Count > 0) AddPaths(_initialPaths);
-                else { RebuildProjectFilter(); ApplyFilter(); RefreshOverviewStats(); }
-            };
+            _ready = true;
+            RebuildProjectFilter();
+            ApplyFilter();
+            RefreshOverviewStats();
+            if (_allRows.Count == 0)
+                SetFooter("本机归档目录暂无 .fclogx 归档；可点击「添加归档文件…」或把归档 / 文件夹拖入本区域。");
+            else
+                SetFooter("已载入本机归档 " + _allRows.Count + " 份（只读）；单击任一归档在右侧工作区查看完整内容。");
         }
 
         private void SetFooter(string text)
@@ -127,19 +147,46 @@ namespace FieldCommissioningLog.Views
             FooterHint.Text = text;
         }
 
-        /// <summary>在当前归档工作区内定位指定归档并显示统一详情层，不额外创建子窗口。</summary>
-        public void FocusArchive(string path)
+        private void RefreshOverviewStats()
         {
-            if (string.IsNullOrWhiteSpace(path)) return;
-            var row = _allRows.FirstOrDefault(x => string.Equals(x.FilePath, path, StringComparison.OrdinalIgnoreCase));
-            if (row == null) return;
-            ViewTabs.SelectedItem = DetailTabItem;
-            ArchiveGrid.SelectedItem = row;
-            ArchiveGrid.ScrollIntoView(row);
-            ShowArchiveDetail(row);
+            if (_overviewWindow == null) return;
+            _overviewWindow.RefreshEmbedded(_allRows.Select(r => r.FilePath));
         }
 
+        /// <summary>在右侧工作区打开归档只读内容视图（与任务工作台同结构）。</summary>
+        public void OpenArchive(string path, string checkCode = null, string itemName = null)
+        {
+            if (_svc == null || string.IsNullOrWhiteSpace(path)) return;
+            LibraryHost.Visibility = Visibility.Collapsed;
+            RecordView.Visibility = Visibility.Visible;
+            RecordView.LoadArchive(path, checkCode, itemName);
+        }
 
+        private void ShowLibrary()
+        {
+            RecordView.Visibility = Visibility.Collapsed;
+            LibraryHost.Visibility = Visibility.Visible;
+            ClearGridSelection();
+        }
+
+        private void ClearGridSelection()
+        {
+            if (ArchiveGrid == null) return;
+            _suppress = true;
+            try { ArchiveGrid.SelectedItem = null; }
+            finally { _suppress = false; }
+        }
+
+        private void RecordView_BackRequested()
+        {
+            ShowLibrary();
+        }
+
+        private void RecordView_ArchiveImported(ArchiveImportResult result)
+        {
+            ShowLibrary();
+            if (ArchiveImported != null) ArchiveImported(result);
+        }
 
         private static string SelectedTag(ComboBox cb)
         {
@@ -157,7 +204,7 @@ namespace FieldCommissioningLog.Views
                 Multiselect = true,
                 CheckFileExists = true
             };
-            if (dlg.ShowDialog(this) == true && dlg.FileNames != null && dlg.FileNames.Length > 0)
+            if (dlg.ShowDialog() == true && dlg.FileNames != null && dlg.FileNames.Length > 0)
                 AddPaths(dlg.FileNames);
         }
 
@@ -178,7 +225,7 @@ namespace FieldCommissioningLog.Views
             RebuildProjectFilter();
             ApplyFilter();
             RefreshOverviewStats();
-            SetFooter("已清空列表（不会删除磁盘上的归档文件）。");
+            SetFooter("已清空列表（不会删除磁盘上的归档文件）。可用「添加归档文件…」重新载入。");
         }
 
         private void AddPaths(IEnumerable<string> rawPaths)
@@ -240,12 +287,6 @@ namespace FieldCommissioningLog.Views
             RebuildProjectFilter();
             ApplyFilter();
             RefreshOverviewStats();
-        }
-
-        private void RefreshOverviewStats()
-        {
-            if (_overviewWindow == null) return;
-            _overviewWindow.RefreshEmbedded(_allRows.Select(r => r.FilePath));
         }
 
         private static string TaskField(ArchiveTaskPayload task, params string[] keys)
@@ -347,7 +388,7 @@ namespace FieldCommissioningLog.Views
             string taskName = !string.IsNullOrEmpty(rv.TaskName) ? rv.TaskName : Path.GetFileNameWithoutExtension(filePath);
             string project = TaskField(task, "项目", "项目名称");
             if (project.Length == 0) project = NoProject;
-            string equipment = TaskField(task, "设备 / 机台", "机台", "设备", "设备/产线");
+            string equipment = TaskField(task, "设备 / 机台", "设备／机台", "机台", "设备", "设备/产线");
             string productModel = TaskField(task, "产品型号", "新产品型号", "原产品型号");
             string exporter = !string.IsNullOrEmpty(rv.ExportedByText) ? rv.ExportedByText : "(未知导出人)";
             string exporterKey = rv.Manifest != null && rv.Manifest.ExportedBy != null
@@ -482,7 +523,6 @@ namespace FieldCommissioningLog.Views
         private void ApplyFilter()
         {
             if (!_ready) return;
-            CloseArchiveDetail();
             string kw = (SearchBox.Text ?? string.Empty).Trim();
             string project = SelectedTag(ProjectFilterCombo);
             string outcome = SelectedTag(OutcomeFilterCombo);
@@ -516,31 +556,15 @@ namespace FieldCommissioningLog.Views
                 : filtered;
 
             _suppress = true;
-            ArchiveGrid.ItemsSource = filtered;
-            _suppress = false;
-            OpenSelectedBtn.IsEnabled = ArchiveGrid.SelectedItem is ArchiveSummaryRow;
-
-            // 环形图 + 图例
-            int active = statsRows.Sum(r => r.Active);
-            int completed = statsRows.Sum(r => r.Completed);
-            int notDone = statsRows.Sum(r => r.NotCompleted);
-            int abnormal = statsRows.Sum(r => r.Abnormal);
-            int na = statsRows.Sum(r => r.NotApplicable);
-            int notRec = statsRows.Sum(r => r.NotRecorded);
-            int? completionRate = ArchiveStatsRules.CompletionRate(active, completed, na);
-            LibraryDonut.SetData(new List<DonutSegment>
+            try
             {
-                new DonutSegment { Value = completed, Brush = UiBrushes.SuccessFg },
-                new DonutSegment { Value = notDone, Brush = UiBrushes.WarningFg },
-                new DonutSegment { Value = abnormal, Brush = UiBrushes.DangerFg },
-                new DonutSegment { Value = na, Brush = UiBrushes.Accent },
-                new DonutSegment { Value = notRec, Brush = UiBrushes.MutedLight }
-            }, completionRate.HasValue ? completionRate.Value + "%" : "—", "归档完成率");
-            LibDoneText.Text = completed.ToString();
-            LibNotDoneText.Text = notDone.ToString();
-            LibAbnormalText.Text = abnormal.ToString();
-            LibNaText.Text = na.ToString();
-            LibUnrecordedText.Text = notRec.ToString();
+                ArchiveGrid.ItemsSource = filtered;
+                ArchiveGrid.SelectedItem = null;
+            }
+            finally
+            {
+                _suppress = false;
+            }
 
             // 分类统计
             var projStats = statsRows.GroupBy(r => r.ProjectName)
@@ -556,149 +580,33 @@ namespace FieldCommissioningLog.Views
             ProjectEmptyHint.Visibility = projStats.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             PersonEmptyHint.Visibility = personStats.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
-            DetailTabItem.Header = "归档明细（" + filtered.Count + "）";
+            int filteredCount = filtered.Count;
+            DetailTabItem.Header = "归档明细（" + filteredCount + "）";
             ProjectTabItem.Header = "按项目统计（" + projStats.Count + "）";
             PersonTabItem.Header = "按导出人统计（" + personStats.Count + "）";
 
             if (_allRows.Count == 0)
             {
-                SummaryText.Text = "尚未添加归档";
-                EmptyHint.Text = "点击上方「添加归档文件…」或「添加归档文件夹…」，也可以直接把 .fclogx 文件 / 文件夹拖进窗口。";
+                EmptyHint.Text = "点击上方「添加归档文件…」或「添加归档文件夹…」，也可以直接把 .fclogx 文件 / 文件夹拖到本区域。";
                 EmptyHint.Visibility = Visibility.Visible;
             }
             else
             {
-                int dedup = filtered.Count - statsRows.Count;
-                SummaryText.Text = "统计归档 " + statsRows.Count + " 份"
-                    + (onlyLatest && dedup > 0 ? "（明细 " + filtered.Count + " 份，已排除 " + dedup + " 份历史版本）" : string.Empty)
-                    + "　·　项目 " + projStats.Count + " 个　·　人员 " + personStats.Count + " 位　·　机台/任务 " + statsRows.Select(r => r.TaskNo).Distinct().Count() + " 个"
-                    + "　｜　全部完成 " + statsRows.Count(r => r.IsAllComplete)
-                    + " · 有异常项 " + statsRows.Count(r => r.Abnormal > 0)
-                    + " · 校验异常 " + statsRows.Count(r => !r.IntegrityOk);
                 EmptyHint.Text = "没有符合筛选条件的归档，可调整关键字、项目、完成情况或清空筛选。";
-                EmptyHint.Visibility = filtered.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                EmptyHint.Visibility = filteredCount == 0 ? Visibility.Visible : Visibility.Collapsed;
             }
         }
 
         private void ArchiveGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_suppress) return;
-            OpenSelectedBtn.IsEnabled = ArchiveGrid.SelectedItem is ArchiveSummaryRow;
-            ShowArchiveDetail(ArchiveGrid.SelectedItem as ArchiveSummaryRow);
-        }
-
-        private ArchiveSummaryRow _detailRow;
-
-        /// <summary>单击归档行时在弹层中显示详情（与正式归档列表详情弹层同一套视觉与交互）。</summary>
-        private void ShowArchiveDetail(ArchiveSummaryRow row)
-        {
-            if (row == null)
-            {
-                ArchiveOverlay.Visibility = Visibility.Collapsed;
-                _detailRow = null;
-                return;
-            }
-            _detailRow = row;
-            ArchDetailTitle.Text = row.TaskNo + "　" + row.TaskName;
-            ArchDetailBadge.Background = row.IntegrityOk ? UiBrushes.SuccessBg : UiBrushes.DangerBg;
-            ArchDetailBadgeText.Foreground = row.IntegrityOk ? UiBrushes.SuccessFg : UiBrushes.DangerFg;
-            ArchDetailBadgeText.Text = row.IntegrityOk ? "完整性正常" : "完整性异常";
-            ArchDetailSub.Text = row.FileName;
-            ArchDetailProject.Text = row.ProjectName;
-            ArchDetailExporter.Text = row.Exporter + "　" + row.ExportTime;
-            ArchDetailProgress.Text = row.ProgressText;
-            ArchDetailProgress.Foreground = row.ProgressFg;
-            ArchDetailStatus.Text = "未完成 " + row.NotCompleted + " · 异常 " + row.Abnormal
-                + " · 不适用 " + row.NotApplicable + " · 未记录 " + row.NotRecorded;
-            ArchDetailIssues.Text = row.IssueCount > 0
-                ? "共 " + row.IssueCount + " 条（未关闭 " + Math.Max(0, row.IssueOpen) + " 条）"
-                : "无问题记录";
-            if (row.IssueOpen > 0) ArchDetailIssues.Foreground = UiBrushes.WarningFg;
-            else ArchDetailIssues.Foreground = UiBrushes.Muted;
-            ArchDetailIntegrity.Text = row.Tip;
-            ArchDetailHint.Text = string.Empty;
-            ArchiveOverlay.Visibility = Visibility.Visible;
-        }
-
-        private void CloseArchiveDetail()
-        {
-            ArchiveOverlay.Visibility = Visibility.Collapsed;
-            _detailRow = null;
-            // 清除选中：保证再次单击同一行能重新打开详情
-            if (!ReferenceEquals(ArchiveGrid.SelectedItem, null))
-            {
-                _suppress = true;
-                try { ArchiveGrid.SelectedItem = null; }
-                finally { _suppress = false; }
-            }
-            OpenSelectedBtn.IsEnabled = false;
-        }
-
-        private void CloseArchiveDetail_Click(object sender, RoutedEventArgs e)
-        {
-            CloseArchiveDetail();
-        }
-
-        private void ArchiveOverlay_Click(object sender, MouseButtonEventArgs e)
-        {
-            if (ReferenceEquals(e.OriginalSource, ArchiveOverlay)) CloseArchiveDetail();
-            e.Handled = true;
-        }
-
-        private void ArchiveCard_Click(object sender, MouseButtonEventArgs e)
-        {
-            e.Handled = true;
-        }
-
-        private void ArchOpenDir_Click(object sender, RoutedEventArgs e)
-        {
-            if (_detailRow == null) return;
-            try
-            {
-                if (File.Exists(_detailRow.FilePath)) ShellHelper.RevealFile(_detailRow.FilePath);
-                else ShellHelper.OpenFolder(Path.GetDirectoryName(_detailRow.FilePath));
-            }
-            catch (Exception ex)
-            {
-                DialogService.Error(this, "打开所在文件夹", "无法打开文件夹：" + ex.Message);
-            }
-        }
-
-        private void ArchCopyPath_Click(object sender, RoutedEventArgs e)
-        {
-            if (_detailRow == null) return;
-            try
-            {
-                Clipboard.SetText(_detailRow.FilePath ?? string.Empty);
-                ArchDetailHint.Text = "已复制完整路径。";
-            }
-            catch (Exception ex)
-            {
-                ArchDetailHint.Text = "复制失败：" + ex.Message;
-            }
-        }
-
-        private void ArchiveGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
-        {
-            // 归档详情已在当前工作区的统一详情层中显示；双击不再叠加打开第二个子窗口。
-            ShowArchiveDetail(ArchiveGrid.SelectedItem as ArchiveSummaryRow);
-            e.Handled = true;
-        }
-
-        private void OpenSelected_Click(object sender, RoutedEventArgs e)
-        {
-            OpenSelected();
-        }
-
-        private void OpenSelected()
-        {
             var row = ArchiveGrid.SelectedItem as ArchiveSummaryRow;
             if (row == null) return;
-            // 先关闭归档工作区，再由工作台打开只读查看器；任意时刻最多保留一个子窗口。
-            RequestedViewerPath = row.FilePath;
-            RequestedCheckCode = null;
-            RequestedItemName = null;
-            Close();
+            // 与任务列表一致：单击某一归档即在右侧工作区只读打开完整内容（不弹摘要窗口）。
+            _suppress = true;
+            try { ArchiveGrid.SelectedItem = null; }
+            finally { _suppress = false; }
+            OpenArchive(row.FilePath);
         }
 
         private void ProjectStatsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -718,7 +626,7 @@ namespace FieldCommissioningLog.Views
             {
                 _suppress = false;
             }
-            ViewTabs.SelectedIndex = 0;
+            ViewTabs.SelectedIndex = 1;
             ApplyFilter();
         }
 
@@ -727,48 +635,40 @@ namespace FieldCommissioningLog.Views
             var row = PersonStatsGrid.SelectedItem as GroupStatRow;
             if (row == null) return;
             SearchBox.Text = row.GroupName ?? string.Empty;
-            ViewTabs.SelectedIndex = 0;
+            ViewTabs.SelectedIndex = 1;
         }
 
-        private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+        private void View_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Escape)
+            if (e.Key == Key.Escape && RecordView.Visibility != Visibility.Visible)
             {
-                if (ArchiveOverlay.Visibility == Visibility.Visible) CloseArchiveDetail();
-                else Close();
-                e.Handled = true;
-            }
-            else if (e.Key == Key.Enter && ArchiveGrid.IsKeyboardFocusWithin)
-            {
-                OpenSelected();
-                e.Handled = true;
+                // 归档工作区为内嵌视图，Esc 不做关闭操作（避免误退出当前工作区）。
             }
         }
 
-        private void Window_DragOver(object sender, DragEventArgs e)
+        private void View_DragOver(object sender, DragEventArgs e)
         {
             e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
             e.Handled = true;
         }
 
-        private void Window_Drop(object sender, DragEventArgs e)
+        private void View_Drop(object sender, DragEventArgs e)
         {
             e.Handled = true;
             try
             {
                 if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
                 var paths = e.Data.GetData(DataFormats.FileDrop) as string[];
-                if (paths != null && paths.Length > 0) AddPaths(paths);
+                if (paths != null && paths.Length > 0)
+                {
+                    ShowLibrary();
+                    AddPaths(paths);
+                }
             }
             catch (Exception ex)
             {
-                DialogService.Warn(this, "添加归档", "拖入内容无法读取：" + ex.Message);
+                DialogService.Warn(Window.GetWindow(this), "添加归档", "拖入内容无法读取：" + ex.Message);
             }
-        }
-
-        private void Close_Click(object sender, RoutedEventArgs e)
-        {
-            Close();
         }
     }
 }

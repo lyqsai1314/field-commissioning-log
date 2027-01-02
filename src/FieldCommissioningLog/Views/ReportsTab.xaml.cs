@@ -65,8 +65,9 @@ namespace FieldCommissioningLog.Views
         /// <summary>导出完成后重新加载列表时，只选中新记录但不自动弹出详情，保证成功结果固定区可见。</summary>
         private bool _suppressDetailAfterReload;
 
-        /// <summary>从归档查看器导入新副本后通知工作台刷新（由 WorkbenchView 订阅）。</summary>
-        public event Action<ArchiveImportResult> ArchiveImported;
+        /// <summary>请求在右侧归档工作区只读打开归档（由 WorkbenchView 订阅）。</summary>
+        /// <summary>请求在右侧归档工作区只读打开指定归档（不再弹出独立查看窗口）。</summary>
+        public event Action<string> ArchiveViewRequested;
 
         public ReportsTab()
         {
@@ -516,9 +517,7 @@ namespace FieldCommissioningLog.Views
                 SetArchHint("归档文件缺失，无法打开：" + row.FullPath, true);
                 return;
             }
-            var w = new ArchiveViewerWindow(_ctx.Svc, row.FullPath) { Owner = Owner };
-            w.ShowDialog();
-            if (w.ImportedResult != null && ArchiveImported != null) ArchiveImported(w.ImportedResult);
+            if (ArchiveViewRequested != null) ArchiveViewRequested(row.FullPath);
         }
 
         private void ArchOpenDir_Click(object sender, RoutedEventArgs e)
@@ -635,9 +634,7 @@ namespace FieldCommissioningLog.Views
                 DialogService.Warn(Owner, "打开归档", "归档文件缺失：\n" + (_lastArchivePath ?? "（无）") + "\n\n可打开归档文件夹检查或从备份恢复。");
                 return;
             }
-            var w = new ArchiveViewerWindow(_ctx.Svc, _lastArchivePath) { Owner = Owner };
-            w.ShowDialog();
-            if (w.ImportedResult != null && ArchiveImported != null) ArchiveImported(w.ImportedResult);
+            if (ArchiveViewRequested != null) ArchiveViewRequested(_lastArchivePath);
         }
 
         private void SuccessOpenArchiveDir_Click(object sender, RoutedEventArgs e)

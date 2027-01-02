@@ -22,6 +22,7 @@ namespace FieldCommissioningLog.Views
         private string _selectedTaskId;
         private bool _suppressTaskSelection;
         private bool _showSettings;
+        private bool _showArchive;
         private DispatcherTimer _sessionTimer;
 
         public event Action LockRequested;
@@ -43,12 +44,9 @@ namespace FieldCommissioningLog.Views
             TabSummary.ItemRequested += OnSummaryItemRequested;
             TabSummary.StatusRequested += OnSummaryStatusRequested;
             TabReports.Initialize(_ctx);
-            TabReports.ArchiveImported += res =>
-            {
-                RefreshTasks(res.TaskId);
-                Toast("已从归档导入新任务副本：" + res.TaskNo + "（" + res.ItemCount + " 条检查项）");
-            };
+            TabReports.ArchiveViewRequested += ShowArchiveAndOpen;
             TabExports.Initialize(_ctx);
+            ArchiveWorkspace.ArchiveImported += HandleArchiveImported;
             _tabs.Add(TabChecklist);
             _tabs.Add(TabHistory);
             _tabs.Add(TabUpdates);
@@ -101,6 +99,7 @@ namespace FieldCommissioningLog.Views
         {
             _svc = svc;
             _ctx.Svc = svc;
+            ArchiveWorkspace.Bind(svc);
             var session = svc.Session;
             var user = session.CurrentUser;
             bool newSession = _ctx.User == null || !ReferenceEquals(_ctx.User, user) || _ctx.SessionId != session.SessionId;
@@ -205,12 +204,29 @@ namespace FieldCommissioningLog.Views
 
         private void ShowSettings(bool settings)
         {
+            // false 即回到「任务」工作区，同时退出归档工作区。
             _showSettings = settings;
-            NavTasksBtn.IsChecked = !settings;
-            NavSettingsBtn.IsChecked = settings;
-            TaskWorkspace.Visibility = settings ? Visibility.Collapsed : Visibility.Visible;
-            PageSettings.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
+            _showArchive = false;
+            ApplyShellMode();
             if (settings && _svc != null) PageSettings.Reload();
+        }
+
+        /// <summary>与任务同级：归档与统计直接显示在主窗口右侧工作区，不弹出独立窗口。</summary>
+        private void ShowArchive(bool archive)
+        {
+            _showArchive = archive;
+            if (archive) _showSettings = false;
+            ApplyShellMode();
+        }
+
+        private void ApplyShellMode()
+        {
+            NavTasksBtn.IsChecked = !_showSettings && !_showArchive;
+            NavArchiveBtn.IsChecked = _showArchive;
+            NavSettingsBtn.IsChecked = _showSettings;
+            TaskWorkspace.Visibility = (_showSettings || _showArchive) ? Visibility.Collapsed : Visibility.Visible;
+            PageSettings.Visibility = _showSettings ? Visibility.Visible : Visibility.Collapsed;
+            ArchiveWorkspace.Visibility = _showArchive ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void NavTasks_Click(object sender, RoutedEventArgs e)
@@ -267,7 +283,7 @@ namespace FieldCommissioningLog.Views
             TabChecklist.FlushDrafts();
             _selectedTaskId = newId;
             _ctx.Task = row == null ? null : _svc.Tasks.GetTask(row.TaskId);
-            if (_showSettings) ShowSettings(false);
+            if (_showSettings || _showArchive) ShowSettings(false);
             ApplyTaskState();
             ReloadTask();
         }
@@ -399,32 +415,22 @@ namespace FieldCommissioningLog.Views
         private void OpenArchive_Click(object sender, RoutedEventArgs e)
         {
             if (_svc == null) return;
-            NavTasksBtn.IsChecked = false;
             NavArchiveBtn.IsChecked = true;
-            try
-            {
-                // 归档与统计作为任务侧同级入口；切换到只读查看器前先关闭当前归档子页。
-                var w = new ArchiveLibraryWindow(_svc) { Owner = Owner };
-                w.ShowDialog();
-                ApplyArchiveImport(w.ImportedResult);
-                if (!string.IsNullOrWhiteSpace(w.RequestedViewerPath))
-                {
-                    var viewer = new ArchiveViewerWindow(_svc, w.RequestedViewerPath,
-                        w.RequestedCheckCode, w.RequestedItemName) { Owner = Owner };
-                    viewer.ShowDialog();
-                    ApplyArchiveImport(viewer.ImportedResult);
-                }
-            }
-            finally
-            {
-                NavArchiveBtn.IsChecked = false;
-                NavTasksBtn.IsChecked = true;
-            }
+            ShowArchive(true);
         }
 
-        private void ApplyArchiveImport(ArchiveImportResult result)
+        /// <summary>从任务内「正式归档」页签等入口请求查看某份归档：切到右侧归档工作区并只读打开内容。</summary>
+        private void ShowArchiveAndOpen(string path)
+        {
+            if (_svc == null || string.IsNullOrWhiteSpace(path)) return;
+            ShowArchive(true);
+            ArchiveWorkspace.OpenArchive(path);
+        }
+
+        private void HandleArchiveImported(ArchiveImportResult result)
         {
             if (result == null) return;
+            ShowSettings(false);
             RefreshTasks(result.TaskId);
             Toast("已从归档导入新任务副本：" + result.TaskNo + "（" + result.ItemCount + " 条检查项）");
         }

@@ -230,6 +230,9 @@
                     </Grid>
                 </Grid>
 
+                <!-- 归档与统计（与任务同级，在右侧工作区内显示，不再弹窗） -->
+                <views:ArchiveWorkspaceView x:Name="ArchiveWorkspace" Visibility="Collapsed" />
+
                 <!-- 设置页 -->
                 <views:SettingsPage x:Name="PageSettings" Visibility="Collapsed" />
             </Grid>
