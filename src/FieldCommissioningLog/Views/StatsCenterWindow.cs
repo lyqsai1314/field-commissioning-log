@@ -154,24 +154,24 @@ namespace FieldCommissioningLog.Views
             int attentionCount = counted.Where(e => NeedsAttention(e) && IsMachineIdentified(e))
                 .Select(e => e.MachineIdentity).Distinct(StringComparer.Ordinal).Count();
 
-            _sourceText = Text("数据来源：当前归档工作区已载入的正式归档  ·  只读读取 .fclogx，不修改原始归档  ·  所有数字、条目均可点击，切到「归档明细」按同一条件筛选", MutedBrush, 12);
+            _sourceText = Text("只读读取 .fclogx，不修改原始归档；所有数字与条目均可点击，切到「归档明细」按同一条件筛选", MutedBrush, 12);
             _sourceText.Margin = new Thickness(0, 0, 0, 16);
             _content.Children.Add(_sourceText);
 
             // KPI：每个数字都能下钻到归档明细（不再弹内部临时列表）
             var kpis = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 18) };
-            kpis.Children.Add(Kpi("设备 / 机台", machineCount.ToString(), "按任务 + 机台组合识别；点击查看明细", AccentBrush,
+            kpis.Children.Add(Kpi("设备 / 机台", machineCount.ToString(), "点击查看明细", AccentBrush,
                 delegate { DrillDown(new ArchiveDetailFilter()); }));
-            kpis.Children.Add(Kpi("项目数", projectCount.ToString(), "不含未填写项目；点击查看明细", AccentBrush,
+            kpis.Children.Add(Kpi("项目数", projectCount.ToString(), "不含未填写项目", AccentBrush,
                 delegate { DrillDown(new ArchiveDetailFilter { ProjectName = null }); }));
-            kpis.Children.Add(Kpi("有效归档", counted.Count.ToString(), "已排除失败、签名风险及历史版本", SuccessBrush,
+            kpis.Children.Add(Kpi("有效归档", counted.Count.ToString(), "不含失败与历史版本", SuccessBrush,
                 delegate { DrillDown(new ArchiveDetailFilter()); }));
-            kpis.Children.Add(Kpi("待关注机台", attentionCount.ToString(), "存在异常/未完成/未关闭问题的机台", attentionCount > 0 ? WarningBrush : SuccessBrush,
+            kpis.Children.Add(Kpi("待关注机台", attentionCount.ToString(), "异常 / 未完成 / 未关闭问题", attentionCount > 0 ? WarningBrush : SuccessBrush,
                 delegate { DrillDown(new ArchiveDetailFilter { OutcomeTag = "attention" }); }));
             _content.Children.Add(kpis);
 
             // 检查项总体情况
-            var statusPanel = Panel("检查项总体情况", Text("按有效归档的导出人视图汇总；不适用单独统计，不计入完成率分母。点击状态条切到归档明细按该状态筛选。", MutedBrush, 12));
+            var statusPanel = Panel("检查项总体情况", Text("不适用不计入完成率分母；点击状态条按该状态筛选。", MutedBrush, 12));
             var statusGrid = new Grid { Margin = new Thickness(0, 14, 0, 0) };
             statusGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             statusGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) });
@@ -206,7 +206,7 @@ namespace FieldCommissioningLog.Views
             columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.0, GridUnitType.Star) });
             columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.9, GridUnitType.Star) });
 
-            var projects = Panel("按项目", Text("按项目汇总有效归档；点击任一项目切到归档明细并按该项目筛选。", MutedBrush, 12));
+            var projects = Panel("按项目", Text("点击项目行按该项目筛选。", MutedBrush, 12));
             var projectRows = counted.GroupBy(e => e.ProjectName ?? ArchiveStatsRules.NoProject)
                 .Select(g => new
                 {
@@ -238,7 +238,7 @@ namespace FieldCommissioningLog.Views
             columns.Children.Add(projects);
 
             // 人员：区分「导出人」（归档归属）与「实际执行人」（现场执行），两者都可下钻
-            var people = Panel("按人员", Text("上：导出人（归档归属）；下：执行人（归档中可确认的现场执行/复核记录）。点击任一条目切到归档明细按该人筛选。", MutedBrush, 12));
+            var people = Panel("按人员", Text("点击条目按该人筛选。", MutedBrush, 12));
             AddPanelChild(people, Text("导出人（归档归属）", MutedBrush, 11, FontWeights.SemiBold));
             var exporterRows = counted.GroupBy(e => e.ExporterName ?? string.Empty)
                 .Where(g => !string.IsNullOrWhiteSpace(g.Key))
@@ -279,14 +279,13 @@ namespace FieldCommissioningLog.Views
                 string key = person.IdentityKey;
                 string label = person.Name + (string.IsNullOrWhiteSpace(person.EmployeeNo) ? "" : "（" + person.EmployeeNo + "）");
                 AddPanelChild(people, CompactRow(label,
-                    person.ActionCount + " 次执行/复核 · " + person.ProjectCount + " 个项目 · " + person.MachineCount
-                    + " 台机 · 来源归档 " + person.SourceArchiveCount + " 份",
+                    person.ActionCount + " 次执行/复核 · " + person.ProjectCount + " 个项目 · " + person.MachineCount + " 台机",
                     AccentBrush, delegate { DrillDown(new ArchiveDetailFilter { ExecutorKey = key }); }));
             }
             Grid.SetColumn(people, 1);
             columns.Children.Add(people);
 
-            var attention = Panel("待关注", Text("存在异常、未完成或未关闭问题的机台归档；点击查看该机台明细。", MutedBrush, 12));
+            var attention = Panel("待关注", Text("点击机台查看该机台明细。", MutedBrush, 12));
             var attentionRows = counted.Where(NeedsAttention)
                 .OrderByDescending(e => e.Abnormal)
                 .ThenByDescending(e => e.NotCompleted)
@@ -299,7 +298,7 @@ namespace FieldCommissioningLog.Views
                 {
                     string machine = IsMachineIdentified(e) ? e.MachineName : "机台未记录";
                     string detail = e.ProjectName + " · " + e.TaskNo + " · 异常 " + e.Abnormal
-                        + " / 未完成 " + e.NotCompleted + " / 未关闭问题 " + e.OpenIssueCount;
+                        + " · 未完成 " + e.NotCompleted + " · 问题 " + e.OpenIssueCount;
                     string keyword = IsMachineIdentified(e) ? e.MachineName : e.TaskNo;
                     AddPanelChild(attention, CompactRow(machine, detail, DangerBrush,
                         delegate { DrillDown(new ArchiveDetailFilter { OutcomeTag = "attention", Keyword = keyword }); }));
@@ -308,7 +307,7 @@ namespace FieldCommissioningLog.Views
             columns.Children.Add(attention);
             _content.Children.Add(columns);
 
-            var recent = Panel("最近归档", Text("按归档导出时间排序，展示最新 " + Math.Min(8, Math.Max(0, counted.Count)) + " 份有效归档；点击直接打开只读内容。", MutedBrush, 12));
+            var recent = Panel("最近归档", Text("按导出时间倒序，展示最新 " + Math.Min(8, Math.Max(0, counted.Count)) + " 份；点击打开只读内容。", MutedBrush, 12));
             var recentRows = counted.OrderByDescending(ArchiveStatsRules.VersionSortKey).Take(8).ToList();
             if (recentRows.Count == 0)
                 AddPanelChild(recent, Empty("暂无可显示的有效归档"));
@@ -324,20 +323,20 @@ namespace FieldCommissioningLog.Views
 
             if (_aggregate.Failed.Count > 0 || _aggregate.SignatureRisk.Count > 0)
             {
-                var excluded = Panel("未计入正常统计的归档", Text("以下归档仍保留原文件；点击查看原因与原始归档。", MutedBrush, 12));
+                var excluded = Panel("未计入正常统计的归档", Text("点击查看原因。", MutedBrush, 12));
                 if (_aggregate.Failed.Count > 0)
-                    AddPanelChild(excluded, CompactRow("校验或载荷失败", _aggregate.Failed.Count + " 份归档已排除，点击在归档明细中查看", DangerBrush,
+                    AddPanelChild(excluded, CompactRow("校验或载荷失败", _aggregate.Failed.Count + " 份，点击查看", DangerBrush,
                         delegate { DrillDown(new ArchiveDetailFilter { OutcomeTag = "bad" }); }));
                 if (_aggregate.SignatureRisk.Count > 0)
-                    AddPanelChild(excluded, CompactRow("签名风险", _aggregate.SignatureRisk.Count + " 份归档已隔离，点击在归档明细中查看", WarningBrush,
+                    AddPanelChild(excluded, CompactRow("签名风险", _aggregate.SignatureRisk.Count + " 份，点击查看", WarningBrush,
                         delegate { DrillDown(new ArchiveDetailFilter { OutcomeTag = "bad" }); }));
                 _content.Children.Add(excluded);
             }
 
             if (_entries.Count == 0)
-                _content.Children.Add(Panel("暂无归档数据", Empty("本机归档目录中尚未找到 .fclogx 文件。完成现场任务并导出正式归档后，这里会自动显示统计结果。")));
+                _content.Children.Add(Panel("暂无归档数据", Empty("尚未找到 .fclogx 归档；导出正式归档后自动显示统计。")));
             else if (counted.Count == 0)
-                _content.Children.Add(Panel("暂无可计入的有效归档", Empty("当前归档均因完整性、必需载荷或签名风险被排除。请在下方查看原因，并通过归档库打开原始归档。")));
+                _content.Children.Add(Panel("暂无可计入的有效归档", Empty("归档均因校验或签名风险被排除，请查看下方原因。")));
         }
 
         /// <summary>
@@ -352,15 +351,11 @@ namespace FieldCommissioningLog.Views
             var heading = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
             heading.Children.Add(ActionButton("← 返回统计总览", false, delegate { RenderOverview(); }));
             heading.Children.Add(Text("机台整体体检报告", TextBrush, 20, FontWeights.SemiBold));
-            heading.Children.Add(Text("按设备 / 机台名称跨任务编号、跨项目汇总历史归档。每个任务/机台组合只取最新可信归档视图；同一物理机台的不同任务记录会合并展示。该报告反映已归档记录，不代表实时设备传感器状态。", MutedBrush, 12));
+            heading.Children.Add(Text("按机台名称跨任务、跨项目汇总，每个任务/机台只取最新可信归档；反映已归档记录，不代表设备实时状态。", MutedBrush, 12));
             int sourceArchiveCount = _machineHealthRows.Sum(x => x.Sources != null ? x.Sources.Count : 0);
-            int excludedArchiveCount = (_aggregate.Failed ?? new List<ArchiveStatsEntry>())
-                .Concat(_aggregate.SignatureRisk ?? new List<ArchiveStatsEntry>())
-                .Where(x => x != null && !string.IsNullOrWhiteSpace(x.FilePath))
-                .Select(x => x.FilePath).Distinct(StringComparer.OrdinalIgnoreCase).Count();
             int updateRecordCount = _machineHealthRows.Sum(x => x.UpdateCount);
             heading.Children.Add(Text("生成时间 " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
-                + "　·　参与体检归档 " + sourceArchiveCount + " 份　·　软件更新 " + updateRecordCount + " 条　·　校验/签名异常归档 " + excludedArchiveCount + " 份", MutedBrush, 10));
+                + " · 归档 " + sourceArchiveCount + " 份 · 更新 " + updateRecordCount + " 条", MutedBrush, 10));
             heading.Children.Add(ActionButton("导出机台体检汇总 XLSX", true, delegate { ExportMachineHealthXlsx(); }));
             _content.Children.Add(heading);
 
@@ -381,14 +376,13 @@ namespace FieldCommissioningLog.Views
             {
                 var excluded = Panel("归档数据完整性 / 机台识别提示", Text(
                     "校验/载荷失败 " + _aggregate.Failed.Count + " 份 · 签名风险 " + _aggregate.SignatureRisk.Count
-                    + " 份 · 缺少机台名称 " + unidentifiedMachineArchives + " 份未纳入机台汇总。"
-                    + "请在归档明细中检查这些文件；系统不会把不可信归档或无法确认机台身份的记录强行合并。", WarningBrush, 12));
+                    + " 份 · 缺少机台名称 " + unidentifiedMachineArchives + " 份未纳入汇总；详见归档明细。", WarningBrush, 12));
                 _content.Children.Add(excluded);
             }
 
             if (_machineHealthRows.Count == 0)
             {
-                _content.Children.Add(Panel("暂无可体检的机台", Empty("当前没有包含有效设备 / 机台名称的可信归档。缺少机台名称的记录仍保留在归档明细中，但不会猜测归属。")));
+                _content.Children.Add(Panel("暂无可体检的机台", Empty("没有包含有效机台名称的可信归档；缺少机台名称的记录保留在归档明细中，不会猜测归属。")));
                 return;
             }
 
@@ -459,7 +453,7 @@ namespace FieldCommissioningLog.Views
                     Brush levelBrush = machine.HealthStatus == "需处理" ? DangerBrush
                         : (machine.HealthStatus == "待确认" ? WarningBrush
                         : (machine.HealthStatus == "正常" ? SuccessBrush : NeutralBrush));
-                    string subtitle = machine.TaskCount + " 个任务归档视图 · 最近归档 " + machine.LatestArchiveTime
+                    string subtitle = machine.TaskCount + " 个任务 · 最近归档 " + machine.LatestArchiveTime
                         + (string.IsNullOrWhiteSpace(machine.ProjectsText) ? "" : " · 项目 " + machine.ProjectsText);
                     var panel = Panel(machine.MachineName + "　·　" + machine.HealthStatus, Text(subtitle, MutedBrush, 11));
                     var status = new Grid { Margin = new Thickness(0, 12, 0, 0) };
@@ -500,9 +494,9 @@ namespace FieldCommissioningLog.Views
                     {
                         var captured = source;
                         string line = captured.TaskNo + " · " + (captured.TaskName ?? "未命名任务") + " · "
-                            + (captured.ProjectName ?? ArchiveStatsRules.NoProject) + " · " + (captured.ExportTimeText ?? "时间未记录")
-                            + " · 完成 " + captured.Completed + " / 未完成 " + captured.NotCompleted + " / 异常 " + captured.Abnormal;
-                        sourceContent.Children.Add(CompactRow(line, "有效归档视图 · " + machine.MachineName, AccentBrush,
+                            + (captured.ProjectName ?? ArchiveStatsRules.NoProject) + " · " + (captured.ExportTimeText ?? "时间未记录");
+                        sourceContent.Children.Add(CompactRow(line, "完成 " + captured.Completed + " · 未完成 " + captured.NotCompleted + " · 异常 " + captured.Abnormal,
+                            AccentBrush,
                             delegate { OpenArchiveViewer(captured.FilePath); }));
                     }
                     if (machine.Sources.Count > 8)
@@ -563,7 +557,7 @@ namespace FieldCommissioningLog.Views
                             string issueDetail = (issue.Description ?? "无问题描述").Trim();
                             if (issueDetail.Length > 100) issueDetail = issueDetail.Substring(0, 100) + "…";
                             issueContent.Children.Add(CompactRow(issueLine,
-                                issueDetail + " · 处理日志 " + issue.LogCount + " 条 · 点击查看来源归档",
+                                issueDetail + "（处理日志 " + issue.LogCount + " 条，点击查看来源归档）",
                                 issue.IsClosed ? SuccessBrush : DangerBrush,
                                 delegate { OpenArchiveViewer(capturedIssue.FilePath); }));
                         }
@@ -609,7 +603,7 @@ namespace FieldCommissioningLog.Views
                     DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
                 DialogService.Success(ResolveHostWindow(),
                     "导出完成",
-                    "机台体检汇总已导出：\n" + dialog.FileName + "\n\n文件包含机台汇总、来源归档明细、机台问题追踪、软件更新追踪、未纳入体检的归档和统计口径（共六个工作表）。");
+                    "机台体检汇总已导出：\n" + dialog.FileName);
             }
             catch (Exception ex)
             {
@@ -704,8 +698,7 @@ namespace FieldCommissioningLog.Views
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var left = new StackPanel();
             left.Children.Add(Text(name, TextBrush, 12, FontWeights.SemiBold));
-            left.Children.Add(Text(archives + " 份归档 · 完成 " + completed + " / " + active
-                + " · 异常 " + abnormal + " · 未完成 " + notCompleted, MutedBrush, 10));
+            left.Children.Add(Text(archives + " 份归档 · 异常 " + abnormal + " · 未完成 " + notCompleted, MutedBrush, 10));
             var track = new Border
             {
                 Background = Brush("#EEF1F5"), CornerRadius = new CornerRadius(4),

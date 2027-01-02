@@ -24,7 +24,7 @@
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
                     <TextBlock Text="归档与统计" Style="{StaticResource TextPageTitle}" />
                     <TextBlock Style="{StaticResource TextSecondary}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"
-                               Text="默认载入本机归档；可添加多份 .fclogx 或整个文件夹。按项目 / 导出人统计完成情况；选择归档后在右侧只读查看完整内容。" />
+                               Text="载入 .fclogx 归档，统计并只读查看完整内容。" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="添加归档文件…" Style="{StaticResource BtnPrimary}" Height="34" Padding="12,0" Click="AddFiles_Click"
@@ -38,9 +38,13 @@
             <!-- 筛选 -->
             <Border Grid.Row="1" Style="{StaticResource PanelCard}" Margin="0,0,0,10" Padding="12,9">
                 <WrapPanel VerticalAlignment="Center">
-                    <TextBox x:Name="SearchBox" Style="{StaticResource InputBase}" Width="210" MaxLength="80"
-                             ToolTip="按项目 / 机台任务 / 导出人 / 文件名搜索"
-                             TextChanged="Filter_Changed" />
+                    <Grid Width="210">
+                        <TextBox x:Name="SearchBox" Style="{StaticResource InputBase}" MaxLength="80"
+                                 ToolTip="按项目 / 机台任务 / 导出人 / 文件名搜索"
+                                 TextChanged="Filter_Changed" />
+                        <TextBlock x:Name="SearchHint" Text="搜索项目 / 任务 / 人员" Style="{StaticResource TextBase}" Foreground="{StaticResource BrushTextMuted}"
+                                   Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" />
+                    </Grid>
                     <ComboBox x:Name="ProjectFilterCombo" Width="180" Margin="8,0,0,0" SelectionChanged="Filter_Changed"
                               ToolTip="按项目筛选">
                         <ComboBoxItem Content="全部项目" Tag="" IsSelected="True" />
@@ -50,7 +54,7 @@
                         <ComboBoxItem Content="全部导出人" Tag="" IsSelected="True" />
                     </ComboBox>
                     <ComboBox x:Name="ExecutorFilterCombo" Width="150" Margin="8,0,0,0" SelectionChanged="Filter_Changed"
-                              ToolTip="按实际执行人筛选（来自归档内的执行/复核记录，不含导出人）">
+                              ToolTip="按实际执行人筛选（不含导出人）">
                         <ComboBoxItem Content="全部执行人" Tag="" IsSelected="True" />
                     </ComboBox>
                     <ComboBox x:Name="OutcomeFilterCombo" Width="146" Margin="8,0,0,0" SelectionChanged="Filter_Changed"
@@ -65,8 +69,8 @@
                         <ComboBoxItem Content="校验异常" Tag="bad" />
                     </ComboBox>
                     <Button Content="清除筛选" Style="{StaticResource BtnGhost}" Height="32" Padding="10,0" Margin="8,0,0,0" Click="ClearFilter_Click" />
-                    <CheckBox x:Name="OnlyLatestCheckBox" Content="仅统计最新归档（同机台任务+同导出人）" IsChecked="True" Margin="12,0,0,0" VerticalAlignment="Center"
-                              Checked="Filter_Changed" Unchecked="Filter_Changed" ToolTip="归档会持续累积；勾选后统计只取同一机台任务 + 同一导出人的最新一份，避免重复计数" />
+                    <CheckBox x:Name="OnlyLatestCheckBox" Content="仅统计最新归档" IsChecked="True" Margin="12,0,0,0" VerticalAlignment="Center"
+                              Checked="Filter_Changed" Unchecked="Filter_Changed" ToolTip="勾选后统计只取同一机台任务 + 同一导出人的最新一份归档，避免历史版本重复计数" />
                 </WrapPanel>
             </Border>
 
@@ -118,7 +122,7 @@
                                 </DataGrid>
                                 <TextBlock x:Name="EmptyHint" Style="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
                                            TextAlignment="Center" MaxWidth="560" Visibility="Collapsed"
-                                           Text="点击上方「添加归档文件…」或「添加归档文件夹…」，也可以直接把 .fclogx 文件 / 文件夹拖进来。" />
+                                           Text="点击上方「添加归档文件…」，或把 .fclogx 文件 / 文件夹拖进来。" />
                             </Grid>
                         </TabItem>
 
@@ -133,7 +137,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock x:Name="FooterHint" Grid.Column="0" Style="{StaticResource TextCaption}" VerticalAlignment="Center" TextWrapping="Wrap"
-                           Text="单击任一归档行在右侧只读打开完整内容（与任务工作台同结构）；统计总览中的项目 / 导出人条目可点击，直接回到本页按该项目 / 导出人筛选。" />
+                           Text="单击归档行只读打开完整内容；统计总览中的条目可点击，直接回到本页筛选。" />
             </Grid>
 
         </Grid>

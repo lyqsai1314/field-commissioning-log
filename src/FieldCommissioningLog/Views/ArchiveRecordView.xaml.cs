@@ -378,7 +378,7 @@ namespace FieldCommissioningLog.Views
             }
             else
             {
-                FooterHint.Text = "归档为只读：不会修改原归档文件；所有页签单击一行打开只读详情；「导入为新任务副本」会创建新的任务与清单副本。";
+                FooterHint.Text = "归档只读，不会修改原件；「导入为新任务副本」会创建新的任务与清单副本。";
                 FooterHint.Foreground = UiBrushes.Muted;
             }
         }
@@ -1184,7 +1184,7 @@ namespace FieldCommissioningLog.Views
             int? rate = ArchiveStatsRules.CompletionRate(total, done, na);
             int effective = Math.Max(0, total - na);
             SummaryRateText.Text = rate.HasValue
-                ? "完成率 " + rate.Value + "%（完成 " + done + " / 有效 " + effective + " 项；不适用不计入分母）· 点击图例可按状态查看清单"
+                ? "完成率 " + rate.Value + "%（完成 " + done + " / 有效 " + effective + " 项）· 点击图例按状态查看清单"
                 : "无法形成有效完成率（无有效检查项）";
 
             int updateCount = _updates != null && _updates.Updates != null ? _updates.Updates.Count(x => x != null) : 0;

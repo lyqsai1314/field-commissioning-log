@@ -16,7 +16,7 @@
                 <TextBlock Text="执行汇总" Style="{StaticResource TextSectionTitle}" VerticalAlignment="Center" />
                 <TextBlock x:Name="SubTitle" Style="{StaticResource TextSecondary}" Margin="12,0,0,0" VerticalAlignment="Center" />
             </StackPanel>
-            <Button x:Name="ExportBtn" Style="{StaticResource BtnPrimary}" HorizontalAlignment="Right" Click="Export_Click" ToolTip="按检测大类汇总 + 关键统计 + 明细/问题/更新/附件索引（普通 XLSX，便于筛选统计，不替代正式归档）">
+            <Button x:Name="ExportBtn" Style="{StaticResource BtnPrimary}" HorizontalAlignment="Right" Click="Export_Click" ToolTip="普通 XLSX：大类汇总 + 关键统计 + 明细索引；不替代正式归档">
                 <StackPanel Orientation="Horizontal">
                     <Path Data="{StaticResource IconDownload}" Style="{StaticResource IconPath}" Stroke="White" Width="12" Height="12" />
                     <TextBlock Text="导出汇总 XLSX" Margin="6,0,0,0" />
@@ -154,7 +154,7 @@
                                HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" IsHitTestVisible="False" />
                 </Grid>
                 <TextBlock x:Name="NoteLine" Style="{StaticResource TextCaption}" Margin="14,4,14,10" TextWrapping="Wrap"
-                           Text="口径：清单与标准为共享内容；完成 / 未完成 / 异常 / 不适用与备注按账号独立记录，本页只统计当前登录账号本人的执行情况（“未记录”“不适用”单独计数；已撤销条目不计入；导出汇总 XLSX 中额外包含默认检查 / 默认必加列）。" />
+                           Text="本页统计当前账号本人的执行情况；已撤销条目不计入，未记录 / 不适用单独计数。" />
             </StackPanel>
         </Border>
     </Grid>

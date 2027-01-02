@@ -143,9 +143,9 @@ namespace FieldCommissioningLog.Views
             ApplyFilter();
             RefreshOverviewStats();
             if (_allRows.Count == 0)
-                SetFooter("本机归档目录暂无 .fclogx 归档；可点击「添加归档文件…」或把归档 / 文件夹拖入本区域。");
+                SetFooter("暂无 .fclogx 归档；点击「添加归档文件…」或拖入归档。");
             else
-                SetFooter("已载入本机归档 " + _allRows.Count + " 份（只读）；单击任一归档在右侧工作区查看完整内容。");
+                SetFooter("已载入本机归档 " + _allRows.Count + " 份（只读）；单击归档行查看完整内容。");
         }
 
         private void SetFooter(string text)
@@ -600,12 +600,12 @@ namespace FieldCommissioningLog.Views
 
             if (_allRows.Count == 0)
             {
-                EmptyHint.Text = "点击上方「添加归档文件…」或「添加归档文件夹…」，也可以直接把 .fclogx 文件 / 文件夹拖到本区域。";
+                EmptyHint.Text = "点击上方「添加归档文件…」，或把 .fclogx 文件 / 文件夹拖到本区域。";
                 EmptyHint.Visibility = Visibility.Visible;
             }
             else
             {
-                EmptyHint.Text = "没有符合筛选条件的归档，可调整关键字、项目、导出人、执行人、完成情况，或点「清除筛选」。";
+                EmptyHint.Text = "没有符合筛选条件的归档，可调整筛选或点「清除筛选」。";
                 EmptyHint.Visibility = filtered.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             }
             return filtered;
@@ -623,7 +623,7 @@ namespace FieldCommissioningLog.Views
             }
             if (!string.IsNullOrEmpty(outcome)) parts.Add("完成情况：" + OutcomeLabel(outcome));
             SetFooter((parts.Count == 0 ? "全部归档" : string.Join(" · ", parts))
-                + " · 共 " + count + " 份（只读）；单击任一归档在右侧工作区查看完整内容。");
+                + " · 共 " + count + " 份（只读）");
         }
 
         private static string OutcomeLabel(string tag)
@@ -643,6 +643,7 @@ namespace FieldCommissioningLog.Views
 
         private void Filter_Changed(object sender, RoutedEventArgs e)
         {
+            SearchHint.Visibility = string.IsNullOrEmpty(SearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
             if (_suppress) return;
             _executorFilterKey = SelectedTag(ExecutorFilterCombo);
             if (!_ready) return;
@@ -665,6 +666,7 @@ namespace FieldCommissioningLog.Views
             {
                 _suppress = false;
             }
+            SearchHint.Visibility = Visibility.Visible;
             ApplyFilter();
         }
 
@@ -699,6 +701,7 @@ namespace FieldCommissioningLog.Views
             {
                 _suppress = false;
             }
+            SearchHint.Visibility = string.IsNullOrEmpty(SearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
             ApplyFilter();
             DetailTabItem.IsSelected = true;
         }
