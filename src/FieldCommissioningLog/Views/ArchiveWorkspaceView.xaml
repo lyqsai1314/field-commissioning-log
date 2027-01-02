@@ -41,25 +41,36 @@
                     <TextBox x:Name="SearchBox" Style="{StaticResource InputBase}" Width="210" MaxLength="80"
                              ToolTip="按项目 / 机台任务 / 导出人 / 文件名搜索"
                              TextChanged="Filter_Changed" />
-                    <ComboBox x:Name="ProjectFilterCombo" Width="190" Margin="8,0,0,0" SelectionChanged="Filter_Changed"
+                    <ComboBox x:Name="ProjectFilterCombo" Width="180" Margin="8,0,0,0" SelectionChanged="Filter_Changed"
                               ToolTip="按项目筛选">
                         <ComboBoxItem Content="全部项目" Tag="" IsSelected="True" />
                     </ComboBox>
-                    <ComboBox x:Name="OutcomeFilterCombo" Width="136" Margin="8,0,0,0" SelectionChanged="Filter_Changed"
+                    <ComboBox x:Name="ExporterFilterCombo" Width="150" Margin="8,0,0,0" SelectionChanged="Filter_Changed"
+                              ToolTip="按归档导出人筛选">
+                        <ComboBoxItem Content="全部导出人" Tag="" IsSelected="True" />
+                    </ComboBox>
+                    <ComboBox x:Name="ExecutorFilterCombo" Width="150" Margin="8,0,0,0" SelectionChanged="Filter_Changed"
+                              ToolTip="按实际执行人筛选（来自归档内的执行/复核记录，不含导出人）">
+                        <ComboBoxItem Content="全部执行人" Tag="" IsSelected="True" />
+                    </ComboBox>
+                    <ComboBox x:Name="OutcomeFilterCombo" Width="146" Margin="8,0,0,0" SelectionChanged="Filter_Changed"
                               ToolTip="按完成 / 异常情况筛选">
                         <ComboBoxItem Content="全部归档" Tag="" IsSelected="True" />
                         <ComboBoxItem Content="全部完成" Tag="complete" />
                         <ComboBoxItem Content="有异常项" Tag="abnormal" />
                         <ComboBoxItem Content="有未完成项" Tag="notcompleted" />
                         <ComboBoxItem Content="有未记录项" Tag="notrecorded" />
+                        <ComboBoxItem Content="有不适用项" Tag="notapplicable" />
+                        <ComboBoxItem Content="需关注" Tag="attention" />
                         <ComboBoxItem Content="校验异常" Tag="bad" />
                     </ComboBox>
+                    <Button Content="清除筛选" Style="{StaticResource BtnGhost}" Height="32" Padding="10,0" Margin="8,0,0,0" Click="ClearFilter_Click" />
                     <CheckBox x:Name="OnlyLatestCheckBox" Content="仅统计最新归档（同机台任务+同导出人）" IsChecked="True" Margin="12,0,0,0" VerticalAlignment="Center"
                               Checked="Filter_Changed" Unchecked="Filter_Changed" ToolTip="归档会持续累积；勾选后统计只取同一机台任务 + 同一导出人的最新一份，避免重复计数" />
                 </WrapPanel>
             </Border>
 
-            <!-- 视图切换：统计总览 / 归档明细 / 按项目统计 / 按导出人统计 -->
+            <!-- 视图切换：统计总览（含项目/人员分布与下钻）/ 归档明细（可按项目、导出人、执行人筛选） -->
             <Border Grid.Row="2" Style="{StaticResource PanelCard}" Padding="0">
                 <Grid>
                     <TabControl x:Name="ViewTabs" Style="{StaticResource TabControlStyle}" Margin="6,0,6,4">
@@ -78,6 +89,13 @@
                                             </DataGridTemplateColumn.CellTemplate>
                                         </DataGridTemplateColumn>
                                         <DataGridTextColumn Header="导出人" Binding="{Binding Exporter}" Width="118" ElementStyle="{StaticResource TrimCell}" />
+                                        <DataGridTemplateColumn Header="执行人" Width="104">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding ExecutorsText}" ToolTip="{Binding ExecutorsTip}" Style="{StaticResource TrimCell}" VerticalAlignment="Center" />
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
                                         <DataGridTextColumn Header="导出时间" Binding="{Binding ExportTime}" Width="148" ElementStyle="{StaticResource TrimCell}" />
                                         <DataGridTemplateColumn Header="完成情况" Width="116">
                                             <DataGridTemplateColumn.CellTemplate>
@@ -104,71 +122,6 @@
                             </Grid>
                         </TabItem>
 
-                        <TabItem x:Name="ProjectTabItem" Header="按项目统计">
-                            <Grid>
-                                <DataGrid x:Name="ProjectStatsGrid" Style="{StaticResource GridStyle}" AutoGenerateColumns="False" IsReadOnly="True"
-                                          SelectionMode="Single" CanUserAddRows="False" CanUserSortColumns="False" MouseDoubleClick="ProjectStatsGrid_MouseDoubleClick">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="项目" Binding="{Binding GroupName}" Width="1.3*" ElementStyle="{StaticResource TrimCell}" />
-                                        <DataGridTextColumn Header="机台/任务" Binding="{Binding TaskCount}" Width="84" />
-                                        <DataGridTextColumn Header="导出人" Binding="{Binding PeopleCount}" Width="64" />
-                                        <DataGridTextColumn Header="归档" Binding="{Binding ArchiveCount}" Width="62" />
-                                        <DataGridTextColumn Header="有效项" Binding="{Binding Active}" Width="64" />
-                                        <DataGridTextColumn Header="完成" Binding="{Binding Completed}" Width="58" />
-                                        <DataGridTextColumn Header="异常" Binding="{Binding Abnormal}" Width="56" />
-                                        <DataGridTextColumn Header="未完成" Binding="{Binding NotCompleted}" Width="68" />
-                                        <DataGridTemplateColumn Header="完成率" Width="170">
-                                            <DataGridTemplateColumn.CellTemplate>
-                                                <DataTemplate>
-                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                        <Grid Width="92" Height="8" VerticalAlignment="Center">
-                                                            <Border Background="{StaticResource BrushBorder}" CornerRadius="4" />
-                                                            <Border Width="{Binding BarWidth}" Background="{Binding BarBrush}" CornerRadius="4" HorizontalAlignment="Left" />
-                                                        </Grid>
-                                                        <TextBlock Text="{Binding RateText}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource BrushTextSecondary}" />
-                                                    </StackPanel>
-                                                </DataTemplate>
-                                            </DataGridTemplateColumn.CellTemplate>
-                                        </DataGridTemplateColumn>
-                                    </DataGrid.Columns>
-                                </DataGrid>
-                                <TextBlock x:Name="ProjectEmptyHint" Style="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                           Visibility="Collapsed" IsHitTestVisible="False" Text="暂无可统计的项目数据" />
-                            </Grid>
-                        </TabItem>
-
-                        <TabItem x:Name="PersonTabItem" Header="按导出人统计">
-                            <Grid>
-                                <DataGrid x:Name="PersonStatsGrid" Style="{StaticResource GridStyle}" AutoGenerateColumns="False" IsReadOnly="True"
-                                          SelectionMode="Single" CanUserAddRows="False" CanUserSortColumns="False" MouseDoubleClick="PersonStatsGrid_MouseDoubleClick">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="人员" Binding="{Binding GroupName}" Width="1.3*" ElementStyle="{StaticResource TrimCell}" />
-                                        <DataGridTextColumn Header="项目" Binding="{Binding ProjectCount}" Width="62" />
-                                        <DataGridTextColumn Header="机台/任务" Binding="{Binding TaskCount}" Width="84" />
-                                        <DataGridTextColumn Header="归档" Binding="{Binding ArchiveCount}" Width="62" />
-                                        <DataGridTextColumn Header="有效项" Binding="{Binding Active}" Width="64" />
-                                        <DataGridTextColumn Header="完成" Binding="{Binding Completed}" Width="58" />
-                                        <DataGridTextColumn Header="异常" Binding="{Binding Abnormal}" Width="56" />
-                                        <DataGridTextColumn Header="未完成" Binding="{Binding NotCompleted}" Width="68" />
-                                        <DataGridTemplateColumn Header="完成率" Width="170">
-                                            <DataGridTemplateColumn.CellTemplate>
-                                                <DataTemplate>
-                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                        <Grid Width="92" Height="8" VerticalAlignment="Center">
-                                                            <Border Background="{StaticResource BrushBorder}" CornerRadius="4" />
-                                                            <Border Width="{Binding BarWidth}" Background="{Binding BarBrush}" CornerRadius="4" HorizontalAlignment="Left" />
-                                                        </Grid>
-                                                        <TextBlock Text="{Binding RateText}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource BrushTextSecondary}" />
-                                                    </StackPanel>
-                                                </DataTemplate>
-                                            </DataGridTemplateColumn.CellTemplate>
-                                        </DataGridTemplateColumn>
-                                    </DataGrid.Columns>
-                                </DataGrid>
-                                <TextBlock x:Name="PersonEmptyHint" Style="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                           Visibility="Collapsed" IsHitTestVisible="False" Text="暂无可统计的人员数据" />
-                            </Grid>
-                        </TabItem>
                     </TabControl>
                 </Grid>
             </Border>
@@ -180,7 +133,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock x:Name="FooterHint" Grid.Column="0" Style="{StaticResource TextCaption}" VerticalAlignment="Center" TextWrapping="Wrap"
-                           Text="单击任一归档行在右侧只读打开完整内容（与任务工作台同结构）；按项目 / 导出人统计中双击某一行可下钻到对应归档明细。" />
+                           Text="单击任一归档行在右侧只读打开完整内容（与任务工作台同结构）；统计总览中的项目 / 导出人条目可点击，直接回到本页按该项目 / 导出人筛选。" />
             </Grid>
 
         </Grid>

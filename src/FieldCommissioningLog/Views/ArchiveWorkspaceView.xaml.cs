@@ -17,7 +17,7 @@ namespace FieldCommissioningLog.Views
     /// <summary>
     /// 统一归档工作区「归档与统计」（只读）：嵌入主窗口右侧工作区，与任务工作区同级切换，不再弹出独立窗口。
     /// - 默认载入本机归档，可添加多份 .fclogx 或整个文件夹（也支持拖拽）；
-    /// - 统计总览（嵌入统计中心）/ 归档明细 / 按项目统计 / 按导出人统计；
+    /// - 统计总览（嵌入统计中心，含项目与人员分布，可下钻）/ 归档明细（可按项目、导出人、执行人筛选）；
     /// - 单击任一归档（或统计中的归档条目）在当前右侧工作区打开只读工作台式内容（ArchiveRecordView）。
     /// </summary>
     public partial class ArchiveWorkspaceView : UserControl
@@ -51,22 +51,17 @@ namespace FieldCommissioningLog.Views
             public string SortKey { get; set; }
             public long FileTicks { get; set; }
             public bool IsAllComplete { get; set; }
-        }
-
-        private sealed class GroupStatRow
-        {
-            public string GroupName { get; set; }
-            public int TaskCount { get; set; }
-            public int PeopleCount { get; set; }
-            public int ProjectCount { get; set; }
-            public int ArchiveCount { get; set; }
-            public int Active { get; set; }
-            public int Completed { get; set; }
-            public int Abnormal { get; set; }
-            public int NotCompleted { get; set; }
-            public string RateText { get; set; }
-            public double BarWidth { get; set; }
-            public Brush BarBrush { get; set; }
+            /// <summary>实际执行/复核人员识别键集合（来自归档事件，不含导出人）。</summary>
+            public List<string> ExecutorKeys { get; set; }
+            /// <summary>与 ExecutorKeys 同序的展示文本。</summary>
+            public List<string> ExecutorLabels { get; set; }
+            /// <summary>实际执行人展示文本（姓名（工号）），空则「未记录」。</summary>
+            public string ExecutorsText { get; set; }
+            public string ExecutorsTip { get; set; }
+            public bool HasExecutor(string key)
+            {
+                return !string.IsNullOrEmpty(key) && ExecutorKeys != null && ExecutorKeys.Contains(key);
+            }
         }
 
         private const string NoProject = "（未填写项目）";
@@ -77,6 +72,8 @@ namespace FieldCommissioningLog.Views
         private bool _suppress;
         private bool _initialized;
         private StatsCenterWindow _overviewWindow;
+        /// <summary>当前按实际执行人筛选的人员识别键（空=不筛选）。</summary>
+        private string _executorFilterKey;
 
         /// <summary>在归档只读内容中“导入为新任务/新副本”后的结果（由工作台刷新任务列表并切回任务）。</summary>
         public event Action<ArchiveImportResult> ArchiveImported;
@@ -99,6 +96,15 @@ namespace FieldCommissioningLog.Views
                 overviewWindow.ArchiveOpenRequested += delegate(string path, string checkCode, string itemName)
                 {
                     OpenArchive(path, checkCode, itemName);
+                };
+                overviewWindow.DetailFilterRequested += delegate(ArchiveDetailFilter filter)
+                {
+                    if (filter != null && !string.IsNullOrEmpty(filter.OutcomeTag) && filter.OutcomeTag == "bad")
+                    {
+                        // 校验异常的归档包含「未计入统计」的文件，不能只看有效归档列表；清除其它条件后定位。
+                        ClearFilter_Click(null, null);
+                    }
+                    FocusDetail(filter);
                 };
                 var overviewContent = overviewWindow.DetachContent();
                 if (overviewContent != null)
@@ -133,7 +139,7 @@ namespace FieldCommissioningLog.Views
                 catch (Exception ex) { LogService.Error("读取归档汇总失败: " + f, ex); }
             }
             _ready = true;
-            RebuildProjectFilter();
+            RebuildFilterOptions();
             ApplyFilter();
             RefreshOverviewStats();
             if (_allRows.Count == 0)
@@ -222,7 +228,7 @@ namespace FieldCommissioningLog.Views
         private void Clear_Click(object sender, RoutedEventArgs e)
         {
             _allRows.Clear();
-            RebuildProjectFilter();
+            RebuildFilterOptions();
             ApplyFilter();
             RefreshOverviewStats();
             SetFooter("已清空列表（不会删除磁盘上的归档文件）。可用「添加归档文件…」重新载入。");
@@ -256,7 +262,7 @@ namespace FieldCommissioningLog.Views
             if (toAdd.Count == 0)
             {
                 SetFooter(files.Count == 0 ? "未找到 .fclogx 归档文件（仅读取所选文件夹顶层，不含子文件夹）。" : "所选归档已全部在列表中，无需重复添加。");
-                RebuildProjectFilter();
+                RebuildFilterOptions();
                 ApplyFilter();
                 RefreshOverviewStats();
                 return;
@@ -284,7 +290,7 @@ namespace FieldCommissioningLog.Views
             {
                 Mouse.OverrideCursor = null;
             }
-            RebuildProjectFilter();
+            RebuildFilterOptions();
             ApplyFilter();
             RefreshOverviewStats();
         }
@@ -416,6 +422,29 @@ namespace FieldCommissioningLog.Views
             long ticks = 0;
             try { ticks = File.GetLastWriteTimeUtc(filePath).Ticks; } catch { }
 
+            // 实际执行人（不是导出人）：来自归档事件中可确认的现场执行/复核操作人，只读、不推断。
+            var executorKeys = new List<string>();
+            var executorLabels = new List<string>();
+            try
+            {
+                var entry = _svc.ArchiveStatistics.BuildOne(filePath);
+                if (entry != null && entry.Executors != null)
+                {
+                    foreach (var ex in entry.Executors)
+                    {
+                        if (ex == null || string.IsNullOrWhiteSpace(ex.IdentityKey)) continue;
+                        executorKeys.Add(ex.IdentityKey);
+                        executorLabels.Add(ex.Name + (string.IsNullOrWhiteSpace(ex.EmployeeNo) ? string.Empty : "（" + ex.EmployeeNo + "）"));
+                    }
+                }
+            }
+            catch { }
+            string executorsText = executorLabels.Count == 0 ? "未记录"
+                : (executorLabels.Count == 1 ? executorLabels[0] : executorLabels[0] + " 等 " + executorLabels.Count + " 人");
+            string executorsTip = executorLabels.Count == 0
+                ? "该归档中没有可确认的实际执行/复核事件（导出人不计作执行人）。"
+                : "实际执行/复核人员（不含导出人）：\n" + string.Join("\n", executorLabels);
+
             string taskTip = taskNo + " " + taskName
                              + (equipment.Length > 0 ? "\n设备 / 机台：" + equipment : string.Empty)
                              + (productModel.Length > 0 ? "\n产品型号：" + productModel : string.Empty)
@@ -450,33 +479,56 @@ namespace FieldCommissioningLog.Views
                 Tip = tip,
                 SortKey = exportTime == "—" ? string.Empty : exportTime,
                 FileTicks = ticks,
-                IsAllComplete = allComplete && rv.IntegrityOk
+                IsAllComplete = allComplete && rv.IntegrityOk,
+                ExecutorKeys = executorKeys,
+                ExecutorLabels = executorLabels,
+                ExecutorsText = executorsText,
+                ExecutorsTip = executorsTip
             };
         }
 
-        private void RebuildProjectFilter()
+        private void RebuildFilterOptions()
         {
             if (ProjectFilterCombo == null) return;
             _suppress = true;
             try
             {
-                string prev = SelectedTag(ProjectFilterCombo);
+                string prevProject = SelectedTag(ProjectFilterCombo);
                 ProjectFilterCombo.Items.Clear();
                 ProjectFilterCombo.Items.Add(new ComboBoxItem { Content = "全部项目", Tag = string.Empty });
-                foreach (var g in _allRows.Select(r => r.ProjectName).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                foreach (var g in _allRows.Select(r => r.ProjectName).Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Distinct().OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
                     ProjectFilterCombo.Items.Add(new ComboBoxItem { Content = g, Tag = g });
-                int idx = 0;
-                if (!string.IsNullOrEmpty(prev))
+                ProjectFilterCombo.SelectedIndex = IndexOfTag(ProjectFilterCombo, prevProject);
+
+                string prevExporter = SelectedTag(ExporterFilterCombo);
+                ExporterFilterCombo.Items.Clear();
+                ExporterFilterCombo.Items.Add(new ComboBoxItem { Content = "全部导出人", Tag = string.Empty });
+                foreach (var g in _allRows.Select(r => r.Exporter).Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Distinct().OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                    ExporterFilterCombo.Items.Add(new ComboBoxItem { Content = g, Tag = g });
+                ExporterFilterCombo.SelectedIndex = IndexOfTag(ExporterFilterCombo, prevExporter);
+
+                // 实际执行人（来自归档事件，不含导出人）
+                string prevExecutor = _executorFilterKey ?? string.Empty;
+                ExecutorFilterCombo.Items.Clear();
+                ExecutorFilterCombo.Items.Add(new ComboBoxItem { Content = "全部执行人", Tag = string.Empty });
+                var executorNames = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var row in _allRows)
                 {
-                    int i = 0;
-                    foreach (var obj in ProjectFilterCombo.Items)
+                    if (row.ExecutorKeys == null) continue;
+                    for (int i = 0; i < row.ExecutorKeys.Count; i++)
                     {
-                        var ci = obj as ComboBoxItem;
-                        if (ci != null && (ci.Tag as string) == prev) { idx = i; break; }
-                        i++;
+                        string key = row.ExecutorKeys[i];
+                        if (string.IsNullOrEmpty(key) || executorNames.ContainsKey(key)) continue;
+                        executorNames[key] = row.ExecutorLabels != null && i < row.ExecutorLabels.Count
+                            ? row.ExecutorLabels[i] : key;
                     }
                 }
-                ProjectFilterCombo.SelectedIndex = idx;
+                foreach (var kv in executorNames.OrderBy(x => x.Value, StringComparer.OrdinalIgnoreCase))
+                    ExecutorFilterCombo.Items.Add(new ComboBoxItem { Content = kv.Value, Tag = kv.Key });
+                ExecutorFilterCombo.SelectedIndex = IndexOfTag(ExecutorFilterCombo, prevExecutor);
+                _executorFilterKey = SelectedTag(ExecutorFilterCombo);
             }
             finally
             {
@@ -484,47 +536,27 @@ namespace FieldCommissioningLog.Views
             }
         }
 
-        private void Filter_Changed(object sender, RoutedEventArgs e)
+        private static int IndexOfTag(ComboBox combo, string tag)
         {
-            if (!_ready || _suppress) return;
-            ApplyFilter();
-        }
-
-        private static GroupStatRow BuildGroupStat(string name, IEnumerable<ArchiveSummaryRow> rows)
-        {
-            var list = rows.ToList();
-            int active = list.Sum(r => r.Active);
-            int completed = list.Sum(r => r.Completed);
-            int abnormal = list.Sum(r => r.Abnormal);
-            int notCompleted = list.Sum(r => r.NotCompleted);
-            int notApplicable = list.Sum(r => r.NotApplicable);
-            int? completionRate = ArchiveStatsRules.CompletionRate(active, completed, notApplicable);
-            int rate = completionRate ?? 0;
-            Brush bar = !completionRate.HasValue ? UiBrushes.MutedLight
-                : (abnormal > 0 ? UiBrushes.DangerFg
-                : (rate >= 100 ? UiBrushes.SuccessFg : (rate >= 60 ? UiBrushes.Accent : UiBrushes.WarningFg)));
-            return new GroupStatRow
+            if (string.IsNullOrEmpty(tag)) return 0;
+            int i = 0;
+            foreach (var obj in combo.Items)
             {
-                GroupName = name,
-                TaskCount = list.Select(r => r.TaskNo).Distinct().Count(),
-                PeopleCount = list.Select(r => r.Exporter).Distinct().Count(),
-                ProjectCount = list.Select(r => r.ProjectName).Distinct().Count(),
-                ArchiveCount = list.Count,
-                Active = active,
-                Completed = completed,
-                Abnormal = abnormal,
-                NotCompleted = notCompleted,
-                RateText = completionRate.HasValue ? rate + "%" : "—",
-                BarWidth = 92.0 * rate / 100.0,
-                BarBrush = bar
-            };
+                var ci = obj as ComboBoxItem;
+                if (ci != null && string.Equals(ci.Tag as string, tag, StringComparison.Ordinal)) return i;
+                i++;
+            }
+            return 0;
         }
 
-        private void ApplyFilter()
+        /// <summary>应用筛选并绑定到归档明细列表（统计总览与本列表共用同一份归档集合）。</summary>
+        private List<ArchiveSummaryRow> ApplyFilter()
         {
-            if (!_ready) return;
+            if (!_ready) return new List<ArchiveSummaryRow>();
             string kw = (SearchBox.Text ?? string.Empty).Trim();
             string project = SelectedTag(ProjectFilterCombo);
+            string exporter = SelectedTag(ExporterFilterCombo);
+            string executor = SelectedTag(ExecutorFilterCombo);
             string outcome = SelectedTag(OutcomeFilterCombo);
 
             var filtered = _allRows.Where(r =>
@@ -532,28 +564,25 @@ namespace FieldCommissioningLog.Views
                     || (r.ProjectName ?? string.Empty).IndexOf(kw, StringComparison.OrdinalIgnoreCase) >= 0
                     || (r.TaskNo ?? string.Empty).IndexOf(kw, StringComparison.OrdinalIgnoreCase) >= 0
                     || (r.TaskName ?? string.Empty).IndexOf(kw, StringComparison.OrdinalIgnoreCase) >= 0
+                    || (r.MachineName ?? string.Empty).IndexOf(kw, StringComparison.OrdinalIgnoreCase) >= 0
                     || (r.Exporter ?? string.Empty).IndexOf(kw, StringComparison.OrdinalIgnoreCase) >= 0
+                    || (r.ExecutorsText ?? string.Empty).IndexOf(kw, StringComparison.OrdinalIgnoreCase) >= 0
                     || (r.FileName ?? string.Empty).IndexOf(kw, StringComparison.OrdinalIgnoreCase) >= 0)
                 && (project.Length == 0 || string.Equals(r.ProjectName, project, StringComparison.Ordinal))
+                && (exporter.Length == 0 || string.Equals(r.Exporter, exporter, StringComparison.Ordinal))
+                && (executor.Length == 0 || r.HasExecutor(executor))
                 && (outcome.Length == 0
                     || (outcome == "complete" && r.IsAllComplete)
                     || (outcome == "abnormal" && r.Abnormal > 0)
                     || (outcome == "notcompleted" && r.NotCompleted > 0)
                     || (outcome == "notrecorded" && r.NotRecorded > 0)
+                    || (outcome == "notapplicable" && r.NotApplicable > 0)
+                    || (outcome == "attention" && (r.Abnormal > 0 || r.NotCompleted > 0 || r.IssueOpen > 0))
                     || (outcome == "bad" && !r.IntegrityOk)))
                 .OrderByDescending(r => r.SortKey, StringComparer.Ordinal)
                 .ThenByDescending(r => r.FileTicks)
                 .ThenBy(r => r.FileName, StringComparer.OrdinalIgnoreCase)
                 .ToList();
-
-            bool onlyLatest = OnlyLatestCheckBox.IsChecked == true;
-            var statsRows = onlyLatest
-                ? filtered.GroupBy(r => r.TaskNo == "(未识别)" || string.IsNullOrWhiteSpace(r.MachineName)
-                    ? "archive|" + (r.FilePath ?? string.Empty).ToUpperInvariant()
-                    : (r.TaskNo ?? string.Empty) + "|" + (r.MachineName ?? string.Empty) + "|" + (r.ExporterKey ?? r.Exporter ?? string.Empty))
-                    .Select(g => g.OrderByDescending(r => r.SortKey, StringComparer.Ordinal).ThenByDescending(r => r.FileTicks).First())
-                    .ToList()
-                : filtered;
 
             _suppress = true;
             try
@@ -566,24 +595,8 @@ namespace FieldCommissioningLog.Views
                 _suppress = false;
             }
 
-            // 分类统计
-            var projStats = statsRows.GroupBy(r => r.ProjectName)
-                .Select(g => BuildGroupStat(g.Key, g))
-                .OrderByDescending(s => s.Abnormal).ThenBy(s => s.BarWidth).ThenBy(s => s.GroupName, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            var personStats = statsRows.GroupBy(r => r.Exporter)
-                .Select(g => BuildGroupStat(g.Key, g))
-                .OrderByDescending(s => s.Abnormal).ThenBy(s => s.BarWidth).ThenBy(s => s.GroupName, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            ProjectStatsGrid.ItemsSource = projStats;
-            PersonStatsGrid.ItemsSource = personStats;
-            ProjectEmptyHint.Visibility = projStats.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            PersonEmptyHint.Visibility = personStats.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-
-            int filteredCount = filtered.Count;
-            DetailTabItem.Header = "归档明细（" + filteredCount + "）";
-            ProjectTabItem.Header = "按项目统计（" + projStats.Count + "）";
-            PersonTabItem.Header = "按导出人统计（" + personStats.Count + "）";
+            DetailTabItem.Header = "归档明细（" + filtered.Count + "）";
+            UpdateFilterSummary(filtered.Count, project, exporter, executor, outcome);
 
             if (_allRows.Count == 0)
             {
@@ -592,9 +605,108 @@ namespace FieldCommissioningLog.Views
             }
             else
             {
-                EmptyHint.Text = "没有符合筛选条件的归档，可调整关键字、项目、完成情况或清空筛选。";
-                EmptyHint.Visibility = filteredCount == 0 ? Visibility.Visible : Visibility.Collapsed;
+                EmptyHint.Text = "没有符合筛选条件的归档，可调整关键字、项目、导出人、执行人、完成情况，或点「清除筛选」。";
+                EmptyHint.Visibility = filtered.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             }
+            return filtered;
+        }
+
+        private void UpdateFilterSummary(int count, string project, string exporter, string executor, string outcome)
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrEmpty(project)) parts.Add("项目：" + project);
+            if (!string.IsNullOrEmpty(exporter)) parts.Add("导出人：" + exporter);
+            if (!string.IsNullOrEmpty(executor))
+            {
+                var item = ExecutorFilterCombo.SelectedItem as ComboBoxItem;
+                parts.Add("执行人：" + (item != null ? Convert.ToString(item.Content) : executor));
+            }
+            if (!string.IsNullOrEmpty(outcome)) parts.Add("完成情况：" + OutcomeLabel(outcome));
+            SetFooter((parts.Count == 0 ? "全部归档" : string.Join(" · ", parts))
+                + " · 共 " + count + " 份（只读）；单击任一归档在右侧工作区查看完整内容。");
+        }
+
+        private static string OutcomeLabel(string tag)
+        {
+            switch (tag)
+            {
+                case "complete": return "全部完成";
+                case "abnormal": return "有异常项";
+                case "notcompleted": return "有未完成项";
+                case "notrecorded": return "有未记录项";
+                case "notapplicable": return "有不适用项";
+                case "attention": return "需关注";
+                case "bad": return "校验异常";
+                default: return "全部归档";
+            }
+        }
+
+        private void Filter_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_suppress) return;
+            _executorFilterKey = SelectedTag(ExecutorFilterCombo);
+            if (!_ready) return;
+            ApplyFilter();
+        }
+
+        private void ClearFilter_Click(object sender, RoutedEventArgs e)
+        {
+            _suppress = true;
+            try
+            {
+                SearchBox.Text = string.Empty;
+                ProjectFilterCombo.SelectedIndex = 0;
+                ExporterFilterCombo.SelectedIndex = 0;
+                ExecutorFilterCombo.SelectedIndex = 0;
+                OutcomeFilterCombo.SelectedIndex = 0;
+                _executorFilterKey = string.Empty;
+            }
+            finally
+            {
+                _suppress = false;
+            }
+            ApplyFilter();
+        }
+
+        /// <summary>
+        /// 统计总览下钻：切到归档明细并应用同一套真实筛选器。
+        /// 统计卡片与明细列表使用同一份归档集合，任何数字都能落到具体的归档行。
+        /// </summary>
+        public void FocusDetail(ArchiveDetailFilter filter)
+        {
+            if (!_ready) return;
+            filter = filter ?? new ArchiveDetailFilter();
+            ShowLibrary();
+            _suppress = true;
+            try
+            {
+                // 每次下钻都是一次全新的定位：必须先清空上一次的条件，
+                // 否则「项目 -> 人员」两次下钻会叠加成互相矛盾的空结果。
+                SearchBox.Text = string.Empty;
+                ProjectFilterCombo.SelectedIndex = 0;
+                ExporterFilterCombo.SelectedIndex = 0;
+                ExecutorFilterCombo.SelectedIndex = 0;
+                OutcomeFilterCombo.SelectedIndex = 0;
+
+                if (filter.ProjectName != null) ProjectFilterCombo.SelectedIndex = IndexOfTag(ProjectFilterCombo, filter.ProjectName);
+                if (filter.ExporterName != null) ExporterFilterCombo.SelectedIndex = IndexOfTag(ExporterFilterCombo, filter.ExporterName);
+                if (filter.ExecutorKey != null) ExecutorFilterCombo.SelectedIndex = IndexOfTag(ExecutorFilterCombo, filter.ExecutorKey);
+                if (filter.OutcomeTag != null) OutcomeFilterCombo.SelectedIndex = IndexOfTag(OutcomeFilterCombo, filter.OutcomeTag);
+                SearchBox.Text = filter.Keyword ?? string.Empty;
+                _executorFilterKey = SelectedTag(ExecutorFilterCombo);
+            }
+            finally
+            {
+                _suppress = false;
+            }
+            ApplyFilter();
+            DetailTabItem.IsSelected = true;
+        }
+
+        /// <summary>按实际执行人键切到归档明细（用于统计总览的人员条目）。</summary>
+        public void FocusExecutor(string executorKey)
+        {
+            FocusDetail(new ArchiveDetailFilter { ExecutorKey = executorKey ?? string.Empty });
         }
 
         private void ArchiveGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -607,35 +719,6 @@ namespace FieldCommissioningLog.Views
             try { ArchiveGrid.SelectedItem = null; }
             finally { _suppress = false; }
             OpenArchive(row.FilePath);
-        }
-
-        private void ProjectStatsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
-        {
-            var row = ProjectStatsGrid.SelectedItem as GroupStatRow;
-            if (row == null) return;
-            _suppress = true;
-            try
-            {
-                foreach (var obj in ProjectFilterCombo.Items)
-                {
-                    var ci = obj as ComboBoxItem;
-                    if (ci != null && (ci.Tag as string) == row.GroupName) { ProjectFilterCombo.SelectedItem = ci; break; }
-                }
-            }
-            finally
-            {
-                _suppress = false;
-            }
-            ViewTabs.SelectedIndex = 1;
-            ApplyFilter();
-        }
-
-        private void PersonStatsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
-        {
-            var row = PersonStatsGrid.SelectedItem as GroupStatRow;
-            if (row == null) return;
-            SearchBox.Text = row.GroupName ?? string.Empty;
-            ViewTabs.SelectedIndex = 1;
         }
 
         private void View_PreviewKeyDown(object sender, KeyEventArgs e)
